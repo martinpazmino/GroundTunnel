@@ -52,6 +52,30 @@ def _zahl(v) -> float | None:
     return f if np.isfinite(f) else None
 
 
+def _ergaenzen(b: Bohrung, z: pd.Series) -> None:
+    """Eine weitere Angabe derselben Bohrung (z. B. Kopfdaten aus dem Gutachten, Station aus dem Laengsschnitt-PDF):
+    sie fuellt, was fehlt; widerspricht sie, gilt die erste Angabe und der Widerspruch wird vermerkt."""
+    st, v, gok = _zahl(z.get("station")), _zahl(z.get("versatz")), _zahl(z.get("gok_hoehe"))
+    if st is not None:
+        m = _UNSICHER.search(str(z.get("_pruefung") or ""))
+        if b.station is None:
+            b.station = st
+            b.station_unsicher = float(m.group(1).replace(",", ".")) if m else None
+            b.quelle_station = f"ungefähr (±{b.station_unsicher:g} m): {m.group(2).strip()}" if m else "Tabelle"
+        elif abs(st - b.station) > max(0.5, b.station_unsicher or 0.0, float(m.group(1).replace(",", ".")) if m else 0.0):
+            b.hinweise.append(f"weitere Angabe mit Station {st:.1f} m nicht verwendet")
+    if v is not None:
+        if b.versatz is None:
+            b.versatz = v
+        elif abs(v - b.versatz) > 0.5:
+            b.hinweise.append(f"weitere Angabe mit Versatz {v:.1f} m nicht verwendet")
+    if gok is not None:
+        if b.gok is None:
+            b.gok = gok
+        elif abs(gok - b.gok) > 0.05:
+            b.hinweise.append(f"weitere Angabe mit Ansatzhöhe {gok:.2f} m nicht verwendet")
+
+
 def lesen(kopf: pd.DataFrame | None, profile: pd.DataFrame | None, achse: Achse) -> list[Bohrung]:
     """Bohrungen aus den uebernommenen Tabellen der Themen bohrungen und bohrprofile."""
     bohrungen: dict[str, Bohrung] = {}
@@ -60,10 +84,8 @@ def lesen(kopf: pd.DataFrame | None, profile: pd.DataFrame | None, achse: Achse)
             bid = str(z["bohrung_id"]).strip() if pd.notna(z["bohrung_id"]) else ""
             if not bid:
                 continue
-            if bid in bohrungen:                  # zweite Angabe derselben Bohrung (z. B. Tabelle und PDF): die erste gilt
-                st = _zahl(z.get("station"))
-                if st is not None and (bohrungen[bid].station is None or abs(st - bohrungen[bid].station) > 0.5):
-                    bohrungen[bid].hinweise.append(f"weitere Angabe mit Station {st:.1f} m nicht verwendet")
+            if bid in bohrungen:
+                _ergaenzen(bohrungen[bid], z)
                 continue
             b = Bohrung(bid, _zahl(z.get("station")), _zahl(z.get("versatz")), _zahl(z.get("gok_hoehe")))
             b.quelle_station = "Tabelle" if b.station is not None else ""

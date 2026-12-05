@@ -52,7 +52,9 @@ From the Themen `bohrungen` (one row per borehole) and `bohrprofile` (one row pe
 - **Position**: the station from the table, or from the coordinates projected on the Trasse (§3 of 06); the lateral
   offset likewise. A disagreement of more than 5 m between both is noted. A station marked `unsicher:station=±u m`
   (read from a label in the Längsschnitt, 06 §2.4) is kept with its uncertainty `station_unsicher` and the source
-  *ungefähr (±u m)*.
+  *ungefähr (±u m)*. Several entries of one borehole (head data from the report without a station, the station from
+  the Längsschnitt labels) complement each other: a later entry fills what is missing; where it contradicts the first,
+  the first holds and the contradiction is noted on the borehole.
 - **Layers in heights**: Ansatzhöhe − depth; a missing `tiefe_von` is the previous `tiefe_bis`; consecutive layers of
   the same name are joined. The name is the Homogenbereich, else the description, else the grouped class.
 - **Ground at the face of the borehole** (step 1 of the method): the face-area weighting of the borehole's own layers

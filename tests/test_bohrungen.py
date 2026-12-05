@@ -49,3 +49,21 @@ def test_laengsschnitt_aus_bohrungen_ist_interpretation():
     assert ls.klasse == "interpretation" and ls.namen == ["Sand", "Ton"]
     assert ls.schichten[0].basis.bei([50.0])[0] == pytest.approx(14.0) and ls.schichten[1].basis is None
     assert ls.schichten[0].basis.bei([0.0])[0] == 12.0                       # vor der ersten Bohrung waagrecht
+
+
+def test_angaben_aus_zwei_quellen_ergaenzen_sich():
+    """Kopfdaten aus dem Gutachten (Ansatzhoehe, ohne Station) und die Station aus dem Laengsschnitt-PDF (markiert
+    unsicher): beide zusammen ergeben eine Bohrung; ein Widerspruch wird vermerkt, nicht still uebergangen."""
+    kopf = pd.DataFrame([
+        {"bohrung_id": "B 1/20", "station": None, "gok_hoehe": 2.0, "_pruefung": ""},
+        {"bohrung_id": "B 2/20", "station": 50.0, "gok_hoehe": 1.0, "_pruefung": ""},
+        {"bohrung_id": "B 1/20", "station": 120.0, "gok_hoehe": None,
+         "_pruefung": "unsicher:station=±12.5 m (Mitte der Beschriftung im Längsschnitt)"},
+        {"bohrung_id": "B 2/20", "station": 90.0, "gok_hoehe": 1.0,
+         "_pruefung": "unsicher:station=±12.5 m (Mitte der Beschriftung im Längsschnitt)"},
+    ])
+    b = {x.id: x for x in bh.lesen(kopf, None, Achse())}
+    assert b["B 1/20"].station == 120.0 and b["B 1/20"].gok == 2.0 and b["B 1/20"].station_unsicher == 12.5
+    assert b["B 1/20"].quelle_station.startswith("ungefähr (±12.5 m)")
+    assert b["B 2/20"].station == 50.0 and b["B 2/20"].station_unsicher is None
+    assert any("Station 90.0 m nicht verwendet" in h for h in b["B 2/20"].hinweise)

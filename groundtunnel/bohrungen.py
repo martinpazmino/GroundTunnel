@@ -1,0 +1,164 @@
+"""Bohrungen: Lage zur Achse, Schichten in Hoehen und der Boden an der Ortsbrust jeder Bohrung (docs/07 §2).
+
+Schritt 1 des Verfahrens der Bohrungsfenster: aus den Schichttiefen, der Ansatzhoehe und der Hoehe der Tunnelachse
+an der Station der Bohrung folgt der Anteil jeder Schicht an der kreisfoermigen Ortsbrust (Flaechengewichtung). Das
+ist eine Beobachtung (an der Bohrung), keine Prognose. Fehlt die Station, wird sie aus den Koordinaten auf die Trasse
+projiziert; der Versatz ergibt sich dabei mit.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+
+from .achse import Achse
+from .laengsschnitt import Laengsschnitt, Linie, Schicht, kreisanteil, vorherrschend
+
+
+@dataclass
+class Bohrung:
+    id: str
+    station: float | None
+    versatz: float | None
+    gok: float | None
+    schichten: list[tuple[str, float, float, str]] = field(default_factory=list)   # (Name, Oberkante, Unterkante, Klasse)
+    quelle_station: str = ""
+    hinweise: list[str] = field(default_factory=list)
+    anteile: dict[str, float] = field(default_factory=dict)
+    einheit: str = ""
+    achse_hoehe: float | None = None
+    laengsschnitt_einheit: str = ""
+
+    def zeile(self) -> dict:
+        return {"bohrung_id": self.id, "station": self.station, "versatz": self.versatz, "gok_hoehe": self.gok,
+                "quelle_station": self.quelle_station, "achse_hoehe": self.achse_hoehe,
+                "ortsbrust_einheit": self.einheit, "laengsschnitt_einheit": self.laengsschnitt_einheit,
+                **{f"ortsbrust_anteil[{k}]": round(100 * v, 2) for k, v in self.anteile.items()},
+                "hinweise": "; ".join(self.hinweise)}
+
+
+def _zahl(v) -> float | None:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if np.isfinite(f) else None
+
+
+def lesen(kopf: pd.DataFrame | None, profile: pd.DataFrame | None, achse: Achse) -> list[Bohrung]:
+    """Bohrungen aus den uebernommenen Tabellen der Themen bohrungen und bohrprofile."""
+    bohrungen: dict[str, Bohrung] = {}
+    if kopf is not None and "bohrung_id" in kopf.columns:
+        for _, z in kopf.iterrows():
+            bid = str(z["bohrung_id"]).strip() if pd.notna(z["bohrung_id"]) else ""
+            if not bid or bid in bohrungen:
+                continue
+            b = Bohrung(bid, _zahl(z.get("station")), _zahl(z.get("versatz")), _zahl(z.get("gok_hoehe")))
+            b.quelle_station = "Tabelle" if b.station is not None else ""
+            x, y = _zahl(z.get("rechtswert")), _zahl(z.get("hochwert"))
+            if x is not None and y is not None and achse.grundriss is not None:
+                s, v = achse.grundriss.projizieren(x, y)
+                if b.station is None:
+                    b.station, b.quelle_station = s, "aus Koordinaten auf die Trasse projiziert"
+                elif abs(s - b.station) > 5.0:
+                    b.hinweise.append(f"Station der Tabelle {b.station:.1f} m, aus Koordinaten {s:.1f} m")
+                if b.versatz is None:
+                    b.versatz = v
+            elif b.station is None:
+                b.hinweise.append("ohne Station: Koordinaten brauchen eine Trasse")
+            bohrungen[bid] = b
+    if profile is not None and "bohrung_id" in profile.columns:
+        p = profile.copy()
+        p["bohrung_id"] = p["bohrung_id"].astype("string").str.strip()
+        for bid, g in p.groupby("bohrung_id", sort=False):
+            b = bohrungen.setdefault(str(bid), Bohrung(str(bid), None, None, None))
+            if b.gok is None:
+                b.hinweise.append("ohne Ansatzhöhe: Schichten nicht in Höhen umrechenbar")
+                continue
+            oben_t = 0.0
+            for _, z in g.iterrows():
+                von = _zahl(z.get("tiefe_von"))
+                bis = _zahl(z.get("tiefe_bis"))
+                if bis is None:
+                    continue
+                von = oben_t if von is None else von
+                if bis <= von:
+                    b.hinweise.append(f"Schicht {von:g}–{bis:g} m: bis nicht unter von")
+                    continue
+                name = next((str(z[c]).strip() for c in ("homogenbereich", "schicht_bezeichnung", "bodenklasse")
+                             if c in g.columns and pd.notna(z.get(c)) and str(z[c]).strip()), "unbenannt")
+                klasse = str(z["bodenklasse"]) if "bodenklasse" in g.columns and pd.notna(z.get("bodenklasse")) else ""
+                if b.schichten and b.schichten[-1][0] == name and abs(b.schichten[-1][2] - (b.gok - von)) < 1e-6:
+                    alt = b.schichten[-1]
+                    b.schichten[-1] = (name, alt[1], b.gok - bis, alt[3] or klasse)
+                else:
+                    b.schichten.append((name, b.gok - von, b.gok - bis, klasse))
+                oben_t = bis
+    return sorted(bohrungen.values(), key=lambda b: (b.station is None, b.station or 0.0, b.id))
+
+
+def ortsbrust(bohrungen: list[Bohrung], achse: Achse, radius: float | None, schwelle: float,
+              laengsschnitt: Laengsschnitt | None = None, unterkante: float | None = None) -> None:
+    """Boden an der Ortsbrust jeder Bohrung (Beobachtung) und zum Vergleich der Laengsschnitt dort (Prognose)."""
+    for b in bohrungen:
+        if b.station is None or not radius:
+            continue
+        z = float(achse.hoehe([b.station])[0])
+        if not np.isfinite(z):
+            b.hinweise.append("keine Achshöhe an der Station der Bohrung")
+            continue
+        b.achse_hoehe = round(z, 3)
+        if not b.schichten:
+            continue
+        anteile: dict[str, float] = {}
+        for name, oben, unten, _ in b.schichten:
+            a = kreisanteil(unten - z, oben - z, radius)
+            if a > 1e-9:
+                anteile[name] = anteile.get(name, 0.0) + a
+        tiefste = min(u for _, _, u, _ in b.schichten)
+        if tiefste > z - radius + 1e-6:
+            anteile["unter Endteufe"] = kreisanteil(z - radius - z, tiefste - z, radius)
+            b.hinweise.append("Bohrung endet über der Sohle")
+        b.anteile = anteile
+        b.einheit = vorherrschend(anteile, schwelle)
+        if laengsschnitt is not None and unterkante is not None:
+            b.laengsschnitt_einheit = vorherrschend(laengsschnitt.ortsbrust(b.station, z, radius, unterkante), schwelle)
+
+
+def tabelle(bohrungen: list[Bohrung]) -> pd.DataFrame:
+    return pd.DataFrame([b.zeile() for b in bohrungen])
+
+
+def laengsschnitt_aus_bohrungen(bohrungen: list[Bohrung], bereich: tuple[float, float]) -> Laengsschnitt | None:
+    """Schichtenkuchen linear zwischen den Bohrungen (eine Interpretation, wenn kein Laengsschnitt da ist).
+
+    Reihenfolge der Schichten nach ihrer mittleren Hoehe; fehlt eine Schicht in einer Bohrung, liegt ihre Unterkante
+    dort auf der Unterkante der Schicht darueber. Vor der ersten und nach der letzten Bohrung bleibt alles waagrecht.
+    """
+    mit = [b for b in bohrungen if b.station is not None and b.schichten and b.gok is not None]
+    if not mit:
+        return None
+    mitte: dict[str, list[float]] = {}
+    for b in mit:
+        for name, oben, unten, _ in b.schichten:
+            mitte.setdefault(name, []).append((oben + unten) / 2)
+    namen = sorted(mitte, key=lambda n: -float(np.median(mitte[n])))
+    stationen = np.array([b.station for b in mit])
+    reihenfolge = np.argsort(stationen)
+    s = np.concatenate([[bereich[0]], stationen[reihenfolge], [bereich[1]]])
+    gok = np.array([b.gok for b in mit])[reihenfolge]
+    ls = Laengsschnitt(klasse="interpretation", quelle={"art": "bohrungen", "bohrungen": [b.id for b in mit]})
+    ls.linien["gelaende"] = Linie.aus(s, np.concatenate([[gok[0]], gok, [gok[-1]]]))
+    vorige = gok.copy()
+    for name in namen[:-1]:
+        z = []
+        for i, b in enumerate(np.array(mit)[reihenfolge]):
+            eig = [u for n, _, u, _ in b.schichten if n == name]
+            z.append(min(min(eig), vorige[i]) if eig else vorige[i])
+        z = np.array(z)
+        ls.schichten.append(Schicht(name, Linie.aus(s, np.concatenate([[z[0]], z, [z[-1]]]))))
+        vorige = z
+    ls.schichten.append(Schicht(namen[-1], None))
+    ls.hinweise.append(f"Schichten zwischen {len(mit)} Bohrungen linear interpoliert (Interpretation, kein Längsschnitt)")
+    return ls

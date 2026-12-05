@@ -13,20 +13,51 @@ from .woerterbuch import WoerterbuchFehler, laden
 
 def _woerterbuch(args: argparse.Namespace) -> int:
     w = laden(args.datei)
+    if args.format == "csv":
+        import csv
+        zeilen = [z for z in w.katalog() if not args.thema or z["thema"] == args.thema]
+        schreiber = csv.DictWriter(sys.stdout, fieldnames=list(zeilen[0]), lineterminator="\n")
+        schreiber.writeheader()
+        schreiber.writerows(zeilen)
+        return 0
+    if args.format == "markdown":
+        print(markdown_tabellen(w))
+        return 0
     themen = [w.thema(args.thema)] if args.thema else w.themen
     print(f"ground-dict {w.version} ({w.kennung})")
     for t in themen:
         print(f"\n{t.reihenfolge}. {t.name} [{t.id}] – {t.beschreibung}")
-        if not t.ist_tabelle:
+        if not w.groessen(t.id):
             print("   Paket, keine Zuordnung")
             continue
         pflicht = " oder ".join(" + ".join(g) for g in t.pflicht)
-        print(f"   Zeile: {t.zeile}; Pflicht: {pflicht}")
+        print(f"   Zeile: {t.zeile}; Quelle: {t.quelle}; Zeitbasis: {t.zeitbasis}; Pflicht: {pflicht}")
         for g in w.groessen(t.id):
             einheit = f" [{g.einheit}]" if g.einheit else ""
             mehr = " (mehrfach)" if g.mehrfach else ""
-            print(f"   - {g.id}{einheit}: {g.name}, {g.typ}{mehr}")
+            print(f"   - {g.id}{einheit}: {g.name}, {g.typ}{mehr}; {g.klasse_in(t.id)}, {g.rolle}")
     return 0
+
+
+def markdown_tabellen(w) -> str:
+    """Die Tabellen von docs/03 §2 und §3, aus dem Woerterbuch erzeugt."""
+    out = ["| # | Thema | One row is | Source | Time base | Required (one group) | Größen |", "|---|---|---|---|---|---|---|"]
+    for t in w.themen:
+        pflicht = " or ".join(" + ".join(f"`{g}`" for g in gr) for gr in t.pflicht) or "— (package)"
+        out.append(f"| {t.reihenfolge} | **{t.name}** (`{t.id}`, {t.name_en}) | {t.zeile} | {t.quelle} | {t.zeitbasis} "
+                   f"| {pflicht} | {len(w.groessen(t.id))} |")
+    out += ["", "| Id | Name | English | Type | Unit | Range | Class | Role | Themen |",
+            "|---|---|---|---|---|---|---|---|---|"]
+    for g in w.groessen():
+        typ = g.typ + (" (mehrfach)" if g.mehrfach else "")
+        if g.werte:
+            typ += ": " + ", ".join(f"`{k}`" for k in g.werte)
+        bereich = f"{g.bereich[0]:g} … {g.bereich[1]:g}" if g.bereich else "—"
+        klasse = g.klasse + "".join(f"; {t}: {k}" for t, k in g.klasse_thema.items())
+        rolle = g.rolle + (f" ({g.soll_ist})" if g.soll_ist else "")
+        out.append(f"| `{g.id}` | {g.name} | {g.name_en} | {typ} | {g.einheit or '—'} | {bereich} | {klasse} | {rolle} "
+                   f"| {', '.join(g.themen)} |")
+    return "\n".join(out)
 
 
 def _paket_pruefen(args: argparse.Namespace) -> int:
@@ -64,6 +95,29 @@ def _vorschlag(args: argparse.Namespace) -> int:
     return 0
 
 
+def _demo(args: argparse.Namespace) -> int:
+    from . import ablauf, demo
+    ap = demo.anlegen(args.arbeit, pdf=not args.ohne_pdf)
+    print(f"P00 (synthetisch) in {ap.wurzel}: Projekt, Längsschnitt, Trasse, Bohrungen, Ringe, TBM-Daten übernommen")
+    if args.rechnen:
+        b = ablauf.auswerten(ap)
+        haupt = f"±{b['parameter']['fenster_halbbreite']:g}"
+        print(f"{b['ringe']} Ringe, Fenster {haupt} m: {b['fenster'][haupt]['referenz']} von {b['fenster'][haupt]['gesamt']} "
+              f"als Referenz, Modell mit {b['modell']['koerper']} Körpern")
+    print(f"Ansehen: python -m groundtunnel server --arbeit {ap.wurzel}")
+    return 0
+
+
+def _auswerten(args: argparse.Namespace) -> int:
+    from . import ablauf
+    from .arbeitsplatz import Arbeitsplatz, standard_wurzel
+    ap = Arbeitsplatz(args.arbeit or standard_wurzel(), laden())
+    b = ablauf.auswerten(ap)
+    print(json.dumps({k: b[k] for k in ("ringe", "lage_der_ringe", "achshoehe", "boden", "fenster", "hinweise")},
+                     ensure_ascii=False, indent=2))
+    return 0
+
+
 def _server(args: argparse.Namespace) -> int:
     from .server import starten
     starten(port=args.port, host=args.host, arbeit=args.arbeit)
@@ -74,6 +128,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="groundtunnel", description=f"GroundTunnel {__version__}")
     sub = ap.add_subparsers(dest="befehl", required=True)
     a = sub.add_parser("woerterbuch", help="Themen und Groessen des Data Dictionary zeigen")
+    a.add_argument("--format", choices=("text", "csv", "markdown"), default="text",
+                   help="csv = Datenkatalog (eine Zeile je Thema und Groesse), markdown = Tabellen fuer docs/03")
     a.add_argument("--thema")
     a.add_argument("--datei", help="anderes Woerterbuch (Standard: dictionary/ground-dict.json)")
     a.set_defaults(f=_woerterbuch)
@@ -86,6 +142,14 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--blatt")
     a.add_argument("--kopfzeile", type=int)
     a.set_defaults(f=_vorschlag)
+    a = sub.add_parser("demo", help="synthetischen Vortrieb P00 in einen Arbeitsordner legen (ohne Projektdaten)")
+    a.add_argument("--arbeit", required=True, help="Arbeitsordner (wird angelegt)")
+    a.add_argument("--ohne-pdf", action="store_true", help="den Längsschnitt nicht zusätzlich als PDF ablegen")
+    a.add_argument("--rechnen", action="store_true", help="gleich Ringtabelle, Fenster und Modell rechnen")
+    a.set_defaults(f=_demo)
+    a = sub.add_parser("auswerten", help="Ringtabelle, Bohrungsfenster und Modell aus dem Arbeitsordner rechnen")
+    a.add_argument("--arbeit", help="Arbeitsordner (Standard: GROUNDTUNNEL_ARBEIT oder ./arbeit)")
+    a.set_defaults(f=_auswerten)
     a = sub.add_parser("server", help="Seite der Eingaben starten (http://127.0.0.1:8600)")
     a.add_argument("--port", type=int, default=8600)
     a.add_argument("--host", default="127.0.0.1")

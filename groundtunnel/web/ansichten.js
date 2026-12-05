@@ -1,0 +1,476 @@
+// GroundTunnel · Projekt und TBM, Längsschnitt aus PDF, Auswertung (Ringtabelle, Bohrungsfenster), 3D-Modell.
+// docs/06 und docs/07. Nutzt el(), api(), zustand aus app.js; startet die Seite am Ende.
+"use strict";
+
+const SVG = "http://www.w3.org/2000/svg";
+function svg(tag, attr = {}, ...kinder) {
+  const e = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attr)) if (v !== null && v !== undefined) e.setAttribute(k === "klasse" ? "class" : k, v);
+  for (const k of kinder.flat()) if (k) e.append(k);
+  return e;
+}
+const fmt = (n, d = 1) => (n === null || n === undefined || Number.isNaN(n) ? "–" : Number(n).toLocaleString("de-DE", { maximumFractionDigits: d }));
+
+// ---- Projekt und TBM ---------------------------------------------------------------------------------------
+function projektBlock() {
+  const block = el("div", { klasse: "block", id: "projekt" }, el("p", { klasse: "leise", text: "Lädt …" }));
+  projektFuellen(block).catch((e) => block.append(el("p", { klasse: "fehler-text", text: e.message })));
+  return block;
+}
+
+async function projektFuellen(block) {
+  const p = await api("/api/projekt");
+  block.textContent = "";
+  const felder = {};
+  const formular = el("div", { klasse: "formular" });
+  for (const gr of p.gruppen) {
+    const fs = el("fieldset", {}, el("legend", { text: gr.name }));
+    for (const id of gr.felder) {
+      const g = groesse(id);
+      const wert = p.werte[id];
+      let eingabe;
+      if (g.typ === "kategorie") {
+        eingabe = el("select", { id: `f-${id}` }, el("option", { value: "", text: "—" }),
+          g.werte.map((w) => el("option", { value: w, text: w.replace(/_/g, " "), selected: w === wert })));
+      } else {
+        eingabe = el("input", { id: `f-${id}`, type: g.typ === "text" ? "text" : "number", step: g.typ === "ganzzahl" ? "1" : "any",
+          value: wert === undefined || wert === null ? "" : String(wert) });
+      }
+      felder[id] = eingabe;
+      const pflicht = themaVon("projekt").pflicht.flat().includes(id);
+      fs.append(el("label", { klasse: "feld", for: `f-${id}`, title: g.beschreibung },
+        el("span", {}, g.name, pflicht ? el("b", { klasse: "stern", text: " *" }) : null),
+        el("span", { klasse: "eingabe" }, eingabe, g.einheit ? el("span", { klasse: "leise", text: g.einheit }) : null)));
+    }
+    formular.append(fs);
+  }
+  const fsA = el("fieldset", {}, el("legend", { text: "Auswertung (Bohrungsfenster, Modell)" }));
+  const param = {};
+  for (const [k, d] of Object.entries(p.parameter)) {
+    const v = p.auswertung[k];
+    let e;
+    if (k === "modell_ringe") e = el("select", {}, ["alle", "roehre", "keine"].map((o) => el("option", { value: o, text: o, selected: o === v })));
+    else e = el("input", { type: "text", value: Array.isArray(v) ? v.join("; ") : String(v) });
+    param[k] = e;
+    fsA.append(el("label", { klasse: "feld", title: d.text }, el("span", { text: d.text }), el("span", { klasse: "eingabe" }, e)));
+  }
+  formular.append(fsA);
+  const status = el("div", {});
+  const zeigen = (r) => {
+    status.textContent = "";
+    status.append(r.fehlt.length
+      ? el("p", { klasse: "pflicht fehlt", text: "✗ Es fehlen: " + r.fehlt.join(", ") })
+      : el("p", { klasse: "pflicht ok", text: "✓ Pflichtangaben vollständig" }));
+    if (r.hinweise.length) status.append(el("ul", { klasse: "hinweise" }, r.hinweise.map((h) => el("li", { text: "⚑ " + h }))));
+  };
+  const speichern = el("button", { klasse: "knopf", type: "button", text: "Projekt speichern", onclick: async () => {
+    const werte = {};
+    for (const [id, e] of Object.entries(felder)) if (e.value !== "") werte[id] = e.value;
+    const auswertung = {};
+    for (const [k, e] of Object.entries(param)) {
+      if (k === "fenster_kontrolle") auswertung[k] = e.value.split(/[;\s]+/).filter(Boolean);
+      else auswertung[k] = e.value;
+    }
+    try {
+      const r = await api("/api/projekt", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ werte, auswertung }) });
+      zeigen(r);
+      await standLaden();
+    } catch (e) {
+      status.textContent = "";
+      status.append(el("ul", { klasse: "befunde" }, (e.befunde || [e.message]).map((b) => el("li", { text: b }))));
+    }
+  } });
+  block.append(el("h3", { text: "Angaben zu Beginn des Projekts" }),
+    el("p", { klasse: "leise", text: "Baugrund, Maschine nach dem Maschinen-Deckblatt, Tübbingring und Vortrieb. Die Werte stehen im Wörterbuch (Thema „Projekt und TBM“) mit Einheit und Bereich; ein Wert außerhalb wird gespeichert und markiert." }),
+    formular, status, el("div", { klasse: "leiste" }, speichern));
+  zeigen(p);
+}
+
+// ---- Längsschnitt aus PDF ----------------------------------------------------------------------------------
+const ROLLEN = { gelaende: "Gelände", achse: "Tunnelachse", firste: "Firste", sohle: "Sohle", grundwasser: "Grundwasser",
+  schichtgrenze: "Schichtgrenze (Unterkante der Schicht darüber)", schicht: "Fläche = Schicht (Unterkante)", ignorieren: "ignorieren" };
+const ROLLEN_FARBE = { gelaende: "#2f7d4f", achse: "#b3261e", firste: "#b3261e", sohle: "#b3261e", grundwasser: "#1e63c9",
+  schichtgrenze: "#a26b00", schicht: "#6a4fa0", ignorieren: "#9a948e" };
+
+async function pdfLaden(id) {
+  try {
+    zustand.pdf = await api(`/api/laengsschnitt/pdf/${id}`);
+    zustand.pdf.wahl = Object.fromEntries(zustand.pdf.kandidaten.map((k) => [k.id, { rolle: k.vorschlag ? k.vorschlag.rolle : "ignorieren", name: (k.vorschlag && k.vorschlag.name) || "" }]));
+    zustand.pdf.manuell = { station: [], hoehe: [] };
+    zustand.vorschau = null;
+    if (location.hash !== "#laengsschnitt") location.hash = "laengsschnitt";
+    themaZeigen();
+    $("pdf").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) { meldung(e.message, true); }
+}
+
+function pdfBlock() {
+  const a = zustand.pdf;
+  const block = el("div", { klasse: "block", id: "pdf" }, el("h3", { text: `Längsschnitt aus PDF: ${a.datei.name}` }));
+  const k = a.kalibrierung;
+  const kalText = (g, was) => g ? `${was}: ${g.punkte.length} Beschriftungen, Abweichung ≤ ${fmt(g.residuum, 3)} (${g.quelle})` : `${was}: nicht kalibriert`;
+  block.append(el("div", { klasse: "chips" },
+    el("span", { klasse: "chip" + (k.station ? "" : " warn"), text: kalText(k.station, "Station") }),
+    el("span", { klasse: "chip" + (k.hoehe ? "" : " warn"), text: kalText(k.hoehe, "Höhe") }),
+    k.ueberhoehung ? el("span", { klasse: "chip", text: `Überhöhung 1 : ${fmt(k.ueberhoehung, 1)}` }) : null,
+    el("span", { klasse: "chip", text: `${a.kandidaten.length} Linien und Flächen gefunden` })));
+  for (const h of a.hinweise) block.append(el("p", { klasse: "hinweis", text: "⚑ " + h }));
+
+  // Bild mit Linien darüber (PDF-Koordinaten)
+  const bild = svg("svg", { viewBox: `0 0 ${a.breite} ${a.hoehe}`, klasse: "pdf-bild", role: "img", "aria-label": "Seite des PDF mit den gefundenen Linien" });
+  bild.append(svg("image", { href: a.bild, x: 0, y: 0, width: a.breite, height: a.hoehe }));
+  const linien = {};
+  for (const kd of a.kandidaten) {
+    const pts = kd.pdf.map((p) => p.join(",")).join(" ");
+    const l = svg("polyline", { points: pts, fill: "none", "stroke-width": 2.2, "vector-effect": "non-scaling-stroke", "data-id": kd.id });
+    linien[kd.id] = l;
+    bild.append(l);
+  }
+  const marken = svg("g", {});
+  bild.append(marken);
+  const faerben = () => {
+    for (const [id, l] of Object.entries(linien)) {
+      const r = a.wahl[id].rolle;
+      l.setAttribute("stroke", ROLLEN_FARBE[r]);
+      l.setAttribute("stroke-opacity", r === "ignorieren" ? "0.25" : "0.9");
+      l.setAttribute("stroke-dasharray", r === "ignorieren" ? "4 4" : "");
+    }
+    marken.textContent = "";
+    for (const [art, pkte] of Object.entries(a.manuell)) for (const p of pkte)
+      marken.append(svg("circle", { cx: art === "station" ? p[0] : 8, cy: art === "hoehe" ? p[0] : a.hoehe - 8, r: 5, fill: "#b3261e" }));
+  };
+  let modus = null;
+  bild.addEventListener("click", (e) => {
+    if (!modus) return;
+    const pt = bild.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    const q = pt.matrixTransform(bild.getScreenCTM().inverse());
+    const wert = prompt(modus === "station" ? "Station dieses Punkts (m, z. B. 1200 oder 1+200):" : "Höhe dieses Punkts (m NN):");
+    if (wert === null || wert === "") return;
+    let v = String(wert).trim().replace(",", ".");
+    const km = /^(\d+)\+(\d+(?:\.\d*)?)$/.exec(v);
+    v = km ? Number(km[1]) * 1000 + Number(km[2]) : Number(v);
+    if (Number.isNaN(v)) return alert("keine Zahl");
+    a.manuell[modus].push([modus === "station" ? q.x : q.y, v]);
+    faerben(); manuellText();
+  });
+  const manuellInfo = el("span", { klasse: "leise" });
+  const manuellText = () => { manuellInfo.textContent = `manuell: ${a.manuell.station.length} Stations-, ${a.manuell.hoehe.length} Höhenpunkte` + (modus ? ` – klicken Sie in das Bild (${modus})` : ""); };
+  block.append(el("div", { klasse: "leiste" },
+    el("button", { klasse: "knopf zweit klein", type: "button", text: "Station von Hand (2 Punkte)", onclick: () => { modus = "station"; a.manuell.station = []; manuellText(); } }),
+    el("button", { klasse: "knopf zweit klein", type: "button", text: "Höhe von Hand (2 Punkte)", onclick: () => { modus = "hoehe"; a.manuell.hoehe = []; manuellText(); } }),
+    el("button", { klasse: "knopf zweit klein", type: "button", text: "fertig", onclick: () => { modus = null; manuellText(); } }), manuellInfo));
+  block.append(el("div", { klasse: "pdf-rahmen" }, bild));
+
+  // Tabelle der Kandidaten
+  const tbody = el("tbody");
+  for (const kd of a.kandidaten) {
+    const v = kd.vorschlag || {};
+    const sel = el("select", { "aria-label": `Rolle von ${kd.id}` }, Object.entries(ROLLEN).map(([r, t]) => el("option", { value: r, text: t, selected: r === a.wahl[kd.id].rolle })));
+    const name = el("input", { type: "text", value: a.wahl[kd.id].name, placeholder: "Name der Schicht", size: "22" });
+    const nameZeigen = () => { name.hidden = !["schichtgrenze", "schicht"].includes(sel.value); };
+    sel.addEventListener("change", () => { a.wahl[kd.id].rolle = sel.value; nameZeigen(); faerben(); });
+    name.addEventListener("input", () => { a.wahl[kd.id].name = name.value; });
+    nameZeigen();
+    const tr = el("tr", { onmouseenter: () => linien[kd.id].setAttribute("stroke-width", 5), onmouseleave: () => linien[kd.id].setAttribute("stroke-width", 2.2) },
+      el("td", {}, el("span", { klasse: "farbfeld", style: `background:${kd.farbe || "#000"}` }), " ", kd.id),
+      el("td", { text: `${kd.art}${kd.gestrichelt ? ", gestrichelt" : ""}${kd.raster ? ", Raster" : ""}` }),
+      el("td", { text: v.von !== undefined ? `${fmt(v.von, 0)} – ${fmt(v.bis, 0)} m` : "–" }),
+      el("td", { text: v.hoehe_mittel !== undefined ? `${fmt(v.hoehe_mittel, 1)} m` : "–" }),
+      el("td", {}, el("div", { klasse: "wahl" }, sel, name), v.grund ? el("div", { klasse: "grund", text: "Vorschlag: " + v.grund }) : null));
+    tbody.append(tr);
+  }
+  block.append(el("div", { klasse: "tabelle-rahmen" }, el("table", {},
+    el("thead", {}, el("tr", {}, ["Linie", "Art", "Station", "Höhe (Mittel)", "Rolle"].map((h) => el("th", { text: h })))), tbody)));
+  const unterste = el("input", { type: "text", value: a.unterste || "", placeholder: "z. B. Tertiärer Ton", size: "22" });
+  const befunde = el("div", {});
+  block.append(el("div", { klasse: "leiste" }, el("label", {}, "Schicht unter der tiefsten Grenze", unterste)),
+    el("p", { klasse: "leise", text: "Eine Schichtgrenze ist die Unterkante der Schicht darüber; ihr Name kommt aus den Beschriftungen zwischen den Linien. Übernommen wird nur, was hier steht." }),
+    el("div", { klasse: "leiste" }, el("button", { klasse: "knopf", type: "button", id: "pdf-uebernehmen", text: "Längsschnitt übernehmen", onclick: async () => {
+      befunde.textContent = "";
+      const kalibrierung = {};
+      if (a.manuell.station.length >= 2) kalibrierung.station = a.manuell.station;
+      if (a.manuell.hoehe.length >= 2) kalibrierung.hoehe = a.manuell.hoehe;
+      try {
+        const r = await api(`/api/laengsschnitt/pdf/${a.datei.id}/uebernehmen`, { method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ seite: a.seite, rollen: a.wahl, unterste: unterste.value, kalibrierung }) });
+        zustand.ergebnis = { thema: "laengsschnitt", bericht: r.bericht, downloads: r.downloads };
+        zustand.pdf = null;
+        await standLaden(); themaZeigen();
+        $("ergebnis").scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch (e) { befunde.append(el("ul", { klasse: "befunde" }, (e.befunde || [e.message]).map((b) => el("li", { text: b })))); }
+    } }), el("button", { klasse: "knopf zweit", type: "button", text: "Schließen", onclick: () => { zustand.pdf = null; themaZeigen(); } })), befunde);
+  faerben(); manuellText();
+  return block;
+}
+
+// ---- Längsschnitt mit Tunnel, Bohrungen und Fenstern (SVG) -------------------------------------------------
+function laengsschnittSvg(an) {
+  const B = 1000, H = 320, rand = { l: 48, r: 10, o: 10, u: 26 };
+  const [s0, s1] = an.station;
+  const alle = [];
+  for (const sch of an.schichten) alle.push(...sch.oben, ...sch.unten);
+  for (const l of Object.values(an.linien)) alle.push(...l);
+  const z = alle.filter((v) => v !== null);
+  const z0 = Math.min(...z), z1 = Math.max(...z);
+  const X = (s) => rand.l + ((s - s0) / (s1 - s0)) * (B - rand.l - rand.r);
+  const Y = (h) => rand.o + ((z1 - h) / (z1 - z0 || 1)) * (H - rand.o - rand.u);
+  const g = svg("svg", { viewBox: `0 0 ${B} ${H}`, klasse: "ls-svg", role: "img", "aria-label": "Längsschnitt mit Tunnel, Bohrungen und Bohrungsfenstern (überhöht)" });
+  for (const sch of an.schichten) {
+    const oben = an.s.map((s, i) => [X(s), Y(sch.oben[i])]);
+    const unten = an.s.map((s, i) => [X(s), Y(sch.unten[i])]).reverse();
+    g.append(svg("polygon", { points: [...oben, ...unten].map((p) => p.join(",")).join(" "), fill: sch.farbe, stroke: "none" },
+      svg("title", {}, document.createTextNode(sch.name))));
+  }
+  const linie = (werte, attr) => {
+    let d = "", an_ = false;
+    werte.forEach((v, i) => { if (v === null) { an_ = false; return; } d += `${an_ ? "L" : "M"}${X(an.s[i]).toFixed(1)},${Y(v).toFixed(1)} `; an_ = true; });
+    return svg("path", { d, fill: "none", ...attr });
+  };
+  for (const f of an.fenster) {
+    const zm = an.linien.firste[an.s.findIndex((s) => s >= f.station)];
+    g.append(svg("rect", { x: X(f.station - f.w), width: Math.max(2, X(f.station + f.w) - X(f.station - f.w)), y: rand.o, height: H - rand.o - rand.u,
+      fill: f.referenz ? "#2f7d4f" : "#b3261e", "fill-opacity": 0.18 }, svg("title", {}, document.createTextNode(`${f.id}${f.ausschluss ? ": " + f.ausschluss : " (Referenz)"}`))));
+  }
+  if (an.linien.grundwasser) g.append(linie(an.linien.grundwasser, { stroke: "#1e63c9", "stroke-dasharray": "6 4", "stroke-width": 1.5 }));
+  g.append(linie(an.linien.firste, { stroke: "#1b1917", "stroke-width": 2 }), linie(an.linien.sohle, { stroke: "#1b1917", "stroke-width": 2 }));
+  for (const b of an.bohrungen) {
+    for (const [n, o, u] of b.schichten) g.append(svg("rect", { x: X(b.station) - 3, width: 6, y: Y(o), height: Math.max(0.5, Y(u) - Y(o)), fill: an.farben[n] || "#999", stroke: "#1b1917", "stroke-width": 0.5 },
+      svg("title", {}, document.createTextNode(`${b.id}: ${n}`))));
+    g.append(svg("text", { x: X(b.station), y: rand.o + 10, "text-anchor": "middle", "font-size": 11, fill: "currentColor" }, document.createTextNode(b.id)));
+  }
+  // Achsen
+  for (let s = Math.ceil(s0 / 100) * 100; s <= s1; s += 100)
+    g.append(svg("text", { x: X(s), y: H - 8, "text-anchor": "middle", "font-size": 11, fill: "currentColor" }, document.createTextNode(`${Math.floor(s / 1000)}+${String(s % 1000).padStart(3, "0")}`)));
+  const schritt = (z1 - z0) > 40 ? 10 : 5;
+  for (let h = Math.ceil(z0 / schritt) * schritt; h <= z1; h += schritt)
+    g.append(svg("text", { x: rand.l - 6, y: Y(h) + 4, "text-anchor": "end", "font-size": 11, fill: "currentColor" }, document.createTextNode(String(h))));
+  return g;
+}
+
+function ringDiagramm(an, groesse_) {
+  const r = an.ringe;
+  const werte = r[groesse_] || [];
+  const B = 1000, H = 220, rand = { l: 48, r: 10, o: 10, u: 22 };
+  const [s0, s1] = an.station;
+  const z = werte.filter((v) => v !== null);
+  const g = svg("svg", { viewBox: `0 0 ${B} ${H}`, klasse: "ls-svg", role: "img", "aria-label": `Ringwerte ${groesse_} über der Station` });
+  if (!z.length) { g.append(svg("text", { x: B / 2, y: H / 2, "text-anchor": "middle", fill: "currentColor" }, document.createTextNode("keine Werte"))); return g; }
+  const z0 = Math.min(...z), z1 = Math.max(...z);
+  const X = (s) => rand.l + ((s - s0) / (s1 - s0)) * (B - rand.l - rand.r);
+  const Y = (h) => rand.o + ((z1 - h) / (z1 - z0 || 1)) * (H - rand.o - rand.u);
+  for (let i = 0; i < werte.length; i++) {
+    if (werte[i] === null) continue;
+    const imFenster = r.fenster[i];
+    g.append(svg("circle", { cx: X(r.station[i]), cy: Y(werte[i]), r: imFenster ? 3.6 : 1.8, fill: an.farben[r.einheit[i]] || "#888",
+      stroke: imFenster ? "#1b1917" : "none", "stroke-width": 0.8 },
+      svg("title", {}, document.createTextNode(`Ring ${r.ring[i]} · ${fmt(werte[i], 1)} · ${r.einheit[i] || "–"}${imFenster ? " · " + imFenster : ""}`))));
+  }
+  for (const v of [z0, (z0 + z1) / 2, z1]) g.append(svg("text", { x: rand.l - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "currentColor" }, document.createTextNode(fmt(v, 0))));
+  for (let s = Math.ceil(s0 / 100) * 100; s <= s1; s += 100)
+    g.append(svg("text", { x: X(s), y: H - 6, "text-anchor": "middle", "font-size": 11, fill: "currentColor" }, document.createTextNode(`${Math.floor(s / 1000)}+${String(s % 1000).padStart(3, "0")}`)));
+  return g;
+}
+
+function legende(farben) {
+  return el("div", { klasse: "legende" }, Object.entries(farben).map(([n, f]) => el("span", {}, el("span", { klasse: "farbfeld", style: `background:${f}` }), " ", n)));
+}
+
+// ---- Auswertung --------------------------------------------------------------------------------------------
+function auswertungBlock() {
+  const block = el("div", { klasse: "block", id: "auswertung" });
+  const inhalt = el("div", {});
+  const knopf = el("button", { klasse: "knopf", type: "button", text: "Ringtabelle und Fenster rechnen", onclick: async () => {
+    knopf.disabled = true; knopf.textContent = "rechnet …";
+    try { await api("/api/auswertung", { method: "POST" }); await standLaden(); await laden(); }
+    catch (e) { inhalt.textContent = ""; inhalt.append(el("ul", { klasse: "befunde" }, (e.befunde || [e.message]).map((b) => el("li", { text: b })))); }
+    knopf.disabled = false; knopf.textContent = "neu rechnen";
+  } });
+  block.append(el("h3", { text: "Ringtabelle, Bohrungsfenster und Modell" }),
+    el("p", { klasse: "leise", text: "Rechnet aus allen übernommenen Eingaben: Lage der Ringe, Maschinenwerte im Vortrieb (Median und IQR je Ring), FPI, TPI und spezifische Energie, den Boden an der Ortsbrust (Flächenanteile), die Bohrungsfenster und das 3D-Modell." }),
+    el("div", { klasse: "leiste" }, knopf), inhalt);
+  async function laden() {
+    const r = await api("/api/auswertung");
+    inhalt.textContent = "";
+    if (!r.bericht) { inhalt.append(el("p", { klasse: "leise", text: "Noch nicht gerechnet." })); return; }
+    knopf.textContent = "neu rechnen";
+    const b = r.bericht;
+    const haupt = `±${b.parameter.fenster_halbbreite}`;
+    inhalt.append(el("div", { klasse: "zahlen" },
+      kachel(b.ringe, "Ringe"), kachel(b.ringe_im_fenster, "Ringe in Referenzfenstern"),
+      kachel(`${b.fenster[haupt].referenz} / ${b.fenster[haupt].gesamt}`, `Fenster ${haupt} m Referenz / alle`),
+      kachel(b.bohrungen_mit_station, "Bohrungen mit Station"), kachel(b.schichten.length, "Schichten")));
+    inhalt.append(el("ul", { klasse: "quellen" },
+      el("li", { text: `Lage der Ringe: ${b.lage_der_ringe}` }), el("li", { text: `Höhe der Achse: ${b.achshoehe || "–"}` }),
+      el("li", { text: `Boden: ${b.boden || "–"} (${b.boden_klasse || "–"})` }), el("li", { text: `Vortrieb: ${b.vortrieb_regel}` }),
+      el("li", { text: `Fenster: ${Object.entries(b.fenster).map(([w, f]) => `${w} m ${f.referenz}/${f.gesamt}`).join(" · ")}` }),
+      el("li", { text: `Gerechnet ${b.erstellt.replace("T", " ").replace("Z", " UTC")} · ${b.woerterbuch}` })));
+    for (const h of b.hinweise) inhalt.append(el("p", { klasse: "hinweis", text: "⚑ " + h }));
+    if (b.projekt_fehlt && b.projekt_fehlt.length) inhalt.append(el("p", { klasse: "hinweis", text: "⚑ Im Projekt fehlen: " + b.projekt_fehlt.join(", ") }));
+    const d = r.dateien;
+    inhalt.append(el("div", { klasse: "leiste" },
+      el("a", { klasse: "knopf", href: d["ringtabelle.csv"], text: "Ringtabelle CSV" }), el("a", { klasse: "knopf zweit", href: d["ringtabelle.parquet"], text: "Parquet" }),
+      el("a", { klasse: "knopf zweit", href: d["fenster.csv"], text: "Fenster CSV" }), el("a", { klasse: "knopf zweit", href: d["bohrungen.csv"], text: "Bohrungen CSV" }),
+      el("a", { klasse: "knopf zweit", href: d["bericht.json"], text: "Bericht" }), el("a", { klasse: "knopf zweit", href: d["modell.ifc"], text: "IFC 4.3" }),
+      el("a", { klasse: "knopf zweit", href: "#modell", text: "3D-Modell ansehen" })));
+    if (r.ansicht) {
+      const an = r.ansicht;
+      inhalt.append(el("h3", { text: "Längsschnitt (überhöht): Schichten, Tunnel, Bohrungen, Fenster" }), laengsschnittSvg(an), legende(an.farben));
+      const wahl = el("select", {}, [["tpi_median", "TPI (Drehmoment je Penetration)"], ["fpi_median", "FPI (Vorschubkraft je Penetration)"],
+        ["se_rot_median", "spezifische Energie"], ["penetration_median", "Penetration"], ["vortriebsgeschwindigkeit_median", "Vortriebsgeschwindigkeit"]]
+        .filter(([k]) => an.ringe[k]).map(([k, t]) => el("option", { value: k, text: t })));
+      const platz = el("div", {}, ringDiagramm(an, wahl.value));
+      wahl.addEventListener("change", () => { platz.textContent = ""; platz.append(ringDiagramm(an, wahl.value)); });
+      inhalt.append(el("h3", { text: "Ringwerte (Median im Vortrieb) über der Station, Farbe = Schicht an der Ortsbrust" }),
+        el("div", { klasse: "leiste" }, el("label", {}, "Größe", wahl), el("span", { klasse: "leise", text: "große Punkte = Ringe in einem Referenzfenster" })), platz);
+    }
+  }
+  laden().catch((e) => inhalt.append(el("p", { klasse: "fehler-text", text: e.message })));
+  return block;
+}
+
+function fensterBlock() {
+  const block = el("div", { klasse: "block", id: "fenster" }, el("h3", { text: "Bohrungsfenster" }));
+  fensterFuellen(block).catch((e) => block.append(el("p", { klasse: "fehler-text", text: e.message })));
+  return block;
+}
+
+async function fensterFuellen(block) {
+  const r = await api("/api/auswertung");
+  if (!r.bericht) { block.append(el("p", { klasse: "leise", text: "Noch nicht gerechnet: im Thema Ringtabelle „rechnen“." })); return; }
+  const tab = await fetch(r.dateien["fenster.csv"]).then((x) => x.text());
+  const zeilen = tab.trim().split(/\r?\n/).map((z) => parseCsv(z));
+  const kopf = zeilen[0];
+  const zeigen = ["fenster_id", "station", "versatz", "halbbreite", "ringe_gueltig", "ausschluss", "ortsbrust_einheit", "laengsschnitt_einheit", "tpi_median", "fpi_median", "se_rot_median"];
+  const idx = zeigen.map((k) => kopf.indexOf(k)).filter((i) => i >= 0);
+  const filter = el("select", {}, el("option", { value: "", text: "alle Breiten" }),
+    [...new Set(zeilen.slice(1).map((z) => z[kopf.indexOf("halbbreite")]))].map((w) => el("option", { value: w, text: `±${w} m` })));
+  const tbody = el("tbody");
+  const fuellen = () => {
+    tbody.textContent = "";
+    for (const z of zeilen.slice(1)) {
+      if (filter.value && z[kopf.indexOf("halbbreite")] !== filter.value) continue;
+      const aus = z[kopf.indexOf("ausschluss")];
+      tbody.append(el("tr", { klasse: aus ? "offen" : "" }, idx.map((i) => {
+        const v = z[i]; const n = Number(v);
+        return el("td", { text: v === "" ? (kopf[i] === "ausschluss" ? "✓ Referenz" : "–") : Number.isNaN(n) ? v : fmt(n, 2) });
+      })));
+    }
+  };
+  filter.addEventListener("change", fuellen);
+  fuellen();
+  block.append(el("p", { klasse: "leise", text: "Ringe nahe einer Bohrung, wo der Boden am besten bekannt ist. Referenz sind Fenster ohne Ausschlussgrund; Kennwerte sind Median und IQR der Ring-Mediane." }),
+    el("div", { klasse: "leiste" }, el("label", {}, "Breite", filter), el("a", { klasse: "knopf zweit klein", href: r.dateien["fenster.csv"], text: "CSV" })),
+    el("div", { klasse: "tabelle-rahmen" }, el("table", {}, el("thead", {}, el("tr", {}, idx.map((i) => el("th", { text: kopf[i] })))), tbody)));
+}
+
+function parseCsv(zeile) {
+  const out = []; let feld = "", inQ = false;
+  for (let i = 0; i < zeile.length; i++) {
+    const c = zeile[i];
+    if (inQ) { if (c === '"' && zeile[i + 1] === '"') { feld += '"'; i++; } else if (c === '"') inQ = false; else feld += c; }
+    else if (c === '"') inQ = true; else if (c === ",") { out.push(feld); feld = ""; } else feld += c;
+  }
+  out.push(feld);
+  return out;
+}
+
+// ---- 3D-Modell ---------------------------------------------------------------------------------------------
+let three = null;
+async function modellZeigen() {
+  const main = $("inhalt");
+  main.textContent = "";
+  const kopf = el("section", { klasse: "thema" }, el("h2", {}, "3D-Modell", el("span", { klasse: "en", text: "straightened model" })),
+    el("p", { text: "Die Trasse gerade gelegt (x = Station), die Gradiente bleibt: Schichten des Längsschnitts, die Tübbingringe gefärbt nach der Schicht an der Ortsbrust, die Bohrungen und die Bohrungsfenster. Dieselbe Geometrie wie im IFC 4.3." }));
+  main.append(kopf);
+  const r = await api("/api/auswertung");
+  if (!r.bericht) { kopf.append(el("p", { klasse: "leise", text: "Noch nicht gerechnet: im Thema Ringtabelle „rechnen“." })); return; }
+  const daten = await api(r.dateien["vorschau.json"]);
+  const leinwand = el("div", { klasse: "viewer", id: "viewer" });
+  const info = el("div", { klasse: "viewer-info", text: "Klick auf einen Körper zeigt seine Werte." });
+  const schalter = el("div", { klasse: "leiste" });
+  kopf.append(el("div", { klasse: "leiste" }, el("a", { klasse: "knopf", href: r.dateien["modell.ifc"], text: "IFC 4.3 herunterladen" }), legende(daten.info.farben)),
+    schalter, leinwand, info);
+  try {
+    if (!three) {
+      const T = await import("/static/vendor/three.module.min.js");
+      const O = await import("/static/vendor/OrbitControls.js");
+      three = { T, OrbitControls: O.OrbitControls };
+    }
+  } catch (e) { leinwand.append(el("p", { klasse: "fehler-text", text: "three.js nicht geladen: " + e.message })); return; }
+  const { T } = three;
+  const breite = leinwand.clientWidth || 800, hoehe = Math.min(620, Math.max(360, breite * 0.55));
+  const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.setSize(breite, hoehe);
+  renderer.localClippingEnabled = true;
+  leinwand.append(renderer.domElement);
+  const szene = new T.Scene();
+  szene.background = new T.Color(getComputedStyle(document.body).getPropertyValue("--karte").trim() || "#f7f4f1");
+  const kamera = new T.PerspectiveCamera(35, breite / hoehe, 1, 20000);
+  kamera.up.set(0, 0, 1);
+  szene.add(new T.AmbientLight(0xffffff, 1.1));
+  const licht = new T.DirectionalLight(0xffffff, 0.9); licht.position.set(-0.4, -1, 1.2); szene.add(licht);
+  const gruppe = new T.Group(); szene.add(gruppe);
+  const schnitt = new T.Plane(new T.Vector3(0, 1, 0), 0);          // behaelt y ≥ 0: die hintere Haelfte
+  const meshes = [];
+  const box = new T.Box3();
+  for (const k of daten.koerper) {
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.Float32BufferAttribute(k.knoten, 3));
+    geo.setIndex(k.dreiecke);
+    geo.computeVertexNormals();
+    const mat = new T.MeshStandardMaterial({ color: k.farbe, roughness: 0.85, metalness: 0, flatShading: k.art !== "ring",
+      transparent: k.transparenz > 0, opacity: 1 - k.transparenz, side: T.DoubleSide, depthWrite: k.transparenz === 0 });
+    const m = new T.Mesh(geo, mat);
+    m.userData = k;
+    gruppe.add(m); meshes.push(m);
+    geo.computeBoundingBox(); box.union(geo.boundingBox);
+  }
+  const mitte = box.getCenter(new T.Vector3());
+  gruppe.position.set(-mitte.x, -mitte.y, 0);
+  let ueber = 5;
+  const setzeUeber = () => { gruppe.scale.set(1, 1, ueber); gruppe.position.z = -mitte.z * ueber; };
+  setzeUeber();
+  const laenge = box.max.x - box.min.x;
+  kamera.position.set(-laenge * 0.08, -laenge * 1.05, laenge * 0.38);
+  const steuerung = new three.OrbitControls(kamera, renderer.domElement);
+  steuerung.target.set(0, 0, 0); steuerung.update();
+  const zeichnen = () => renderer.render(szene, kamera);
+  steuerung.addEventListener("change", zeichnen);
+  const sichtbar = { schicht: true, ring: true, bohrung: true, fenster: true, roehre: true };
+  const anwenden = () => { for (const m of meshes) m.visible = sichtbar[m.userData.art]; zeichnen(); };
+  for (const [art, text] of [["schicht", "Schichten"], ["ring", "Ringe"], ["bohrung", "Bohrungen"], ["fenster", "Fenster"]]) {
+    const c = el("input", { type: "checkbox", checked: true });
+    c.addEventListener("change", () => { sichtbar[art] = c.checked; anwenden(); });
+    schalter.append(el("label", {}, c, text));
+  }
+  const aufschneiden = el("input", { type: "checkbox", checked: true });
+  const schneiden = () => { for (const m of meshes) if (m.userData.art === "schicht") { m.material.clippingPlanes = aufschneiden.checked ? [schnitt] : []; m.material.needsUpdate = true; } zeichnen(); };
+  aufschneiden.addEventListener("change", schneiden);
+  const regler = el("input", { type: "range", min: "1", max: "20", step: "1", value: String(ueber), "aria-label": "Überhöhung" });
+  const reglerText = el("span", { text: `${ueber}×` });
+  regler.addEventListener("input", () => { ueber = Number(regler.value); reglerText.textContent = `${ueber}×`; setzeUeber(); zeichnen(); });
+  schalter.append(el("label", {}, aufschneiden, "Schichten aufschneiden (vordere Hälfte weg)"), el("label", {}, "Überhöhung", regler, reglerText));
+  schneiden();
+  const strahl = new T.Raycaster();
+  renderer.domElement.addEventListener("click", (e) => {
+    const rect = renderer.domElement.getBoundingClientRect();
+    const p = new T.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    strahl.setFromCamera(p, kamera);
+    const treffer = strahl.intersectObjects(meshes.filter((m) => m.visible), false)
+      .filter((t) => !(t.object.userData.art === "schicht" && aufschneiden.checked && t.point.y < 0));
+    info.textContent = "";
+    if (!treffer.length) { info.append(el("span", { klasse: "leise", text: "kein Körper getroffen" })); return; }
+    const k = treffer[0].object.userData;
+    info.append(el("b", { text: k.name }), el("span", { klasse: "leise", text: ` (${k.art})` }),
+      el("dl", {}, Object.entries(k.eigenschaften).flatMap(([a, v]) => [el("dt", { text: a }), el("dd", { text: typeof v === "number" ? fmt(v, 3) : String(v) })])));
+  });
+  new ResizeObserver(() => {
+    const b = leinwand.clientWidth; if (!b) return;
+    const h = Math.min(620, Math.max(360, b * 0.55));
+    renderer.setSize(b, h); kamera.aspect = b / h; kamera.updateProjectionMatrix(); zeichnen();
+  }).observe(leinwand);
+  zeichnen();
+}
+
+start();

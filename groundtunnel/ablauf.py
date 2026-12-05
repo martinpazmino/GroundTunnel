@@ -1,0 +1,208 @@
+"""Ablauf eines Projekts im Arbeitsplatz: Laengsschnitt aus PDF uebernehmen, auswerten, Modell schreiben (docs/06, 07).
+
+Ordner im Arbeitsplatz: auswertung/ (Ringtabelle, Fenster, Bohrungen als Parquet und CSV, Bericht) und modell/
+(IFC und Vorschau). Jeder Lauf rechnet alles aus den uebernommenen Eingaben neu (R4 der Datenanforderung: ein
+Befehl von den Eingaben bis zu den Tabellen); nichts wird von Hand in den Ergebnissen geaendert.
+"""
+from __future__ import annotations
+
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from . import auswertung as aw
+from . import laengsschnitt as lsm
+from . import laengsschnitt_pdf as lp
+from . import modell as md
+from . import normalisieren as nz
+from . import projekt as pj
+from . import zuordnung as zo
+from .arbeitsplatz import Arbeitsplatz
+from .einlesen import Rohtabelle, Spalte
+
+DATEIEN = {
+    "ringtabelle.parquet": "application/vnd.apache.parquet", "ringtabelle.csv": "text/csv; charset=utf-8",
+    "fenster.parquet": "application/vnd.apache.parquet", "fenster.csv": "text/csv; charset=utf-8",
+    "bohrungen.csv": "text/csv; charset=utf-8", "bericht.json": "application/json",
+    "modell.ifc": "application/x-step", "vorschau.json": "application/json",
+}
+
+
+def _jetzt() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def _json(pfad: Path, daten) -> None:
+    pfad.parent.mkdir(parents=True, exist_ok=True)
+    tmp = pfad.with_suffix(pfad.suffix + ".tmp")
+    tmp.write_text(json.dumps(daten, ensure_ascii=False, default=str) + "\n", encoding="utf-8")
+    os.replace(tmp, pfad)
+
+
+# --- Laengsschnitt aus PDF ------------------------------------------------------------------------------------------
+def pdf_analyse(ap: Arbeitsplatz, id: str, seite: int = 0) -> tuple[lp.Analyse, bytes]:
+    daten, meta = ap.eingabe("laengsschnitt", id)
+    if meta["endung"] != ".pdf":
+        raise lp.PdfFehler("keine PDF-Datei")
+    return lp.analysieren(daten, seite), daten
+
+
+def pdf_ansicht(ap: Arbeitsplatz, id: str, seite: int = 0) -> dict:
+    """Analyse mit Vorschlaegen (Durchmesser aus dem Projekt); zwischengespeichert je Seite."""
+    cache = ap.zwischenablage("laengsschnitt", id, f"analyse-{seite}.json")
+    p = pj.laden(ap.wurzel, ap.w)
+    d = p.werte.get("ausbruchdurchmesser")
+    if cache.is_file():
+        gespeichert = json.loads(cache.read_text(encoding="utf-8"))
+        if gespeichert.get("_durchmesser") == d:
+            return gespeichert
+    analyse, _ = pdf_analyse(ap, id, seite)
+    ansicht = analyse.als_dict(d)
+    ansicht["_durchmesser"] = d
+    _json(cache, ansicht)
+    return ansicht
+
+
+def pdf_bild(ap: Arbeitsplatz, id: str, seite: int = 0) -> tuple[bytes, float]:
+    cache = ap.zwischenablage("laengsschnitt", id, f"seite-{seite}.png")
+    zoom_datei = ap.zwischenablage("laengsschnitt", id, f"seite-{seite}.zoom")
+    if cache.is_file() and zoom_datei.is_file():
+        return cache.read_bytes(), float(zoom_datei.read_text())
+    daten, _ = ap.eingabe("laengsschnitt", id)
+    png, zoom = lp.seite_png(daten, seite)
+    cache.write_bytes(png)
+    zoom_datei.write_text(str(zoom))
+    return png, zoom
+
+
+def _rohtabelle(df: pd.DataFrame, datei: str, sha: str) -> Rohtabelle:
+    spalten = [Spalte(i, c, c, "m" if c != "station" else "m", []) for i, c in enumerate(df.columns)]
+    zeilen = [[None if pd.isna(v) else float(v) for v in z] for z in df.itertuples(index=False)]
+    return Rohtabelle(datei, sha, [], None, 1, None, 2, spalten, zeilen)
+
+
+def pdf_uebernehmen(ap: Arbeitsplatz, id: str, seite: int, rollen: dict, unterste: str | None = None,
+                    kalibrierung: dict | None = None) -> dict:
+    """Bestaetigte Rollen → Laengsschnitt → dieselbe Normalisierung wie eine Tabelle (Ergebnis des Themas)."""
+    analyse, _ = pdf_analyse(ap, id, seite)
+    station = hoehe = None
+    if kalibrierung:
+        if kalibrierung.get("station"):
+            station = lp.manuell(kalibrierung["station"], "Station")
+        if kalibrierung.get("hoehe"):
+            hoehe = lp.manuell(kalibrierung["hoehe"], "Höhe")
+    ls = lp.uebernehmen(analyse, rollen, station, hoehe, unterste)
+    df = lsm.als_tabelle(ls)
+    meta = ap.eingabe_meta("laengsschnitt", id)
+    t = _rohtabelle(df, meta["name"], id)
+    zuordnungen = []
+    for sp in t.spalten:
+        if sp.kopf == "station":
+            zuordnungen.append(zo.Zuordnung(sp.index, "station", "m"))
+        elif sp.kopf.startswith("schichtbasis["):
+            zuordnungen.append(zo.Zuordnung(sp.index, "schichtbasis", "m", sp.kopf[13:-1]))
+        else:
+            zuordnungen.append(zo.Zuordnung(sp.index, sp.kopf, "m"))
+    e = nz.anwenden(t, "laengsschnitt", zuordnungen, ap.w)
+    e.bericht["quelle_pdf"] = ls.quelle | {"art": "pdf", "datei": meta["name"]}
+    if ls.schichten and ls.schichten[-1].basis is None:
+        e.bericht["quelle_pdf"]["unterste"] = ls.schichten[-1].name
+    ap.ergebnis_speichern("laengsschnitt", id, e)
+    return e.bericht
+
+
+# --- Auswertung und Modell ------------------------------------------------------------------------------------------
+def auswerten(ap: Arbeitsplatz) -> dict:
+    """Ringtabelle, Fenster und Bohrungen rechnen und schreiben; danach das Modell."""
+    p = pj.laden(ap.wurzel, ap.w)
+    fehlend = pj.vollstaendig(p, ap.w)
+    if "Ausbruchdurchmesser" in fehlend:
+        raise ValueError("im Projekt fehlt der Ausbruchdurchmesser")
+    d = aw.daten_laden(ap)
+    a = aw.auswerten(p, d)
+    o = ap.wurzel / "auswertung"
+    o.mkdir(parents=True, exist_ok=True)
+    for name, df in (("ringtabelle", a.ringe), ("fenster", a.fenster)):
+        df.to_parquet(o / f"{name}.parquet", index=False)
+        df.to_csv(o / f"{name}.csv", index=False, encoding="utf-8")
+    a.bohrungen.to_csv(o / "bohrungen.csv", index=False, encoding="utf-8")
+    bericht = a.bericht | {"woerterbuch": ap.w.kennung, "erstellt": _jetzt(), "projekt_fehlt": fehlend}
+    koerper, info = md.koerper(a, p, a.bohr)
+    m = ap.wurzel / "modell"
+    m.mkdir(parents=True, exist_ok=True)
+    md.ifc_schreiben(koerper, info, p, m / "modell.ifc", bericht)
+    _json(m / "vorschau.json", md.vorschau(koerper, info))
+    bericht["modell"] = {"koerper": len(koerper), "bezug_station": info["bezug_station"], "breite": info["breite"],
+                         "ringe": info["ringe"]}
+    _json(o / "bericht.json", bericht)
+    _json(o / "ansicht.json", ansicht(a, p))
+    return bericht
+
+
+def datei(ap: Arbeitsplatz, name: str) -> Path:
+    if name not in DATEIEN:
+        raise FileNotFoundError(name)
+    ordner = "modell" if name in ("modell.ifc", "vorschau.json") else "auswertung"
+    p = ap.wurzel / ordner / name
+    if not p.is_file():
+        raise FileNotFoundError(name)
+    return p
+
+
+def bericht(ap: Arbeitsplatz) -> dict | None:
+    p = ap.wurzel / "auswertung" / "bericht.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+
+
+def gespeicherte_ansicht(ap: Arbeitsplatz) -> dict | None:
+    p = ap.wurzel / "auswertung" / "ansicht.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+
+
+def _runde(x) -> list:
+    return [None if not np.isfinite(v) else round(float(v), 3) for v in np.asarray(x, dtype=float)]
+
+
+def ansicht(a: aw.Auswertung, p: pj.Projekt) -> dict:
+    """Laengsschnitt fuer die Seite: Schichten als Flaechen, Tunnel, Bohrungen, Fenster und die Ringwerte."""
+    r = p.radius
+    s_lo = float(a.ringe["station_von"].min()) - 30
+    s_hi = float(a.ringe["station_bis"].max()) + 30
+    out: dict = {"station": [s_lo, s_hi], "schichten": [], "linien": {}, "bohrungen": [], "fenster": [], "ringe": {}}
+    ls = a.laengsschnitt
+    s = np.linspace(s_lo, s_hi, 500)
+    farbe = md.farben(ls.namen if ls else [], {n: k for b in a.bohr for n, _, _, k in b.schichten})
+    if ls is not None and a.unterkante is not None:
+        for name, oben, unten in ls.kuchen(s, a.unterkante):
+            if np.nanmax(oben - unten) > 1e-3:
+                out["schichten"].append({"name": name, "oben": _runde(oben), "unten": _runde(unten),
+                                         "farbe": "#" + "".join(f"{round(c * 255):02x}" for c in farbe.get(name, md.GRAU))})
+        if "grundwasser" in ls.linien:
+            out["linien"]["grundwasser"] = _runde(ls.linien["grundwasser"].bei(s))
+        out["unterkante"] = a.unterkante
+    z = a.achse.hoehe(s)
+    s_t = (s >= float(a.ringe["station_von"].min())) & (s <= float(a.ringe["station_bis"].max()))
+    out["linien"]["firste"] = _runde(np.where(s_t, z + r, np.nan))
+    out["linien"]["sohle"] = _runde(np.where(s_t, z - r, np.nan))
+    out["s"] = _runde(s)
+    for b in a.bohr:
+        if b.station is not None and b.schichten:
+            out["bohrungen"].append({"id": b.id, "station": b.station, "versatz": b.versatz,
+                                     "schichten": [[n, o, u] for n, o, u, _ in b.schichten], "einheit": b.einheit})
+    for _, f in a.fenster.iterrows() if len(a.fenster) else []:
+        if f["halbbreite"] == float(p.param("fenster_halbbreite")):
+            out["fenster"].append({"id": f["fenster_id"], "station": f["station"], "w": f["halbbreite"],
+                                   "referenz": not f["ausschluss"], "ausschluss": f["ausschluss"]})
+    ringe = a.ringe
+    out["ringe"] = {"ring": ringe["ring"].tolist(), "station": _runde(ringe["station_schneidrad"]),
+                    "einheit": ringe.get("ortsbrust_einheit", pd.Series([""] * len(ringe))).fillna("").tolist(),
+                    "fenster": ringe["fenster_id"].tolist()}
+    for c in ("tpi_median", "fpi_median", "se_rot_median", "penetration_median", "vortriebsgeschwindigkeit_median"):
+        if c in ringe:
+            out["ringe"][c] = _runde(ringe[c])
+    out["farben"] = {k: "#" + "".join(f"{round(c * 255):02x}" for c in v) for k, v in farbe.items()}
+    return out

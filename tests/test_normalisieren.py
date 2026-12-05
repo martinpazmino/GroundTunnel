@@ -47,7 +47,7 @@ def test_tbm_einheiten_und_markierungen():
                                                           "Temperatur Hydrauliköl [°C]"]
     faktor = {z["ziel"]: z["faktor"] for z in b["zuordnung"]}
     assert faktor["vorschubkraft"] == 1000.0 and faktor["zeit"] is None
-    assert b["woerterbuch"] == "ground-dict@0.1" and b["erstellt"] == "2026-12-05T15:00:00"
+    assert b["woerterbuch"] == "ground-dict@0.2" and b["erstellt"] == "2026-12-05T15:00:00"
 
 
 def test_schichtberichte_mitternacht_und_kategorien():
@@ -123,3 +123,15 @@ def test_datum_spalte_in_parquet(tmp_path):
     p = nz.schreiben(e, tmp_path, "s")
     assert str(pd.read_parquet(p["parquet"])["datum"].iloc[0])[:10] == "2026-11-05"
     assert "2026-11-05" in p["csv"].read_text(encoding="utf-8")
+
+
+def test_pflicht_mit_instanzen_je_zeile():
+    """schichtbasis[Sand] erfuellt die Pflicht station + schichtbasis (keine Markierung ohne_schluessel)."""
+    from groundtunnel import einlesen as el, normalisieren as nz, zuordnung as zo
+    from groundtunnel.woerterbuch import standard
+    w = standard()
+    t = el.lesen(b"Station;Basis Sand;Basis Ton\n100;20;10\n200;21;11\n", "ls.csv", w)
+    zuordnungen = [zo.Zuordnung(0, "station", "m"), zo.Zuordnung(1, "schichtbasis", "m", "Sand"),
+                   zo.Zuordnung(2, "schichtbasis", "m", "Ton")]
+    e = nz.anwenden(t, "laengsschnitt", zuordnungen, w)
+    assert e.bericht["zeilen"]["markiert"] == 0 and list(e.daten.columns)[2:4] == ["schichtbasis[Sand]", "schichtbasis[Ton]"]

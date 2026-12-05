@@ -9,6 +9,7 @@ status: accepted
 # 02 Inputs by Thema
 
 Up: [Index](README.md) · Related: [01 Ground Family](01_ground_family.md) · [03 Data Dictionary](03_data_dictionary.md) ·
+[06 Project and model](06_project_section_and_model.md) ·
 [04 Ground package](04_ground_package.md) · [05 Decisions](05_decisions.md) · [Glossary](glossary.md)
 
 The input of GroundTunnel is a set of **sections, one per Thema** (GT4): Trasse, TBM-Sensordaten, Ringbau und
@@ -27,12 +28,17 @@ python -m groundtunnel vorschlag tbm_sensoren export.xlsx [--blatt Daten] [--kop
 
 | Thema | One row is | Pflicht (one group is enough) | Order of the key |
 |---|---|---|---|
+| `projekt` | not a table: the form of the project and the TBM ([06 §1](06_project_section_and_model.md)) | Projektcode, Baugrund, TBM-Typ, Ausbruchdurchmesser, Ringbreite | — |
 | `trasse` | one point of the Trassenachse | Station + Rechtswert + Hochwert | Station unique, increasing |
+| `laengsschnitt` | one station of the section; also from a vectorised PDF ([06 §2](06_project_section_and_model.md)) | Station + a Schichtbasis, or Station + Achse, or Station + Firste + Sohle | Station unique, increasing |
+| `bohrungen` | one borehole | Bohrung + Station, or Bohrung + Rechtswert + Hochwert | Bohrung unique |
+| `bohrprofile` | one layer of a borehole | Bohrung + Tiefe bis | — |
 | `tbm_sensoren` | one time step of the TBM log | Zeit, or Ring, or Station | Zeit increasing |
 | `ringbau` | one built ring | Ring | Ring unique, increasing |
 | `schichtberichte` | one activity of a shift | Datum, or Zeit von | — |
 | `ortsbrust` | one face mapping | Ring, or Station | — |
 | `baugrundmodell` | not a table: a package of Ground Model | — (the manifest is checked, [04](04_ground_package.md)) | — |
+| `ringtabelle`, `bohrungsfenster` | results, computed ([07](07_ring_table_and_windows.md)) | — | Ring |
 
 The Größen of each Thema, their units, ranges and aliases are in the [Data Dictionary](03_data_dictionary.md). A
 column that is not mapped is **not taken over** and is listed as such in the report; nothing in the file is changed.
@@ -61,7 +67,8 @@ column that is not mapped is **not taken over** and is listed as such in the rep
 - **Units**: in the header (`Vorschub [mm/min]`, `Druck (bar)`, `Drehmoment in kNm`) or in a **units row** directly
   below the header (half or more of its cells are units known to the dictionary).
 - **Text files**: encoding UTF-8 (with or without BOM), else cp1252, else latin-1; the delimiter is the one of
-  `;` tab `,` `|` that occurs most often in the first 40 lines (`;` on a tie, the German Excel export).
+  `;` tab `,` `|` with which the first 40 lines have the same number of fields (at least two), `;` on a tie (the
+  German Excel export). Counting alone fails: `40,00;12,5` has more commas (decimal commas) than semicolons.
 - **Columns** are addressed by their position, so two columns with the same header stay apart; an empty header cell
   above values becomes `Spalte <n>`, an empty column without a header is left out.
 
@@ -212,6 +219,8 @@ user sees why. GroundTunnel does not read the IFC yet (E3 places it on the Trass
 ## 10. Limits and next steps
 
 - `.xls`, PDF shift logs and photos of the Ortsbrust are not read (E1 reads tables); a PDF shift log needs an
-  extraction stage of its own, as in GroundModel.
+  extraction stage of its own, as in GroundModel. The Längsschnitt is the exception: a vectorised PDF is read
+  ([06 §2.2](06_project_section_and_model.md)).
 - One file is one Thema; a workbook with sensor data and ring data on two sheets is uploaded twice.
-- The joins by Zeit, Ring and Station and the per-ring dataset are E2 ([01](01_ground_family.md)).
+- The per-ring dataset and the borehole windows are [07](07_ring_table_and_windows.md); labels from shift logs and
+  face mapping are the next part of E2 ([01](01_ground_family.md)).

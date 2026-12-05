@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0 – 2026-12-05
+
+- Data Dictionary 0.2 ([docs/03](docs/03_data_dictionary.md)): every Größe with class (beobachtung, interpretation,
+  prognose, vorgabe) and role (Schlüssel, Sollwert, Antwort, Kontext, Label, Qualität), every Thema with source and
+  time base; data catalogue as CSV; new Themen Projekt und TBM, Längsschnitt, Bohrungen, Bohrprofile and the result
+  tables Ringtabelle and Bohrungsfenster; heights in `m NN` read as m.
+- Projekt und TBM ([docs/06 §1](docs/06_project_section_and_model.md)): Baugrund, TBM after the machine cover sheet,
+  Tübbingring, Vortrieb, parameters of the analysis.
+- Längsschnitt as a table or from a vectorised PDF: calibration from the labels, candidate lines and areas, roles and
+  layer names proposed, taken over on a click ([docs/06 §2](docs/06_project_section_and_model.md)).
+- Axis and ring positions from ring coordinates, the ring table, TBM data or the project; boreholes projected on the
+  Trasse (station and offset) ([docs/06 §3](docs/06_project_section_and_model.md)).
+- Ringtabelle (medians and IQR in boring, FPI, TPI, specific energy, ground at the face by face-area weighting) and
+  borehole reference windows ±5 m (±2 m, ±10 m) with exclusions ([docs/07](docs/07_ring_table_and_windows.md)).
+- Straightened 3D model as IFC 4.3 (layers, rings, boreholes, windows) and on the page with three.js (vendored)
+  ([docs/06 §4](docs/06_project_section_and_model.md)).
+- Synthetic drive P00 and `python -m groundtunnel demo | auswerten`; decisions GT12–GT17.
+- Fixed: the delimiter of German CSV files with decimal commas; required groups with instances (`schichtbasis[…]`).
+
 ## 0.2.0 – 2026-12-05
 
 - Inputs by Thema ([docs/02](docs/02_inputs_by_thema.md)): read Excel (xlsx, xlsm) and CSV/TXT (sheet, header row,

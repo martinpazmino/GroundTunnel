@@ -1,7 +1,9 @@
-// GroundTunnel · Eingaben nach Thema (docs/02 §7). Ohne Bibliotheken; Texte immer ueber textContent.
+// GroundTunnel · Eingaben nach Thema (docs/02 §7), Projekt, Auswertung, Modell in ansichten.js (docs/06, 07).
+// Ohne Bibliotheken (das 3D-Modell laedt three.js aus /static/vendor); Texte immer ueber textContent.
 "use strict";
 
-const zustand = { wb: null, stand: null, thema: null, vorschau: null, ergebnis: null };
+const zustand = { wb: null, stand: null, thema: null, vorschau: null, ergebnis: null, pdf: null };
+const MODELL = { id: "modell", name: "3D-Modell", name_en: "3D model" };
 const $ = (id) => document.getElementById(id);
 
 function el(tag, attr = {}, ...kinder) {
@@ -43,10 +45,17 @@ function pflichtText(t) {
 function navigation() {
   const nav = $("themen");
   nav.textContent = "";
-  for (const t of zustand.wb.themen) {
+  for (const t of [...zustand.wb.themen, MODELL]) {
     const liste = zustand.stand[t.id] || [];
     let marke;
-    if (t.ist_tabelle) {
+    if (t.id === "modell" || t.ist_ergebnis) {
+      const a = zustand.stand.auswertung;
+      marke = el("span", { klasse: "marke" + (a ? " ok" : ""), text: a ? "✓" : "offen", title: a ? "gerechnet" : "noch nicht gerechnet" });
+    } else if (t.ist_formular) {
+      const p = zustand.stand.projekt || { fehlt: [] };
+      marke = el("span", { klasse: "marke" + (!p.fehlt.length ? " ok" : p.gespeichert ? " warn" : ""),
+        text: !p.fehlt.length ? "✓" : p.gespeichert ? `${p.fehlt.length} fehlen` : "leer" });
+    } else if (t.ist_tabelle) {
       const fertig = liste.filter((d) => d.uebernommen).length;
       marke = el("span", { klasse: "marke" + (fertig ? " ok" : liste.length ? " warn" : ""),
         text: fertig ? `✓ ${fertig}` : liste.length ? `${liste.length} offen` : "leer" });
@@ -57,12 +66,13 @@ function navigation() {
     }
     nav.append(el("button", { klasse: "thema-knopf", type: "button", "aria-current": t.id === zustand.thema ? "true" : "false",
       onclick: () => { location.hash = t.id; } },
-      el("span", {}, el("span", { klasse: "nr", text: String(t.reihenfolge) }), t.name), marke));
+      el("span", {}, el("span", { klasse: "nr", text: t.reihenfolge ? String(t.reihenfolge) : "◆" }), t.name), marke));
   }
 }
 
 // ---- Thema -------------------------------------------------------------------------------------------------
 function themaZeigen() {
+  if (zustand.thema === "modell") return modellZeigen();
   const t = themaVon(zustand.thema);
   const main = $("inhalt");
   main.textContent = "";
@@ -72,12 +82,19 @@ function themaZeigen() {
     el("div", { klasse: "chips" },
       el("span", { klasse: "chip" }, el("b", { text: "Eine Zeile: " }), t.zeile),
       t.ist_tabelle ? el("span", { klasse: "chip" }, el("b", { text: "Pflicht: " }), pflichtText(t)) : null,
-      el("span", { klasse: "chip" }, el("b", { text: "Formate: " }), t.formate.join(", ")),
+      t.ist_tabelle ? el("span", { klasse: "chip" }, el("b", { text: "Formate: " }), t.formate.join(", ")) : null,
+      el("span", { klasse: "chip" }, el("b", { text: "Quelle: " }), t.quelle),
+      el("span", { klasse: "chip" }, el("b", { text: "Zeitbasis: " }), t.zeitbasis),
       t.ist_tabelle ? el("span", { klasse: "chip" }, el("b", { text: "Größen: " }), String(groessenDes(t.id).length)) : null));
   main.append(kopf);
-  if (t.ist_tabelle) {
+  if (t.ist_formular) {
+    kopf.append(projektBlock(), groessenBlock(t));
+  } else if (t.ist_ergebnis) {
+    kopf.append(t.id === "ringtabelle" ? auswertungBlock() : fensterBlock(), groessenBlock(t));
+  } else if (t.ist_tabelle) {
     kopf.append(dateiListe(t), ablage(t));
-    if (zustand.vorschau && zustand.vorschau.thema === t.id) kopf.append(zuordnungsBlock(t));
+    if (zustand.pdf && t.id === "laengsschnitt") kopf.append(pdfBlock());
+    if (zustand.vorschau && zustand.vorschau.thema === t.id && !zustand.vorschau.pdf) kopf.append(zuordnungsBlock(t));
     if (zustand.ergebnis && zustand.ergebnis.thema === t.id) kopf.append(ergebnisBlock(zustand.ergebnis.bericht, zustand.ergebnis.downloads));
     kopf.append(groessenBlock(t));
   } else {
@@ -98,8 +115,11 @@ function dateiListe(t) {
     dateien.append(el("div", { klasse: "datei" },
       el("div", {}, el("div", { klasse: "name", text: d.name }), el("div", { klasse: "leise", text: info })),
       el("div", { klasse: "aktionen" },
-        el("button", { klasse: "knopf zweit klein", type: "button", text: d.uebernommen ? "Zuordnung ansehen" : "Zuordnen",
-          onclick: () => vorschauLaden(t.id, d.id) }),
+        d.name.toLowerCase().endsWith(".pdf")
+          ? el("button", { klasse: "knopf zweit klein", type: "button", text: d.uebernommen ? "PDF erneut auswerten" : "PDF auswerten",
+            onclick: () => pdfLaden(d.id) })
+          : el("button", { klasse: "knopf zweit klein", type: "button", text: d.uebernommen ? "Zuordnung ansehen" : "Zuordnen",
+            onclick: () => vorschauLaden(t.id, d.id) }),
         d.uebernommen ? el("a", { klasse: "knopf zweit klein", href: `${basis}/ergebnis/parquet`, text: "Parquet" }) : null,
         d.uebernommen ? el("a", { klasse: "knopf zweit klein", href: `${basis}/ergebnis/csv`, text: "CSV" }) : null,
         d.uebernommen ? el("a", { klasse: "knopf zweit klein", href: `${basis}/ergebnis/bericht`, text: "Bericht" }) : null,
@@ -290,15 +310,16 @@ function zielName(ziel) {
   return g ? g.name + (m[2] ? ` (${m[2]})` : "") : ziel;
 }
 
-const kachel = (n, text) => el("div", { klasse: "zahl" }, el("b", { text: zahlFmt(n) }), el("span", { text }));
+const kachel = (n, text) => el("div", { klasse: "zahl" }, el("b", { text: typeof n === "string" ? n : zahlFmt(n) }), el("span", { text }));
 
 function groessenBlock(t) {
   const tbody = el("tbody");
   for (const g of groessenDes(t.id)) tbody.append(el("tr", {},
     el("td", { text: g.name }), el("td", { klasse: "beispiele", text: g.id }), el("td", { text: g.einheit || g.typ }),
-    el("td", { text: g.bereich ? `${g.bereich[0]} … ${g.bereich[1]}` : (g.werte.length ? g.werte.join(", ") : "–") })));
-  const d = el("details", { klasse: "block" }, el("summary", { text: `Vordefinierte Größen dieses Themas (${groessenDes(t.id).length})` }),
-    el("div", { klasse: "tabelle-rahmen" }, el("table", {}, el("thead", {}, el("tr", {}, ["Größe", "Id", "Einheit / Typ", "Bereich / Werte"].map((h) => el("th", { text: h })))), tbody)));
+    el("td", { text: g.bereich ? `${g.bereich[0]} … ${g.bereich[1]}` : (g.werte.length ? g.werte.join(", ") : "–") }),
+    el("td", { text: (g.klasse_thema && g.klasse_thema[t.id]) || g.klasse }), el("td", { text: g.rolle + (g.soll_ist ? ` (${g.soll_ist})` : "") })));
+  const d = el("details", { klasse: "block" }, el("summary", { text: `Größen dieses Themas im Wörterbuch (${groessenDes(t.id).length})` }),
+    el("div", { klasse: "tabelle-rahmen" }, el("table", {}, el("thead", {}, el("tr", {}, ["Größe", "Id", "Einheit / Typ", "Bereich / Werte", "Klasse", "Rolle"].map((h) => el("th", { text: h })))), tbody)));
   return d;
 }
 
@@ -334,6 +355,7 @@ async function hochladen(thema, datei) {
     zustand.vorschau = await api(`/api/thema/${thema}/datei`, { method: "POST", body: fd });
     zustand.ergebnis = null;
     await standLaden();
+    if (zustand.vorschau.pdf) return pdfLaden(zustand.vorschau.datei.id);
     themaZeigen();
     $("zuordnung").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (e) { meldung(e.message, true); }
@@ -388,8 +410,8 @@ async function standLaden() {
 
 function route() {
   const h = location.hash.slice(1);
-  const neu = zustand.wb.themen.some((t) => t.id === h) ? h : zustand.wb.themen[0].id;
-  if (neu !== zustand.thema) { zustand.vorschau = null; zustand.ergebnis = null; }
+  const neu = h === "modell" || zustand.wb.themen.some((t) => t.id === h) ? h : zustand.wb.themen[0].id;
+  if (neu !== zustand.thema) { zustand.vorschau = null; zustand.ergebnis = null; zustand.pdf = null; }
   zustand.thema = neu;
   navigation();
   themaZeigen();
@@ -400,6 +422,7 @@ async function start() {
     const [info, wb] = await Promise.all([api("/api/info"), api("/api/woerterbuch")]);
     zustand.wb = wb;
     $("wb").textContent = `${wb.version}`;
+    $("katalog").href = "/api/woerterbuch/katalog.csv";
     $("info").textContent = `Version ${info.version} · ${wb.kennung}`;
     $("quellcode").href = info.quellcode;
     await standLaden();
@@ -411,4 +434,3 @@ async function start() {
   }
 }
 
-start();

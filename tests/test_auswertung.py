@@ -1,0 +1,95 @@
+"""Ringtabelle und Bohrungsfenster (docs/07) am synthetischen Vortrieb P00."""
+import math
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from groundtunnel import auswertung as aw
+from groundtunnel.woerterbuch import standard
+
+
+@pytest.fixture(scope="module")
+def ergebnis(p00):
+    ringe = pd.read_parquet(p00.wurzel / "auswertung" / "ringtabelle.parquet")
+    fenster = pd.read_parquet(p00.wurzel / "auswertung" / "fenster.parquet")
+    return ringe, fenster
+
+
+def test_kennzahlen_je_datensatz():
+    d = pd.DataFrame({"vortriebsgeschwindigkeit": [30.0, 20.0], "schneidraddrehzahl": [2.0, 2.0],
+                      "vorschubkraft": [15000.0, 9000.0], "schneidraddrehmoment": [6.0, 4.0]})
+    k = aw.kennzahlen(d, flaeche=50.0)
+    assert list(k["penetration_abgeleitet"]) == [15.0, 10.0]
+    assert list(k["fpi"]) == [1000.0, 900.0] and list(k["tpi"]) == [400.0, 400.0]
+    assert k["se_rot"].iloc[0] == pytest.approx(2 * math.pi * 6.0 / (50.0 * 0.015))
+    langsam = aw.kennzahlen(pd.DataFrame({"penetration": [0.5], "vorschubkraft": [100.0]}), None)
+    assert np.isnan(langsam["fpi"].iloc[0])                                    # unter 1 mm/U keine Kennzahl
+
+
+def test_ringtabelle_spalten_stehen_im_woerterbuch(ergebnis):
+    """Jede Spalte ist eine Groesse der Ringtabelle oder eine Groesse der TBM-Daten mit _median / _iqr."""
+    ringe, fenster = ergebnis
+    w = standard()
+    erlaubt = {g.id for g in w.groessen("ringtabelle")} | {g.id for g in w.groessen("ringbau")}
+    erlaubt |= {"station_ring", "achse_hoehe", "versatz"}
+    zahlen = {g.id for g in w.groessen("tbm_sensoren")} | {g.id for g in w.groessen("ringtabelle")}
+    fremd = []
+    for c in ringe.columns:
+        basis = c.split("[")[0]
+        if basis in erlaubt:
+            continue
+        if c.endswith(("_median", "_iqr")) and c.rsplit("_", 1)[0] in zahlen:
+            continue
+        fremd.append(c)
+    assert fremd == []
+    assert {"ring", "station_schneidrad", "tpi_median", "fpi_median", "se_rot_median", "ortsbrust_einheit",
+            "fenster_id", "naechste_bohrung", "abstand_bohrung", "anlaufphase", "geo_quelle"} <= set(ringe.columns)
+
+
+def test_ringtabelle_inhalt(ergebnis):
+    ringe, _ = ergebnis
+    assert len(ringe) == 500 and ringe["ring"].is_monotonic_increasing
+    assert (ringe["datensaetze_vortrieb"] == 6).all()                            # Ringbau-Datensaetze nicht dabei
+    assert (ringe.loc[ringe["ring"] <= 50, "anlaufphase"] == "ja").all()
+    # P00: Ton- und Mergel-Ortsbrust mit hoeherem TPI als Sand (synthetische Wahrheit)
+    tpi = ringe.groupby("ortsbrust_einheit")["tpi_median"].median()
+    assert tpi["Geschiebemergel"] > 1.8 * tpi["Quartärer Sand"]
+    im_fenster = ringe[ringe["fenster_id"] != ""]
+    assert (im_fenster["geo_quelle"] == "beobachtung").all() and (im_fenster["anlaufphase"] == "nein").all()
+    assert set(ringe.loc[ringe["fenster_id"] == "", "geo_quelle"]) == {"prognose"}
+
+
+def test_fenster_ausschluesse(ergebnis):
+    _, fenster = ergebnis
+    f = fenster.set_index("fenster_id")
+    assert "Anlaufphase" in f.loc["B1±5", "ausschluss"]
+    assert f.loc["B4±5", "ausschluss"].startswith("Versatz 40.0 m > 25 m")
+    assert f.loc["B5±5", "ausschluss"] == "" and f.loc["B5±5", "ringe_gueltig"] >= 3
+    assert (f.loc[f["halbbreite"] == 2, "ausschluss"] != "").sum() >= 7        # ±2 m: meist zu wenige Ringe
+    assert set(fenster["halbbreite"]) == {2.0, 5.0, 10.0}
+
+
+def test_fensterwerte_sind_median_der_ringmediane(ergebnis):
+    ringe, fenster = ergebnis
+    f = fenster.set_index("fenster_id").loc["B5±5"]
+    drin = ringe[(abs(ringe["station_schneidrad"] - f["station"]) <= 5) & (ringe["anlaufphase"] == "nein")]
+    assert f["tpi_median"] == pytest.approx(drin["tpi_median"].median())
+    assert f["ortsbrust_einheit"] == f["laengsschnitt_einheit"]
+
+
+def test_bericht_nennt_quellen_und_regeln(p00):
+    import json
+    b = json.loads((p00.wurzel / "auswertung" / "bericht.json").read_text(encoding="utf-8"))
+    assert b["lage_der_ringe"] == "Ringkoordinaten auf die Trasse projiziert" and b["vortrieb_regel"] == "Betriebsart = vortrieb"
+    assert b["boden_klasse"] == "prognose" and b["fenster"]["±5"] == {"gesamt": 10, "referenz": 8}
+    assert b["parameter"]["max_versatz"] == 25.0 and b["woerterbuch"] == "ground-dict@0.2"
+
+
+def test_tbm_ohne_ring_und_station_wird_genannt():
+    from groundtunnel import projekt as pj
+    p = pj.pruefen({"ausbruchdurchmesser": 8.0, "ringbreite": 2.0, "ring_anzahl": 5, "vortrieb_station_start": 0.0},
+                   {}, standard())
+    a = aw.auswerten(p, aw.Daten(tbm=pd.DataFrame({"zeit": pd.to_datetime(["2026-01-01"]), "vorschubkraft": [1.0]})))
+    assert len(a.ringe) == 5 and (a.ringe["datensaetze_vortrieb"] == 0).all()
+    assert any("ohne Ring und ohne Station" in h for h in a.bericht["hinweise"])

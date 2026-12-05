@@ -30,7 +30,7 @@ def _m(ordner: Path, **kw) -> dict:
 
 def test_manifest_schreiben_und_lesen(ordner):
     m = _m(ordner)
-    assert m["from"] == "ground-tunnel" and m["next"] == "ground-ml" and m["dictionary"] == "ground-dict@0.1"
+    assert m["from"] == "ground-tunnel" and m["next"] == "ground-ml" and m["dictionary"] == "ground-dict@0.2"
     assert m["created"] == "2026-12-05T15:00:00Z"
     p = pk.schreiben(m, ordner)
     assert p.name == "ground-package.json" and pk.lesen(ordner) == m
@@ -54,7 +54,7 @@ def test_beispiel_der_doku_ist_gueltig():
     (lambda m: m["files"][0].update(path="/etc/passwd"), "Schema"),
     (lambda m: m.update(created="gestern"), "created"),
     (lambda m: m.update(created="2026-12-05T15:00:00"), "ohne Zeitzone"),
-    (lambda m: m.update(dictionary="ground-dict@0.2"), "passt nicht"),
+    (lambda m: m.update(dictionary="ground-dict@0.1"), "passt nicht"),
     (lambda m: m.update(next="ground-tunnel"), "gleich from"),
     (lambda m: m["files"][0].update(thema="wetter"), "unbekanntes Thema"),
     (lambda m: m["files"].append({"path": "fehlt.json", "type": "Bericht"}), "fehlt"),
@@ -75,7 +75,7 @@ def test_erbe_mit_sha256(ordner):
     modell.mkdir()
     (modell / "model.ifc").write_text("ISO-10303-21;", encoding="utf-8")
     vorgaenger = {"package": pk.PAKET, "project": "demo-tunnel", "from": "ground-model", "next": "ground-tunnel",
-                  "dictionary": "ground-dict@0.1", "crs": "EPSG:25832", "created": "2026-12-01T10:00:00Z",
+                  "dictionary": "ground-dict@0.2", "crs": "EPSG:25832", "created": "2026-12-01T10:00:00Z",
                   "files": [pk.datei_eintrag(modell, "model.ifc", "IFC4X3")], "inherits": []}
     (modell / "ground-package.json").write_text(json.dumps(vorgaenger), encoding="utf-8")
     assert pk.lesen(modell) == vorgaenger
@@ -87,7 +87,7 @@ def test_erbe_mit_sha256(ordner):
 
 
 @pytest.mark.parametrize("kennung,ok", [
-    ("ground-dict@0.1", True), ("ground-dict@0.1.7", True), ("ground-dict@0.2", False), ("ground-dict@1.0", False),
+    ("ground-dict@0.2", True), ("ground-dict@0.2.7", True), ("ground-dict@0.1", False), ("ground-dict@1.0", False),
     ("ground-dict", False),
 ])
 def test_woerterbuch_passt_unter_1(kennung, ok):

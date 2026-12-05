@@ -77,8 +77,8 @@ windows of Vortrieb per ring link the sensor time series to the ring. Details in
 | Step | Content | State |
 |---|---|---|
 | E0 | Base: Data Dictionary 0.1, ground-package/0.1 with checks, CLI, house rules, CI | built |
-| E1 | Inputs by Thema: upload Excel/CSV, mapping proposal to the predefined Größen, confirm on a click, normalise, mapping profiles; a page with one section per Thema | next |
-| E2 | Ringdatensatz: per ring the window of Vortrieb, aggregated sensor values, Stillstände, labels from shift logs and face mapping | planned |
+| E1 | Inputs by Thema: upload Excel/CSV, mapping proposal to the predefined Größen, confirm on a click, normalise, mapping profiles; a page with one section per Thema ([02](02_inputs_by_thema.md)) | built |
+| E2 | Ringdatensatz: per ring the window of Vortrieb, aggregated sensor values, Stillstände, labels from shift logs and face mapping | next |
 | E3 | Baugrundmodell along the axis: take over the Ground Model package, the unit at the face per ring (prior and comparison) | planned |
 | E4 | Handoff: write the package for Ground ML, open with `?pkg=` | planned |
 | E5 | Data Dictionary to its own repository when Ground ML reads it | planned |

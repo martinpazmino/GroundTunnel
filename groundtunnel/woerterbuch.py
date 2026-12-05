@@ -74,7 +74,7 @@ class Groesse:
     @property
     def namen(self) -> tuple[str, ...]:
         """Alle Namen, unter denen eine Spalte diese Groesse meinen kann (fuer den Vorschlag der Zuordnung)."""
-        return (self.id, self.name, self.name_en, *self.aliase)
+        return (self.name, self.name_en, *self.aliase, self.id)
 
 
 class Woerterbuch:

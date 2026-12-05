@@ -1,0 +1,93 @@
+---
+title: "04 Ground package (ground-package/0.1)"
+date: 2026-12-05
+tags: [handoff, package, manifest, contract]
+aliases: [ground-package, Paket, handoff]
+status: accepted
+---
+
+# 04 Ground package (ground-package/0.1)
+
+Up: [Index](README.md) · Related: [01 Ground Family](01_ground_family.md) · [03 Data Dictionary](03_data_dictionary.md) ·
+[05 Decisions](05_decisions.md)
+
+Every app of the Ground Family ends with a **package**: its files and a manifest `ground-package.json` next to them.
+The next app checks the manifest before it starts. The schema is
+[`schemas/ground-package-0.1.schema.json`](../schemas/ground-package-0.1.schema.json); the checks are in
+`groundtunnel/paket.py` (tests `tests/test_paket.py`).
+
+```bash
+python -m groundtunnel paket-pruefen <folder or ground-package.json>
+```
+
+## 1. Manifest
+
+```json
+{
+  "package": "ground-package/0.1",
+  "project": "demo-tunnel",
+  "from": "ground-model",
+  "next": "ground-tunnel",
+  "dictionary": "ground-dict@0.1",
+  "crs": "EPSG:25832",
+  "vertical_crs": "EPSG:7837",
+  "chainage_axis": "achse-1",
+  "created": "2026-12-05T15:00:00Z",
+  "files": [
+    {"path": "model.ifc", "type": "IFC4X3"},
+    {"path": "model.json", "type": "GroundModel"},
+    {"path": "model.frag", "type": "Fragments"}
+  ],
+  "inherits": []
+}
+```
+
+An example with a fictitious project and axis; the test checks that it stays valid.
+
+| Field | Meaning |
+|---|---|
+| `package` | Format and version of the manifest. |
+| `project` | Project id (lower case, digits, `.`, `_`, `-`). |
+| `from`, `next` | The app that wrote the package and the app it is meant for: `ground-model`, `ground-analysis`, `ground-tunnel`, `ground-ml`, `ground-twin`; `next` may be `null` (GroundTwin's return packages name their target). |
+| `dictionary` | Version of the Data Dictionary the data follow (`ground-dict@<major>.<minor>`). |
+| `crs`, `vertical_crs` | EPSG codes of the project's coordinate and height systems (one per project, [03 §1](03_data_dictionary.md)). |
+| `chainage_axis` | Id of the Trassenachse the Station refers to. |
+| `created` | ISO 8601 with time zone. |
+| `files[]` | `path` relative to the package folder (never absolute, never `..`), `type`, optional `thema`, `sha256`, `rows`. |
+| `inherits[]` | Earlier packages this one builds on: `manifest` (relative path or URL), its `sha256`, optional `from`. GroundTwin receives model, dataset and ML model without asking again. |
+
+## 2. Checks
+
+`paket.pruefen(manifest, folder)` returns findings (empty = valid):
+
+1. the schema;
+2. `created` is a timestamp with a time zone;
+3. the dictionary version fits the app's ([§3](#3-dictionary-versions));
+4. `next` is not `from`; every `thema` exists in the dictionary;
+5. with the folder: every file exists and its `sha256` matches; every local inherited manifest exists and matches.
+   A remote manifest (URL) is checked by the app that fetches it; GroundTunnel 0.1 has no network (GT10).
+
+`paket.schreiben` writes a manifest only after these checks pass, atomically.
+
+## 3. Dictionary versions
+
+Below 1.0 the package and the app must use the same `0.<minor>`; from 1.0 the same major version and the package not
+newer than the app ([03 §5](03_data_dictionary.md)).
+
+## 4. Handoff between the apps
+
+1. When it finishes, an app writes `ground-package.json` next to its files in a shared storage.
+2. Its button opens the next app with `?pkg=<URL of the manifest>`; the next app checks it before it starts.
+3. Each package inherits the earlier ones (`inherits`).
+4. GroundTwin writes return packages to Ground ML and Ground Model: the feedback loop.
+
+Steps 2–4 need the other apps; GroundTunnel 0.1 builds and checks the manifest (roadmap in [01 §5](01_ground_family.md)).
+
+## 5. What GroundTunnel puts in its package
+
+| File | `type` | Content |
+|---|---|---|
+| one table per Thema | `Thema` (with `thema`) | the normalised input of the Thema (Parquet, units of the dictionary, provenance per row) |
+| `ringdatensatz.parquet` | `Ringdatensatz` | one row per ring: aggregated sensor values, times, Stillstände, labels (E2) |
+| `bericht.json` | `Bericht` | what was read, mapped, converted and marked |
+| `zuordnung/*.json` | `Zuordnungsprofil` | the confirmed column mappings, reusable for the next export of the same machine |

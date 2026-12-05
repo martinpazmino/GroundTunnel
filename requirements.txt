@@ -1,0 +1,3 @@
+# GroundTunnel (exakte Versionen in constraints.txt)
+jsonschema>=4.20
+pytest>=8

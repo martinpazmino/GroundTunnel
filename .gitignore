@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+/build/
+/dist/
+
+# Umgebungen
+.venv/
+venv/
+.env
+.env.*
+
+# Editor und Betriebssystem
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Claude Code: lokale Einstellungen
+.claude/settings.local.json
+
+# Projektdaten nie versionieren (Vertraulichkeit der Vortriebsdaten, GT7): Exporte der TBM, Schichtberichte,
+# Ergebnisse. Die Tests erzeugen ihre Daten synthetisch.
+/arbeit/
+/daten/
+*.xlsx
+*.xlsm
+*.xls
+*.parquet
+*.csv

@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/martinpazmino/GroundTunnel/schemas/ground-package-0.1.schema.json",
+  "title": "Ground Family handoff package (ground-package/0.1)",
+  "description": "Manifest ground-package.json: what one app of the Ground Family hands to the next (docs/04_ground_package.md).",
+  "type": "object",
+  "required": ["package", "project", "from", "next", "dictionary", "crs", "created", "files", "inherits"],
+  "additionalProperties": false,
+  "properties": {
+    "package": {"const": "ground-package/0.1"},
+    "project": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$", "maxLength": 80},
+    "from": {"$ref": "#/$defs/app"},
+    "next": {"oneOf": [{"$ref": "#/$defs/app"}, {"type": "null"}]},
+    "dictionary": {"type": "string", "pattern": "^ground-dict@\\d+\\.\\d+(\\.\\d+)?$"},
+    "crs": {"$ref": "#/$defs/epsg"},
+    "vertical_crs": {"$ref": "#/$defs/epsg"},
+    "chainage_axis": {"type": "string", "minLength": 1},
+    "created": {"type": "string", "format": "date-time"},
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "type"],
+        "additionalProperties": false,
+        "properties": {
+          "path": {"type": "string", "pattern": "^(?![/\\\\])(?!.*\\.\\.)[^\\\\]+$"},
+          "type": {"type": "string", "minLength": 1},
+          "thema": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "rows": {"type": "integer", "minimum": 0}
+        }
+      }
+    },
+    "inherits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["manifest", "sha256"],
+        "additionalProperties": false,
+        "properties": {
+          "manifest": {"type": "string", "minLength": 1},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "from": {"$ref": "#/$defs/app"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "app": {"enum": ["ground-model", "ground-analysis", "ground-tunnel", "ground-ml", "ground-twin"]},
+    "epsg": {"type": "string", "pattern": "^EPSG:\\d{4,6}$"}
+  }
+}

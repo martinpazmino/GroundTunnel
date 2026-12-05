@@ -1,0 +1,25 @@
+# Pruefungen bei jedem Push und Pull Request: Woerterbuch, Paket, Hausregeln (pytest).
+name: Prüfungen
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: pruefungen-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (Wörterbuch, Paket, Hausregeln)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt -c constraints.txt
+      - run: python -m groundtunnel woerterbuch > /dev/null
+      - run: python -m pytest -q

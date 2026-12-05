@@ -21,8 +21,9 @@ def test_legende_gibt_die_namen(analyse):
     fs = analyse.flaechen
     assert fs is not None and fs.namen == NAMEN
     assert all(len(fs.legende[f]) == 1 for f in fs.farben)
-    # Tuebbing (grau, ohne Legende) nicht als Schicht; das Kaestchen im Schriftfeld weder Legende noch Schicht
-    assert any("#bababa" in h for h in fs.hinweise)
+    # Tuebbing (grau, ohne Legende) unter den Schichten gezeichnet und ganz verdeckt: genannt, aber keine Farbe;
+    # das Kaestchen im Schriftfeld weder Legende noch Schicht
+    assert any("#bababa" in h for h in fs.hinweise) and "#bababa" not in fs.farben
     assert "Freigabe" not in str(fs.legende) and not any("#e0ffff" in h for h in fs.hinweise)
 
 
@@ -131,8 +132,9 @@ def test_raster_trotz_verschiedener_laengen():
     kand = [lp.Kandidat(f"K{i}", "linie", "#999999", 0.3, False, [[100.0 + 10 * i, y], [900.0 - 7 * i, y]])
             for i, y in enumerate((100.0, 150.0, 200.0, 250.0))]
     kand.append(lp.Kandidat("K9", "linie", "#999999", 0.3, False, [[100.0, 222.0], [900.0, 222.0]]))
+    kand.append(lp.Kandidat("K8", "linie", "#999999", 0.3, False, [[80.0, 37.0], [920.0, 37.0]]))   # Rahmen oben
     lp.raster_markieren(kand)
-    assert [k.raster for k in kand] == [True, True, True, True, False]
+    assert [k.raster for k in kand] == [True, True, True, True, False, False]
 
 
 def test_luecken_schliessen():
@@ -220,3 +222,35 @@ def test_pdf_entfernen_nimmt_abgeleitetes_mit(ap_flaechen, tmp_path):
     ablauf.bohrungen_uebernehmen(ap, id, 0)
     ap.entfernen("bohrungen", id)
     assert not ap.ergebnisse("bohrungen") and ap.eingabe_meta("laengsschnitt", id)
+
+
+def _schnitt(spalte: list[int], farben=("#aa0000", "#00aa00", "#0000aa"), dz=0.25) -> lf.Flaechenschnitt:
+    r = np.array(spalte, dtype=np.int16)[:, None].repeat(3, axis=1)
+    h = 10.0 - dz * (np.arange(len(spalte)) + 0.5)
+    return lf.Flaechenschnitt(np.array([0.0, 1.0, 2.0]), h, r, list(farben),
+                              legende={"#aa0000": ["Sand"], "#0000aa": ["Ton"]})
+
+
+def test_farbe_ohne_legende_bleibt_schicht_und_markiert():
+    """Eine Schicht, die die Legende vergisst, wird gezeichnet und heisst 'ohne Legende' (nie verworfen)."""
+    fs = _schnitt([0, 0, 1, 1, 1, 1, 1, 1, 2, 2])
+    assert fs.namen == ["Sand", "#00aa00 (ohne Legende)", "Ton"]
+    assert [n for n, _, _ in fs.profil(1.0)] == fs.namen
+
+
+def test_keine_schicht_bekommt_die_naechste_farbe():
+    """Tuebbing oder Symbol (vom Nutzer als keine Schicht markiert): die Zellen bekommen die naechste Schichtfarbe
+    der Station, hoechstens 1 m weit; weiter weg bleibt 'ohne Farbe'."""
+    fs = _schnitt([0, 0, 1, 1, 2, 2])                      # 0,5 m gruen zwischen Sand und Ton: je zur Haelfte
+    fs.ignoriert = ["#00aa00"]
+    assert [(n, round(o, 2), round(u, 2)) for n, o, u in fs.profil(0.0)] == [("Sand", 10.0, 9.25), ("Ton", 9.25, 8.5)]
+    assert fs.namen == ["Sand", "Ton"]
+    breit = _schnitt([0] + [1] * 12 + [2])                  # 3 m gruen: die Mitte ist weiter als 1 m von Sand und Ton
+    breit.ignoriert = ["#00aa00"]
+    profil = breit.profil(0.0)
+    assert [n for n, _, _ in profil] == ["Sand", "Ton"]
+    assert profil[0][2] == pytest.approx(8.75, abs=1e-6) and profil[1][1] == pytest.approx(7.75, abs=1e-6)
+    a = breit.ortsbrust(0.0, 8.25, 1.2)
+    assert a[lf.OHNE] == pytest.approx(kreisanteil(-0.5, 0.5, 1.2), abs=1e-6)
+    fs.ignoriert = []                                       # zuruecknehmen wirkt sofort
+    assert len(fs.profil(0.0)) == 3

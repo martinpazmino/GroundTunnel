@@ -117,8 +117,11 @@ the layer (GT18). The same PDF analysis reads them (`laengsschnitt_flaechen.py`)
    overview map is not in such a column and does not count; letters and hatching drawn as paths have too many
    elements to be a box.
 3. **Colours**: white is background or a mask behind text, black is text, symbol or hatching; neither is ever a layer.
-   With a legend only colours with a legend entry are drawn (tunnel, text and symbols without an entry then hide no
-   layer) and the others are listed in the hints; without a legend every colour is drawn and marked *ohne Legende*.
+   Colours without a legend entry are drawn **first, underneath** the legend colours: a tunnel lining, text or a symbol
+   then hides no layer of the legend; where nothing lies above them they stay and are named *ohne Legende* — a layer
+   the legend forgets is still a layer, never dropped. A colour covered everywhere drops out (named in the hints). The
+   user can mark a colour as **keine Schicht** (Tübbing, symbol): its cells take the nearest layer colour of the same
+   station above or below, at most 1 m away; further away they stay *ohne Farbe*.
 4. **Raster**: the drawn fills on a page of their own, rendered without anti-aliasing at 5 cm height per pixel (at
    most 8000 × 4000 pixels): every pixel has one colour (matched within ±2 per channel, renderers round 0.5·255
    either way), every pixel is a cell in station and height through the calibration.
@@ -126,7 +129,8 @@ the layer (GT18). The same PDF analysis reads them (`laengsschnitt_flaechen.py`)
    (the drawing tells them apart by hatching, which is not read) is named `<colour> (mehrdeutig)`, one without an entry
    `<colour> (ohne Legende)`; both stay marked until the user names them, never guessed.
 
-On the page the block *Farbflächen* lists each colour with its legend entries, its share of the plot and a name field;
+On the page the block *Farbflächen* lists each colour with its legend entries, its share of the plot, a name field and
+*keine Schicht*;
 *Flächen als Boden übernehmen* stores the raster with the names in the workspace (`<id>.boden.npz` next to the PDF,
 removed with it). From then on the **ground** comes from the areas: the face of each ring is the circle-area share of
 every colour run at its station (§3 of 07); a part of the circle without colour is *ohne Farbe* (e.g. hatched units).
@@ -213,7 +217,7 @@ dictionary (CSV) is linked in the footer.
 | `GET /api/laengsschnitt/pdf/{id}` | analysis of an uploaded PDF (`?seite=`): calibration, candidates with proposal, name of the deepest layer |
 | `GET /api/laengsschnitt/pdf/{id}/bild` | the page as PNG (cached in the workspace) |
 | `POST /api/laengsschnitt/pdf/{id}/uebernehmen` | confirmed `{rollen, unterste, kalibrierung?}` → normalised Längsschnitt; 422 with `befunde` |
-| `POST /api/laengsschnitt/pdf/{id}/flaechen` | take over the colour areas of a page as the ground `{seite, namen: {colour: name}}` (§2.3); 422 for a colour not on the page |
+| `POST /api/laengsschnitt/pdf/{id}/flaechen` | take over the colour areas of a page as the ground `{seite, namen: {colour: name}, ignorieren: [colour]}` (§2.3); 422 for a colour not on the page or when every colour is ignored |
 | `DELETE /api/laengsschnitt/pdf/{id}/flaechen` | discard the taken-over colour areas of that PDF |
 | `POST /api/laengsschnitt/pdf/{id}/bohrungen` | take over labelled boreholes `{seite, auswahl?}` as Thema `bohrungen`, stations marked uncertain (§2.4); 422 when none is chosen |
 

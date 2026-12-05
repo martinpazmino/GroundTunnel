@@ -67,3 +67,14 @@ def test_angaben_aus_zwei_quellen_ergaenzen_sich():
     assert b["B 1/20"].quelle_station.startswith("ungefähr (±12.5 m)")
     assert b["B 2/20"].station == 50.0 and b["B 2/20"].station_unsicher is None
     assert any("Station 90.0 m nicht verwendet" in h for h in b["B 2/20"].hinweise)
+
+
+def test_kopftabelle_nur_mit_ansatzhoehe(tmp_path):
+    """Schichtenverzeichnisse nennen oft Ansatzhoehe und Endteufe, aber keine Lage: die Tabelle wird uebernommen,
+    die Station kommt aus einer weiteren Angabe (Woerterbuch 0.2.1)."""
+    from groundtunnel import demo
+    from groundtunnel.arbeitsplatz import Arbeitsplatz
+    from groundtunnel.woerterbuch import standard
+    ap = Arbeitsplatz(tmp_path, standard())
+    e = demo.vorschlag_uebernehmen(ap, "bohrungen", "kopf.csv", "Bohrung;Ansatzhöhe [m NN];Endteufe [m]\nB 1/20;2,5;30\n".encode())
+    assert e["zeilen"]["uebernommen"] == 1 and e["zeilen"]["markiert"] == 0

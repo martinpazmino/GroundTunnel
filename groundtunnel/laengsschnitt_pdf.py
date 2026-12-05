@@ -384,13 +384,20 @@ def raster_markieren(kand: list[Kandidat]) -> None:
         if len(abstaende) < 2:
             continue
         # der Abstand, der am haeufigsten vorkommt (eine Linie anderer Bedeutung dazwischen stoert den Median)
-        schritt = max(abstaende, key=lambda d: (sum(abs(a - d) < 0.1 * d for a in abstaende), -d))
-        if schritt <= 0.5:
+        schritt = float(max(abstaende, key=lambda d: (sum(abs(a - d) < 0.1 * d for a in abstaende), -d)))
+        if schritt <= 0.5 or sum(abs(a - schritt) < 0.1 * schritt for a in abstaende) < 2:
+            continue
+        # die Lage des Rasters: der Rest (Hoehe modulo Abstand), den die meisten Linien teilen – nicht die oberste Linie,
+        # die auch ein Rahmen sein kann
+        def nah(r1: float, r2: float) -> bool:
+            d = abs(r1 - r2) % schritt
+            return min(d, schritt - d) < 0.1 * schritt
+        reste = [y % schritt for y in hoehen]
+        rest = max(reste, key=lambda r: sum(nah(r, q) for q in reste))
+        if sum(nah(rest, q) for q in reste) < 3:
             continue
         for k in gleiche:
-            y = float(np.mean([p[1] for p in k.pdf]))
-            n = (y - hoehen[0]) / schritt
-            if abs(n - round(n)) < 0.1 and sum(abs(a - schritt) < 0.1 * schritt for a in abstaende) >= 2:
+            if nah(float(np.mean([p[1] for p in k.pdf])) % schritt, rest):
                 k.raster = True
 
 

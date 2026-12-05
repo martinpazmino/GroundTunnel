@@ -55,6 +55,7 @@ class PdfUebernahme(BaseModel):
 class FlaechenUebernahme(BaseModel):
     seite: int = Field(default=0, ge=0)
     namen: dict[str, str] = Field(default_factory=dict)
+    ignorieren: list[str] = Field(default_factory=list)
 
 
 class BohrungenUebernahme(BaseModel):
@@ -243,7 +244,7 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
     def pdf_flaechen(id: str, ein: FlaechenUebernahme) -> JSONResponse:
         pdf_pruefen(id)
         try:
-            return JSONResponse(ablauf.flaechen_uebernehmen(ap, id, ein.seite, ein.namen))
+            return JSONResponse(ablauf.flaechen_uebernehmen(ap, id, ein.seite, ein.namen, ein.ignorieren))
         except lp.PdfFehler as e:
             return JSONResponse({"befunde": [str(e)]}, status_code=422)
 

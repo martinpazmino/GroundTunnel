@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from . import __version__
 from . import auswertung as aw
 from . import laengsschnitt as lsm
 from . import laengsschnitt_pdf as lp
@@ -66,7 +67,7 @@ def pdf_ansicht(ap: Arbeitsplatz, id: str, seite: int = 0) -> dict:
     d = _durchmesser(p)
     if cache.is_file():
         gespeichert = json.loads(cache.read_text(encoding="utf-8"))
-        if gespeichert.get("_durchmesser") == d:
+        if gespeichert.get("_durchmesser") == d and gespeichert.get("_version") == __version__:
             return gespeichert
     analyse, _ = pdf_analyse(ap, id, seite)
     raster = ap.zwischenablage("laengsschnitt", id, f"flaechen-{seite}.npz")
@@ -76,14 +77,17 @@ def pdf_ansicht(ap: Arbeitsplatz, id: str, seite: int = 0) -> dict:
         raster.unlink(missing_ok=True)
     ansicht = analyse.als_dict(d)
     ansicht["_durchmesser"] = d
+    ansicht["_version"] = __version__              # eine neue Version liest das PDF neu
     _json(cache, ansicht)
     return ansicht
 
 
 # --- Farbige Flaechen und Bohrungen aus dem Laengsschnitt -----------------------------------------------------------
-def flaechen_uebernehmen(ap: Arbeitsplatz, id: str, seite: int, namen: dict[str, str] | None = None) -> dict:
+def flaechen_uebernehmen(ap: Arbeitsplatz, id: str, seite: int, namen: dict[str, str] | None = None,
+                         ignorieren: list[str] | None = None) -> dict:
     """Die farbigen Flaechen einer Seite als Boden uebernehmen, mit den bestaetigten Namen je Farbe (GT18).
-    Eine Farbe ohne Namen behaelt den Legendennamen oder bleibt als mehrdeutig/ohne Legende markiert."""
+    Eine Farbe ohne Namen behaelt den Legendennamen oder bleibt als mehrdeutig/ohne Legende markiert; eine Farbe in
+    `ignorieren` ist keine Schicht (Tuebbing, Symbol): ihre Zellen bekommen die naechste Schichtfarbe."""
     raster = ap.zwischenablage("laengsschnitt", id, f"flaechen-{seite}.npz")
     if not raster.is_file():
         pdf_ansicht(ap, id, seite)
@@ -91,16 +95,20 @@ def flaechen_uebernehmen(ap: Arbeitsplatz, id: str, seite: int, namen: dict[str,
         raise lp.PdfFehler("auf dieser Seite keine farbigen Flächen im Plot")
     fs = Flaechenschnitt.laden(raster.read_bytes())
     namen = {f: str(n).strip() for f, n in (namen or {}).items() if n is not None and str(n).strip()}
-    fremd = sorted(set(namen) - set(fs.farben))
+    ignorieren = sorted(set(ignorieren or []))
+    fremd = sorted((set(namen) | set(ignorieren)) - set(fs.farben))
     if fremd:
         raise lp.PdfFehler(f"Farben nicht auf der Seite: {', '.join(fremd)}")
-    fs.benennung = namen
+    if set(fs.farben) <= set(ignorieren):
+        raise lp.PdfFehler("alle Farben ignoriert: keine Schicht übrig")
+    fs.benennung = {f: n for f, n in namen.items() if f not in ignorieren}
+    fs.ignoriert = ignorieren
     meta = ap.eingabe_meta("laengsschnitt", id)
     fs.quelle = fs.quelle | {"datei": meta["name"], "id": id, "seite": seite + 1, "uebernommen": _jetzt()}
     ap.zwischenablage("laengsschnitt", id, "boden.npz").write_bytes(fs.speichern())
-    offen = [f for f in fs.farben if fs.name_der_farbe(f).startswith(f)]
+    offen = [f for f in fs.farben if f not in fs.ignoriert and fs.name_der_farbe(f).startswith(f)]
     return {"quelle": fs.quelle, "namen": fs.namen, "farben": fs.als_dict()["farben"], "hinweise": fs.hinweise,
-            "offen": offen}
+            "offen": offen, "ignoriert": fs.ignoriert}
 
 
 def flaechen_verwerfen(ap: Arbeitsplatz, id: str) -> None:

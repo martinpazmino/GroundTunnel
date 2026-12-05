@@ -31,7 +31,7 @@ python -m groundtunnel vorschlag tbm_sensoren export.xlsx [--blatt Daten] [--kop
 | `projekt` | not a table: the form of the project and the TBM ([06 §1](06_project_section_and_model.md)) | Projektcode, Baugrund, TBM-Typ, Ausbruchdurchmesser, Ringbreite | — |
 | `trasse` | one point of the Trassenachse | Station + Rechtswert + Hochwert | Station unique, increasing |
 | `laengsschnitt` | one station of the section; also from a vectorised PDF ([06 §2](06_project_section_and_model.md)) | Station + a Schichtbasis, or Station + Achse, or Station + Firste + Sohle | Station unique, increasing |
-| `bohrungen` | one borehole | Bohrung + Station, or Bohrung + Rechtswert + Hochwert | Bohrung unique |
+| `bohrungen` | one borehole | Bohrung + Station, or Bohrung + Rechtswert + Hochwert, or Bohrung + Ansatzhöhe (position from another entry) | Bohrung unique |
 | `bohrprofile` | one layer of a borehole | Bohrung + Tiefe bis | — |
 | `tbm_sensoren` | one time step of the TBM log | Zeit, or Ring, or Station | Zeit increasing |
 | `ringbau` | one built ring | Ring | Ring unique, increasing |

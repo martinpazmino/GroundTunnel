@@ -208,25 +208,30 @@ function pdfBlock() {
 // Farbflaechen: Schichten als gefuellte Flaechen, Namen aus der Legende (docs/06 §2.3)
 function flaechenBlock(a) {
   const f = a.flaechen;
-  const namen = {};
+  const namen = {}, ignorieren = {};
   const tbody = el("tbody");
   for (const fa of f.farben) {
     const eingabe = el("input", { type: "text", value: fa.legende.length === 1 ? fa.legende[0] : "", size: "28",
       placeholder: fa.legende.length > 1 ? "mehrdeutig: bitte benennen" : "ohne Legende: bitte benennen", "aria-label": `Name der Farbe ${fa.farbe}` });
-    namen[fa.farbe] = eingabe;
+    const keine = el("input", { type: "checkbox", checked: !!fa.ignoriert, "aria-label": `${fa.farbe} ist keine Schicht` });
+    keine.addEventListener("change", () => { eingabe.disabled = keine.checked; });
+    eingabe.disabled = keine.checked;
+    namen[fa.farbe] = eingabe; ignorieren[fa.farbe] = keine;
     tbody.append(el("tr", {},
       el("td", {}, el("span", { klasse: "farbfeld", style: `background:${fa.farbe}` }), " ", fa.farbe),
       el("td", { text: fa.legende.length ? fa.legende.join(" / ") : "–" }),
       el("td", { text: `${fmt(100 * fa.anteil, 1)} %` }),
       el("td", {}, eingabe, fa.mehrdeutig ? el("div", { klasse: "grund warn", text: "⚑ eine Farbe für mehrere Legendeneinträge" })
-        : fa.ohne_legende ? el("div", { klasse: "grund warn", text: "⚑ ohne Legende" }) : null)));
+        : fa.ohne_legende ? el("div", { klasse: "grund warn", text: "⚑ ohne Legende" }) : null),
+      el("td", {}, el("label", {}, keine, " keine Schicht"))));
   }
   const befunde = el("div", {});
   const knopf = el("button", { klasse: "knopf", type: "button", id: "flaechen-uebernehmen", text: "Flächen als Boden übernehmen", onclick: async () => {
     befunde.textContent = "";
     try {
       const r = await api(`/api/laengsschnitt/pdf/${a.datei.id}/flaechen`, { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ seite: a.seite, namen: Object.fromEntries(Object.entries(namen).map(([k, i]) => [k, i.value])) }) });
+        body: JSON.stringify({ seite: a.seite, namen: Object.fromEntries(Object.entries(namen).map(([k, i]) => [k, i.value])),
+          ignorieren: Object.entries(ignorieren).filter(([, b]) => b.checked).map(([k]) => k) }) });
       befunde.append(el("p", { klasse: "ok-text", text: `Übernommen: ${r.namen.join(", ")}` + (r.offen.length ? ` – noch ohne eindeutigen Namen: ${r.offen.join(", ")}` : "") }));
       for (const h of r.hinweise) befunde.append(el("p", { klasse: "hinweis", text: "⚑ " + h }));
       await standLaden();
@@ -234,10 +239,10 @@ function flaechenBlock(a) {
   } });
   return el("div", { klasse: "block", id: "flaechen" },
     el("h3", { text: "Farbflächen (Schichten als Flächen)" }),
-    el("p", { klasse: "leise", text: `Station ${fmt(f.bereich[0], 0)} – ${fmt(f.bereich[1], 0)} m, Höhe ${fmt(f.hoehen[0], 1)} – ${fmt(f.hoehen[1], 1)} m, Zelle ${fmt(f.aufloesung.station, 2)} m × ${fmt(f.aufloesung.hoehe, 2)} m. Jede Farbe ist eine Schicht; der Name kommt aus der Legende. Eine Farbe mit mehreren Legendeneinträgen (die Schraffur unterscheidet sie) bleibt markiert, bis sie benannt ist. Die Flächen geben den Boden an der Ortsbrust; die Achse kommt weiter aus den Linien, der Trasse oder den Ringen.` }),
+    el("p", { klasse: "leise", text: `Station ${fmt(f.bereich[0], 0)} – ${fmt(f.bereich[1], 0)} m, Höhe ${fmt(f.hoehen[0], 1)} – ${fmt(f.hoehen[1], 1)} m, Zelle ${fmt(f.aufloesung.station, 2)} m × ${fmt(f.aufloesung.hoehe, 2)} m. Jede Farbe ist eine Schicht; der Name kommt aus der Legende. Eine Farbe mit mehreren Legendeneinträgen (die Schraffur unterscheidet sie) bleibt markiert, bis sie benannt ist. „keine Schicht“ (z. B. Tübbing, Symbol): dort gilt die nächste Schichtfarbe darüber oder darunter. Die Flächen geben den Boden an der Ortsbrust; die Achse kommt weiter aus den Linien, der Trasse oder den Ringen.` }),
     ...f.hinweise.map((h) => el("p", { klasse: "hinweis", text: "⚑ " + h })),
     el("div", { klasse: "tabelle-rahmen" }, el("table", {},
-      el("thead", {}, el("tr", {}, ["Farbe", "Legende", "Anteil am Plot", "Name"].map((h) => el("th", { text: h })))), tbody)),
+      el("thead", {}, el("tr", {}, ["Farbe", "Legende", "Anteil am Plot", "Name", ""].map((h) => el("th", { text: h })))), tbody)),
     el("div", { klasse: "leiste" }, knopf), befunde);
 }
 

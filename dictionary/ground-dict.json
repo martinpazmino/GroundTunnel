@@ -1,7 +1,7 @@
 {
   "$schema": "./ground-dict.schema.json",
   "woerterbuch": "ground-dict",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "stand": "2026-12-05",
   "beschreibung": "Gemeinsamer Vertrag der Ground Family: Größen mit Typ und Einheit, Schlüssel (Zeit, Ring, Station), Koordinatenregel und die Themen der Eingaben. Jede App liest und schreibt gegen dieselbe Version.",
   "schluessel": ["zeit", "ring", "station"],
@@ -75,7 +75,7 @@
       "formate": ["xlsx", "xlsm", "csv", "txt"],
       "quelle": "Baugrundgutachten (Schichtenverzeichnisse, Lageplan)",
       "zeitbasis": "statisch",
-      "pflicht": [["bohrung_id", "station"], ["bohrung_id", "rechtswert", "hochwert"]],
+      "pflicht": [["bohrung_id", "station"], ["bohrung_id", "rechtswert", "hochwert"], ["bohrung_id", "gok_hoehe"]],
       "reihenfolge": 4
     },
     {

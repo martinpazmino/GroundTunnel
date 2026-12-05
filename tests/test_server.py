@@ -226,6 +226,10 @@ def test_farbflaechen_und_bohrungen_aus_pdf(client):
     assert r.status_code == 200 and r.json()["offen"] == []
     assert "Quartärer Sand" in client.get("/api/stand").json()["flaechen"]["namen"]
     assert client.post(f"/api/laengsschnitt/pdf/{id}/flaechen", json={"namen": {"#010203": "x"}}).status_code == 422
+    alle = [f["farbe"] for f in farben]
+    assert client.post(f"/api/laengsschnitt/pdf/{id}/flaechen", json={"ignorieren": alle}).status_code == 422
+    r = client.post(f"/api/laengsschnitt/pdf/{id}/flaechen", json={"namen": {sand: "Quartärer Sand"}, "ignorieren": [alle[0]]})
+    assert r.status_code == 200 and r.json()["ignoriert"] == [alle[0]] and len(r.json()["namen"]) == 3
     assert client.delete(f"/api/laengsschnitt/pdf/{id}/flaechen").status_code == 200
     assert client.get("/api/stand").json()["flaechen"] is None
     r = client.post(f"/api/laengsschnitt/pdf/{id}/bohrungen", json={"auswahl": ["B2", "B3"]})

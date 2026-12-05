@@ -9,9 +9,10 @@ Teilstuecken. Dann ist die Farbe die Schicht. Gelesen wird so:
    mindestens zwei), mit Text rechts daneben auf derselben Zeile. Kaestchen im Schriftfeld oder in Uebersichtsplaenen
    stehen nicht in einer solchen Spalte und zaehlen nicht.
 3. Farben: Weiss ist Hintergrund oder Maske hinter Text, Schwarz ist Schrift, Symbol oder Schraffur; beide sind nie
-   eine Schicht. Gibt es eine Legende, werden nur Farben mit Legendeneintrag gezeichnet (Tunnel, Schrift, Symbole
-   ohne Legende verdecken dann keine Schicht); die anderen stehen in den Hinweisen. Ohne Legende werden alle Farben
-   gezeichnet und als *ohne Legende* markiert.
+   eine Schicht. Farben ohne Legendeneintrag werden zuerst gezeichnet, darunter: Tunnel, Schrift und Symbole verdecken
+   so keine Schicht der Legende; wo nichts darueber liegt, bleiben sie und heissen *ohne Legende* (auch eine Schicht,
+   die die Legende vergisst). Eine Farbe, die keine Schicht ist (Tuebbing, Symbol), markiert die Nutzerin; ihre Zellen
+   bekommen dann die naechste Schichtfarbe derselben Station (hoechstens 1 m entfernt).
 4. Raster: die gezeichneten Flaechen auf einer eigenen Seite ohne Kantenglaettung: jedes Pixel hat genau eine Farbe;
    ein Pixel ist eine Zelle in Station und Hoehe (die Kalibrierung gibt beide Achsen).
 5. Namen: bestaetigt (`benennung`) vor genau einem Legendeneintrag; hat eine Farbe mehrere Eintraege (die Zeichnung
@@ -37,6 +38,7 @@ KAESTCHEN_MAX = (90.0, 45.0)        # pt: groesstes Legendenkaestchen (Breite, H
 KAESTCHEN_ELEMENTE = 8              # Rechteck = 1 Element, als Linienzug 4–6: Schrift und Muster haben mehr
 TEXT_ABSTAND = 40.0                 # pt: Text hoechstens so weit rechts vom Kaestchen
 MAX_PIXEL = (8000, 4000)            # Raster hoechstens so gross (Breite, Hoehe)
+LUECKE_MAX = 1.0                    # m: so weit sucht eine ignorierte Farbe die naechste Schichtfarbe
 _KENNUNG = re.compile(r"\b(B|BK|KB|KRB|RKS|BS|GWM|SCH|DS|DPH|CPT)\s*(\d+[a-z]?)(/\d{2,4})?\b")
 
 
@@ -62,6 +64,40 @@ class Flaechenschnitt:
     hinweise: list[str] = field(default_factory=list)
     klasse: str = "prognose"
     linien: dict = field(default_factory=dict)                     # keine Linien (Schnittstelle wie Laengsschnitt)
+    ignoriert: list[str] = field(default_factory=list)             # Farben, die keine Schicht sind (Tuebbing, Symbol)
+    _wirksam: tuple | None = field(default=None, repr=False, compare=False)
+
+    def wirksam(self) -> np.ndarray:
+        """Das Raster, in dem jede Zelle einer ignorierten Farbe die naechste Schichtfarbe derselben Station bekommt
+        (oben oder unten, hoechstens LUECKE_MAX m entfernt): die Zeichnung verdeckt dort den Boden, z. B. mit dem
+        Tuebbing. Weiter weg bleibt die Zelle ohne Farbe."""
+        schluessel = tuple(sorted(self.ignoriert))
+        if self._wirksam is not None and self._wirksam[0] == schluessel:
+            return self._wirksam[1]
+        r = self.raster
+        weg = [i for i, f in enumerate(self.farben) if f in set(self.ignoriert)]
+        if not weg:
+            self._wirksam = (schluessel, r)
+            return r
+        loch = np.isin(r, weg)
+        gut = (r >= 0) & ~loch
+        n = r.shape[0]
+        idx = np.arange(n)[:, None].repeat(r.shape[1], axis=1)
+        oben = np.where(gut, idx, -1)
+        oben = np.maximum.accumulate(oben, axis=0)                       # letzte gute Zeile darueber
+        unten = np.where(gut, idx, n)
+        unten = np.minimum.accumulate(unten[::-1], axis=0)[::-1]       # naechste gute Zeile darunter
+        d_o = np.where(oben >= 0, idx - oben, n)
+        d_u = np.where(unten < n, unten - idx, n)
+        quelle = np.where(d_o <= d_u, oben, unten)
+        grenze = LUECKE_MAX / max(self.dz, 1e-9)
+        ok = loch & (np.minimum(d_o, d_u) <= grenze)
+        spalten = np.arange(r.shape[1])[None, :].repeat(n, axis=0)
+        out = r.copy()
+        out[ok] = r[np.clip(quelle[ok], 0, n - 1), spalten[ok]]
+        out[loch & ~ok] = -1
+        self._wirksam = (schluessel, out)
+        return out
 
     def name_der_farbe(self, f: str) -> str:
         if self.benennung.get(f):
@@ -76,7 +112,7 @@ class Flaechenschnitt:
 
     @property
     def namen(self) -> list[str]:
-        return list(dict.fromkeys(self.name_der_farbe(f) for f in self.farben))
+        return list(dict.fromkeys(self.name_der_farbe(f) for f in self.farben if f not in self.ignoriert))
 
     @property
     def bereich(self) -> tuple[float, float]:
@@ -96,7 +132,7 @@ class Flaechenschnitt:
         j = self._spalte(s)
         if j is None:
             return []
-        spalte = self.raster[:, j]
+        spalte = self.wirksam()[:, j]
         dz = self.dz
         out = []
         start = 0
@@ -156,7 +192,7 @@ class Flaechenschnitt:
 
     def unterkante_vorschlag(self, radius: float | None = None) -> float:
         """Tiefste Hoehe mit Farbe (die Flaechen enden, wo die Zeichnung endet)."""
-        zeilen = np.where((self.raster >= 0).any(axis=1))[0]
+        zeilen = np.where((self.wirksam() >= 0).any(axis=1))[0]
         return float(self.hoehe[zeilen[-1]]) - self.dz / 2 if len(zeilen) else float(self.hoehe[-1])
 
     def ortsbrust(self, s: float, mitte: float, radius: float, unterkante: float | None = None) -> dict[str, float]:
@@ -185,14 +221,15 @@ class Flaechenschnitt:
                 "farben": [{"farbe": f, "name": self.name_der_farbe(f), "legende": self.legende.get(f, []),
                             "bestaetigt": bool(self.benennung.get(f)), "anteil": anteile.get(f, 0.0),
                             "mehrdeutig": len(self.legende.get(f, [])) > 1 and not self.benennung.get(f),
-                            "ohne_legende": not self.legende.get(f) and not self.benennung.get(f)}
+                            "ohne_legende": not self.legende.get(f) and not self.benennung.get(f),
+                            "ignoriert": f in self.ignoriert}
                            for f in self.farben],
                 "hinweise": self.hinweise}
 
     def speichern(self) -> bytes:
         puffer = io.BytesIO()
         kopf = {"farben": self.farben, "benennung": self.benennung, "legende": self.legende, "quelle": self.quelle,
-                "hinweise": self.hinweise, "klasse": self.klasse}
+                "hinweise": self.hinweise, "klasse": self.klasse, "ignoriert": self.ignoriert}
         np.savez_compressed(puffer, station=self.station, hoehe=self.hoehe, raster=self.raster,
                             kopf=np.array(json.dumps(kopf, ensure_ascii=False)))
         return puffer.getvalue()
@@ -203,7 +240,7 @@ class Flaechenschnitt:
         kopf = json.loads(str(z["kopf"]))
         return cls(z["station"], z["hoehe"], z["raster"], kopf["farben"], kopf.get("benennung", {}),
                    kopf.get("legende", {}), kopf.get("quelle", {}), kopf.get("hinweise", []),
-                   kopf.get("klasse", "prognose"))
+                   kopf.get("klasse", "prognose"), ignoriert=kopf.get("ignoriert", []))
 
 
 # --- Lesen ----------------------------------------------------------------------------------------------------------
@@ -307,17 +344,17 @@ def lesen(page, station, hoehe, aufloesung_m: float = 0.05, zeichnungen: list[di
     legende = legende_lesen(zeichnungen, woerter, plot)
     hinweise = []
     if legende:
+        # Farben ohne Legendeneintrag zuerst (darunter): Tunnel, Schrift und Symbole verdecken keine Schicht mit
+        # Legende; wo nichts darueber liegt, bleiben sie sichtbar und als "ohne Legende" markiert
         zaehler: dict[str, int] = defaultdict(int)
         for z in pfade:
             zaehler[_hex(z["fill"])] += 1
-        weg = {f: n for f, n in zaehler.items() if f not in legende}
-        if weg:
-            hinweise.append("ohne Legendeneintrag, nicht als Schicht gelesen: "
-                            + ", ".join(f"{f} ({n} Flächen)" for f, n in sorted(weg.items(), key=lambda x: -x[1])))
-        pfade = [z for z in pfade if _hex(z["fill"]) in legende]
-        if not pfade:
-            return None
-    else:
+        ohne = {f: n for f, n in zaehler.items() if f not in legende}
+        if ohne:
+            hinweise.append("ohne Legendeneintrag (unter den Farben der Legende gezeichnet): "
+                            + ", ".join(f"{f} ({n} Flächen)" for f, n in sorted(ohne.items(), key=lambda x: -x[1])))
+        pfade = [z for z in pfade if _hex(z["fill"]) not in legende] + [z for z in pfade if _hex(z["fill"]) in legende]
+    elif not legende:
         hinweise.append("keine Legende gefunden: Farben ohne Namen (bitte benennen)")
     zoom = abs(hoehe.a) / aufloesung_m                               # Pixel je Punkt
     zoom = max(0.25, min(zoom, MAX_PIXEL[0] / max(x1 - x0, 1.0), MAX_PIXEL[1] / max(y1 - y0, 1.0)))
@@ -344,6 +381,12 @@ def lesen(page, station, hoehe, aufloesung_m: float = 0.05, zeichnungen: list[di
     for i, f in enumerate(farben):                  # je Kanal ±2: der Renderer rundet 0,5·255 mal auf, mal ab
         r, g, b = (int(f[k:k + 2], 16) for k in (1, 3, 5))
         raster[(np.abs(bild[:, :, 0] - r) <= 2) & (np.abs(bild[:, :, 1] - g) <= 2) & (np.abs(bild[:, :, 2] - b) <= 2)] = i
+    belegt = [i for i in range(len(farben)) if (raster == i).any()]       # ganz verdeckte Farben fallen weg
+    neu_index = np.full(len(farben) + 1, -1, dtype=np.int16)
+    for j, i in enumerate(belegt):
+        neu_index[i] = j
+    raster = neu_index[raster]                                          # -1 bleibt -1 (letzter Eintrag)
+    farben = [farben[i] for i in belegt]
     xs = x0 + (np.arange(raster.shape[1]) + 0.5) / zoom
     ys = y0 + (np.arange(raster.shape[0]) + 0.5) / zoom
     st = station.wert(xs)

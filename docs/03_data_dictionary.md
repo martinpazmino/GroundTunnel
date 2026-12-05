@@ -68,7 +68,7 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | 1 | **Projekt und TBM** (`projekt`, project and TBM) | ein Projekt | Maschinen-Deckblatt, Pflichtenheft der TBM | statisch | `projekt_code` + `baugrund_art` + `tbm_typ` + `ausbruchdurchmesser` + `ringbreite` | 27 |
 | 2 | **Trasse** (`trasse`, alignment) | ein Achspunkt | Trassierung (Planung) | statisch | `station` + `rechtswert` + `hochwert` | 4 |
 | 3 | **Längsschnitt** (`laengsschnitt`, longitudinal section) | eine Station | Baugrundgutachten (Längsschnitt) | statisch | `station` + `schichtbasis` or `station` + `achse_hoehe` or `station` + `firste_hoehe` + `sohle_hoehe` | 7 |
-| 4 | **Bohrungen** (`bohrungen`, boreholes) | eine Bohrung | Baugrundgutachten (Schichtenverzeichnisse, Lageplan) | statisch | `bohrung_id` + `station` or `bohrung_id` + `rechtswert` + `hochwert` | 9 |
+| 4 | **Bohrungen** (`bohrungen`, boreholes) | eine Bohrung | Baugrundgutachten (Schichtenverzeichnisse, Lageplan) | statisch | `bohrung_id` + `station` or `bohrung_id` + `rechtswert` + `hochwert` or `bohrung_id` + `gok_hoehe` | 9 |
 | 5 | **Bohrprofile** (`bohrprofile`, borehole logs) | eine Schicht einer Bohrung | Baugrundgutachten (Schichtenverzeichnisse) | statisch | `bohrung_id` + `tiefe_bis` | 7 |
 | 6 | **TBM-Sensordaten** (`tbm_sensoren`, TBM sensor data) | ein Zeitschritt oder ein Ring | Datenerfassung der TBM | datensatz | `zeit` or `ring` or `station` | 26 |
 | 7 | **Ringbau und Vermessung** (`ringbau`, ring build and survey) | ein Ring | Ringtabelle und Vermessung der TBM | ring | `ring` | 18 |
@@ -239,4 +239,5 @@ aliases that are unambiguous (rule 4), the Themen, its class and its role.
 | Version | Date | Change |
 |---|---|---|
 | 0.1.0 | 2026-12-05 | 6 Themen, 55 Größen |
-| 0.2.0 | 2026-12-05 | Class and role per Größe, source and time base per Thema, data catalogue (CSV); new Themen Projekt und TBM, Längsschnitt, Bohrungen, Bohrprofile and the result tables Ringtabelle and Bohrungsfenster; dimensions `leistung`, `kraftindex`, `momentindex`, unit MJ/m³ | Propose it in a pull request; the check and the tests must pass.
+| 0.2.0 | 2026-12-05 | Class and role per Größe, source and time base per Thema, data catalogue (CSV); new Themen Projekt und TBM, Längsschnitt, Bohrungen, Bohrprofile and the result tables Ringtabelle and Bohrungsfenster; dimensions `leistung`, `kraftindex`, `momentindex`, unit MJ/m³ |
+| 0.2.1 | 2026-12-05 | Bohrungen: a head table with Ansatzhöhe but no position is accepted (`bohrung_id` + `gok_hoehe`); the station then comes from another entry of the same borehole, e.g. the Längsschnitt labels ([07 §2](07_ring_table_and_windows.md)) | Propose it in a pull request; the check and the tests must pass.

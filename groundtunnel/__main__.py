@@ -44,6 +44,32 @@ def _paket_pruefen(args: argparse.Namespace) -> int:
     return 1 if befunde else 0
 
 
+def _vorschlag(args: argparse.Namespace) -> int:
+    from .einlesen import EinlesenFehler, datei_lesen
+    from .zuordnung import vorschlagen
+    w = laden()
+    try:
+        t = datei_lesen(args.datei, w, blatt=args.blatt, kopfzeile=args.kopfzeile)
+    except EinlesenFehler as e:
+        print(f"nicht lesbar: {e}", file=sys.stderr)
+        return 2
+    print(f"{t.datei}: Blatt {t.blatt or '-'}, Kopf in Zeile {t.kopfzeile}, {len(t.zeilen)} Datenzeilen")
+    for v in vorschlagen(t, args.thema, w):
+        ziel = f"{v.groesse}[{v.instanz}]" if v.instanz else (v.groesse or "—")
+        einheit = f" aus {v.einheit}" if v.einheit else ""
+        print(f"  {v.kopf[:40]:40} -> {ziel}{einheit} ({v.sicherheit}): {v.grund}")
+        for h in v.hinweise:
+            print(f"  {'':40}    ⚑ {h}")
+    print("Ein Vorschlag, keine Übernahme: bestätigen in der Seite (python -m groundtunnel server).")
+    return 0
+
+
+def _server(args: argparse.Namespace) -> int:
+    from .server import starten
+    starten(port=args.port, host=args.host, arbeit=args.arbeit)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="groundtunnel", description=f"GroundTunnel {__version__}")
     sub = ap.add_subparsers(dest="befehl", required=True)
@@ -54,6 +80,17 @@ def main(argv: list[str] | None = None) -> int:
     a = sub.add_parser("paket-pruefen", help="ground-package.json gegen Schema, Woerterbuch und Dateien pruefen")
     a.add_argument("manifest", help="Manifest oder Ordner des Pakets")
     a.set_defaults(f=_paket_pruefen)
+    a = sub.add_parser("vorschlag", help="Zuordnung einer Datei zu den Groessen eines Themas vorschlagen")
+    a.add_argument("thema")
+    a.add_argument("datei")
+    a.add_argument("--blatt")
+    a.add_argument("--kopfzeile", type=int)
+    a.set_defaults(f=_vorschlag)
+    a = sub.add_parser("server", help="Seite der Eingaben starten (http://127.0.0.1:8600)")
+    a.add_argument("--port", type=int, default=8600)
+    a.add_argument("--host", default="127.0.0.1")
+    a.add_argument("--arbeit", help="Arbeitsordner (Standard: GROUNDTUNNEL_ARBEIT oder ./arbeit)")
+    a.set_defaults(f=_server)
     args = ap.parse_args(argv)
     try:
         return args.f(args)

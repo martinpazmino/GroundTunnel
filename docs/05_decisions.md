@@ -9,7 +9,7 @@ status: living
 # 05 Decisions
 
 Up: [Index](README.md) · Related: [01 Ground Family](01_ground_family.md) · [03 Data Dictionary](03_data_dictionary.md) ·
-[04 Ground package](04_ground_package.md)
+[04 Ground package](04_ground_package.md) · [02 Inputs by Thema](02_inputs_by_thema.md)
 
 Decisions of GroundTunnel are numbered **GT1, GT2 …** (GroundModel uses D1 …). A decision changes only by a new one
 that names the old.
@@ -26,3 +26,4 @@ that names the old.
 | GT8 | 2026-12-05 | Handoff by the manifest **ground-package/0.1** with sha256 per file and inherited packages; the dictionary version must fit. | The format of the Ground Family artifact; checkable without the other apps. |
 | GT9 | 2026-12-05 | A doubtful value is **marked**, never deleted or hidden (out of range, unreadable, unknown unit or category). | As in GroundModel: the engineer and the model see what was doubtful. |
 | GT10 | 2026-12-05 | **No network** in GroundTunnel 0.1; when needed, only through one module `netz.py`. | Offline by default for confidential data; checked by `test_netz_nur_ueber_netz_py`. |
+| GT11 | 2026-12-05 | A file is mapped by a **proposal and a click**: GroundTunnel proposes per column a Größe with its unit, level and reason, never applies it by itself; ambiguous columns stay open; the confirmed mapping is kept as a **Zuordnungsprofil** per header signature and dictionary version and proposed again for the next export ([02](02_inputs_by_thema.md)). | A wrong sensor mapping silently poisons every ring; a TBM writes the same export format for the whole drive, so one confirmation should serve all its files. |

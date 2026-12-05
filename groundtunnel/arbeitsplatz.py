@@ -1,0 +1,226 @@
+"""Arbeitsplatz eines Projekts: Eingaben, Ergebnisse, Zuordnungsprofile, Pakete des Baugrundmodells (docs/02 §8).
+
+Ordner aus GROUNDTUNNEL_ARBEIT (Standard ./arbeit; nie im Repository, GT7):
+
+    eingaben/<thema>/<sha256>.<endung>   die hochgeladene Datei, unveraendert
+    eingaben/<thema>/<sha256>.json       Name, Groesse, Zeitpunkt
+    ergebnisse/<thema>/<sha256>.*        Parquet, CSV, Bericht der Uebernahme
+    zuordnung/<thema>/<signatur>.json    Zuordnungsprofile (je Kopfsignatur einer Datei)
+    baugrundmodell/<sha256>/             entpacktes Paket aus Ground Model + pruefung.json
+
+Dateinamen der Nutzerin werden nie als Pfad benutzt: jede Datei heisst nach ihrer sha256.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import stat
+import zipfile
+from datetime import datetime, timezone
+from io import BytesIO
+from pathlib import Path
+
+from . import paket as pk
+from .einlesen import ENDUNGEN_EXCEL, ENDUNGEN_TEXT, Rohtabelle, sha256_bytes
+from .normalisieren import Ergebnis, schreiben
+from .woerterbuch import Woerterbuch
+from .zuordnung import Zuordnung, signatur
+
+ID = re.compile(r"^[0-9a-f]{64}$")
+PROFIL = "groundtunnel-zuordnung/0.1"
+
+
+class ArbeitsplatzFehler(ValueError):
+    """Ungueltige Anfrage an den Arbeitsplatz (unbekanntes Thema, falsche Id, zu gross, unsicheres ZIP)."""
+
+
+def max_bytes() -> int:
+    return int(float(os.environ.get("GROUNDTUNNEL_MAX_MB", "200")) * 1024 * 1024)
+
+
+def standard_wurzel() -> Path:
+    return Path(os.environ.get("GROUNDTUNNEL_ARBEIT", "arbeit"))
+
+
+def _jetzt() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def _json_schreiben(pfad: Path, daten: dict) -> None:
+    pfad.parent.mkdir(parents=True, exist_ok=True)
+    tmp = pfad.with_suffix(pfad.suffix + ".tmp")
+    tmp.write_text(json.dumps(daten, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, pfad)
+
+
+class Arbeitsplatz:
+    def __init__(self, wurzel: Path | str, w: Woerterbuch):
+        self.wurzel = Path(wurzel)
+        self.w = w
+
+    # --- Pruefungen der Anfrage -------------------------------------------------------------------------------
+    def _thema(self, thema: str) -> str:
+        if thema not in {t.id for t in self.w.themen if t.ist_tabelle}:
+            raise ArbeitsplatzFehler(f"unbekanntes Thema {thema!r}")
+        return thema
+
+    @staticmethod
+    def _id(id: str) -> str:
+        if not ID.match(id):
+            raise ArbeitsplatzFehler("ungültige Datei-Id")
+        return id
+
+    # --- Eingaben ---------------------------------------------------------------------------------------------
+    def eingabe_speichern(self, thema: str, name: str, daten: bytes) -> str:
+        self._thema(thema)
+        endung = Path(name).suffix.lower()
+        if endung not in ENDUNGEN_EXCEL | ENDUNGEN_TEXT:
+            raise ArbeitsplatzFehler(f"Format {endung or '(ohne Endung)'} wird nicht gelesen (xlsx, xlsm, csv, txt)")
+        if len(daten) > max_bytes():
+            raise ArbeitsplatzFehler(f"Datei größer als {max_bytes() // (1024 * 1024)} MB (GROUNDTUNNEL_MAX_MB)")
+        id = sha256_bytes(daten)
+        ordner = self.wurzel / "eingaben" / thema
+        ordner.mkdir(parents=True, exist_ok=True)
+        (ordner / f"{id}{endung}").write_bytes(daten)
+        _json_schreiben(ordner / f"{id}.json", {"name": Path(name).name, "endung": endung, "bytes": len(daten),
+                                                 "hochgeladen": _jetzt()})
+        return id
+
+    def eingabe_meta(self, thema: str, id: str) -> dict:
+        p = self.wurzel / "eingaben" / self._thema(thema) / f"{self._id(id)}.json"
+        if not p.is_file():
+            raise FileNotFoundError(id)
+        return json.loads(p.read_text(encoding="utf-8"))
+
+    def eingabe(self, thema: str, id: str) -> tuple[bytes, dict]:
+        meta = self.eingabe_meta(thema, id)
+        return (self.wurzel / "eingaben" / thema / f"{id}{meta['endung']}").read_bytes(), meta
+
+    def entfernen(self, thema: str, id: str) -> None:
+        """Entfernt eine Eingabe mit ihrem Ergebnis (eine falsche Datei soll man loswerden koennen)."""
+        meta = self.eingabe_meta(thema, id)
+        for p in (self.wurzel / "eingaben" / thema / f"{id}{meta['endung']}",
+                  self.wurzel / "eingaben" / thema / f"{id}.json",
+                  *self.ergebnis_pfade(thema, id).values()):
+            p.unlink(missing_ok=True)
+
+    # --- Ergebnisse -------------------------------------------------------------------------------------------
+    def ergebnis_pfade(self, thema: str, id: str) -> dict[str, Path]:
+        o = self.wurzel / "ergebnisse" / self._thema(thema)
+        id = self._id(id)
+        return {"parquet": o / f"{id}.parquet", "csv": o / f"{id}.csv", "bericht": o / f"{id}.bericht.json"}
+
+    def ergebnis_speichern(self, thema: str, id: str, e: Ergebnis) -> dict[str, Path]:
+        self._id(id)
+        return schreiben(e, self.wurzel / "ergebnisse" / self._thema(thema), id)
+
+    def bericht(self, thema: str, id: str) -> dict | None:
+        p = self.ergebnis_pfade(thema, id)["bericht"]
+        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+
+    # --- Zuordnungsprofile ------------------------------------------------------------------------------------
+    def profil_speichern(self, thema: str, tabelle: Rohtabelle, zuordnungen: list[Zuordnung]) -> Path:
+        sig = signatur(tabelle)
+        p = self.wurzel / "zuordnung" / self._thema(thema) / f"{sig}.json"
+        _json_schreiben(p, {
+            "profil": PROFIL, "thema": thema, "woerterbuch": self.w.kennung, "kopf_signatur": sig,
+            "blatt": tabelle.blatt, "kopfzeile": tabelle.kopfzeile, "koepfe": [sp.kopf for sp in tabelle.spalten],
+            "zuordnung": [{"spalte": z.spalte, "groesse": z.groesse, "einheit": z.einheit, "instanz": z.instanz}
+                          for z in zuordnungen],
+            "erstellt": _jetzt(),
+        })
+        return p
+
+    def profil_finden(self, thema: str, tabelle: Rohtabelle) -> dict | None:
+        """Profil derselben Kopfsignatur und derselben Woerterbuchversion; sonst None (dann neuer Vorschlag)."""
+        p = self.wurzel / "zuordnung" / self._thema(thema) / f"{signatur(tabelle)}.json"
+        if not p.is_file():
+            return None
+        profil = json.loads(p.read_text(encoding="utf-8"))
+        eigene = {g.id for g in self.w.groessen(thema)}
+        if profil.get("woerterbuch") != self.w.kennung or any(z["groesse"] not in eigene for z in profil["zuordnung"]):
+            return None
+        return profil
+
+    # --- Baugrundmodell (Paket aus Ground Model) --------------------------------------------------------------
+    def paket_uebernehmen(self, name: str, daten: bytes) -> dict:
+        """Entpackt ein ZIP mit ground-package.json sicher und prueft es (docs/04 §2)."""
+        if Path(name).suffix.lower() != ".zip":
+            raise ArbeitsplatzFehler("Baugrundmodell als ZIP mit ground-package.json")
+        if len(daten) > max_bytes():
+            raise ArbeitsplatzFehler(f"Datei größer als {max_bytes() // (1024 * 1024)} MB (GROUNDTUNNEL_MAX_MB)")
+        id = sha256_bytes(daten)
+        ziel = self.wurzel / "baugrundmodell" / id
+        try:
+            archiv = zipfile.ZipFile(BytesIO(daten))
+        except zipfile.BadZipFile as e:
+            raise ArbeitsplatzFehler(f"kein gültiges ZIP: {e}") from e
+        with archiv:
+            eintraege = [i for i in archiv.infolist() if not i.is_dir()]
+            if sum(i.file_size for i in eintraege) > 4 * max_bytes():
+                raise ArbeitsplatzFehler("ZIP entpackt zu groß")
+            for i in eintraege:
+                teile = Path(i.filename).parts
+                if (i.filename.startswith(("/", "\\")) or "\\" in i.filename or ".." in teile
+                        or stat.S_ISLNK(i.external_attr >> 16) or re.match(r"^[A-Za-z]:", i.filename)):
+                    raise ArbeitsplatzFehler(f"unsicherer Pfad im ZIP: {i.filename!r}")
+            if ziel.exists():
+                shutil.rmtree(ziel)
+            ziel.mkdir(parents=True)
+            for i in eintraege:
+                p = ziel / i.filename
+                p.parent.mkdir(parents=True, exist_ok=True)
+                with archiv.open(i) as quelle, open(p, "wb") as senke:
+                    shutil.copyfileobj(quelle, senke)
+        manifeste = sorted(ziel.rglob(pk.MANIFEST), key=lambda p: len(p.parts))
+        if not manifeste:
+            befunde, manifest, basis = ["ground-package.json fehlt im ZIP"], None, ziel
+        else:
+            basis = manifeste[0].parent
+            try:
+                manifest = json.loads(manifeste[0].read_text(encoding="utf-8"))
+                befunde = pk.pruefen(manifest, basis, self.w)
+            except json.JSONDecodeError as e:
+                manifest, befunde = None, [f"ground-package.json ist kein JSON: {e}"]
+        pruefung = {"id": id, "name": Path(name).name, "uebernommen": _jetzt(), "gueltig": not befunde,
+                    "befunde": befunde, "manifest": manifest,
+                    "ordner": str(basis.relative_to(ziel)) if basis != ziel else "."}
+        _json_schreiben(ziel / "pruefung.json", pruefung)
+        return pruefung
+
+    def paket_entfernen(self, id: str) -> None:
+        ziel = self.wurzel / "baugrundmodell" / self._id(id)
+        if not ziel.is_dir():
+            raise FileNotFoundError(id)
+        shutil.rmtree(ziel)
+
+    # --- Stand ------------------------------------------------------------------------------------------------
+    def stand(self) -> dict:
+        themen = {}
+        for t in self.w.themen:
+            if not t.ist_tabelle:
+                continue
+            liste = []
+            ordner = self.wurzel / "eingaben" / t.id
+            for meta_pfad in sorted(ordner.glob("*.json")) if ordner.is_dir() else []:
+                id = meta_pfad.stem
+                if not ID.match(id):
+                    continue
+                meta = json.loads(meta_pfad.read_text(encoding="utf-8"))
+                b = self.bericht(t.id, id)
+                liste.append({"id": id, "name": meta["name"], "bytes": meta["bytes"], "hochgeladen": meta["hochgeladen"],
+                              "uebernommen": b is not None,
+                              "zeilen": b["zeilen"] if b else None, "bereich": b["bereich"] if b else None,
+                              "markierungen": b["markierungen"] if b else None})
+            themen[t.id] = sorted(liste, key=lambda e: e["hochgeladen"])
+        pakete = []
+        ordner = self.wurzel / "baugrundmodell"
+        for p in sorted(ordner.glob("*/pruefung.json")) if ordner.is_dir() else []:
+            pr = json.loads(p.read_text(encoding="utf-8"))
+            pakete.append({k: pr[k] for k in ("id", "name", "uebernommen", "gueltig", "befunde")}
+                          | {"von": (pr["manifest"] or {}).get("from"), "projekt": (pr["manifest"] or {}).get("project"),
+                             "dateien": len((pr["manifest"] or {}).get("files", []))})
+        themen["baugrundmodell"] = pakete
+        return themen

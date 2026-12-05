@@ -15,7 +15,8 @@ The Bachelorarbeit covers Ground Tunnel + Ground ML (GroundTwin as outlook).
   dimension, Themen (input sections), Größen (predefined variables), change and version rules (§5).
 - `docs/04_ground_package.md`: manifest `ground-package.json` (`schemas/ground-package-0.1.schema.json`,
   `groundtunnel/paket.py`): fields, checks, dictionary versions, handoff `?pkg=`.
-- `docs/05_decisions.md`: decisions GT1–GT10.
+- `docs/02_inputs_by_thema.md`: inputs by Thema (reading, proposal, units, marks, profiles, page and API).
+- `docs/05_decisions.md`: decisions GT1–GT11.
 
 ## Working rules
 - **Rules are checks** (`tests/test_hausregeln.py`): no project data in the repository (GT7), nothing swallowed
@@ -35,7 +36,12 @@ The Bachelorarbeit covers Ground Tunnel + Ground ML (GroundTwin as outlook).
   when the user asks.
 
 ## Commands
-- `python -m groundtunnel woerterbuch [--thema <id>]`, `python -m groundtunnel paket-pruefen <folder|manifest>`.
+- `python -m groundtunnel woerterbuch [--thema <id>]`, `python -m groundtunnel paket-pruefen <folder|manifest>`,
+  `python -m groundtunnel vorschlag <thema> <file>`, `python -m groundtunnel server [--port 8600 --arbeit <folder>]`.
+- Inputs by Thema (docs/02, GT11): `einlesen.py` (file → raw table), `werte.py` (values), `zuordnung.py` (proposal,
+  never applied by itself), `normalisieren.py` (units of the dictionary, marks in `_pruefung`), `arbeitsplatz.py`
+  (workspace `GROUNDTUNNEL_ARBEIT`, Zuordnungsprofile, Baugrundmodell ZIP), `server.py` + `web/` (page, API). Every
+  `/api` route is listed in docs/02 §7 (`test_jede_route_steht_in_docs_02`).
 - Tests: `python -m pytest` (CI `.github/workflows/pruefungen.yml`, Python 3.13, `constraints.txt`).
 
 ## Environment (cloud sessions)

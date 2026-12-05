@@ -291,6 +291,98 @@ def laengsschnitt_pdf() -> bytes:
     return puffer.getvalue()
 
 
+# Farben der Flaechen wie in vielen Laengsschnitten (keine Farbe ist Weiss oder Schwarz)
+FLAECHEN_FARBEN = {"Auffüllung": (0.8, 0.8, 0.6), "Geschiebemergel": (0.6, 0.8, 0.4), "Quartärer Sand": (1.0, 0.75, 0.0),
+                   "Tertiärer Ton": (0.5, 1.0, 0.85)}
+TUEBBING_GRAU = (0.73, 0.73, 0.73)
+
+
+def laengsschnitt_flaechen_pdf(mehrdeutig: bool = False) -> bytes:
+    """Der Laengsschnitt mit den Schichten als farbigen Flaechen (docs/06 §2.3), so wie viele Gutachten zeichnen:
+    jede Schicht in 20-m-Streifen zerstueckelt, Legende rechts als Spalte von Kaestchen, Tunnel als graue
+    Tuebbingflaeche (Ring aussen/innen, ohne Legende) mit schwarzen Linien, Achse in einzelnen Strichen, Raster bis
+    zum Gelaende, weisse Maske hinter einer Beschriftung, ein farbiges Kaestchen im Schriftfeld, Bohrungen beschriftet.
+    `mehrdeutig`: die Legende nennt eine zweite Einheit in der Farbe des Sands (die Schraffur unterschiede sie)."""
+    import pymupdf
+    doc = pymupdf.open()
+    page = doc.new_page(width=1191, height=842)
+    sa, sb = S0 - RAND, S1 + RAND
+    x0, x1, y_null, m_hoehe = 90.0, 1000.0, 720.0, 11.0
+
+    def x(s):
+        return x0 + (np.asarray(s, dtype=float) - sa) / (sb - sa) * (x1 - x0)
+
+    def y(z):
+        return y_null - np.asarray(z, dtype=float) * m_hoehe
+
+    def flaeche(ss, oben, unten, farbe):
+        pts = [pymupdf.Point(float(a), float(b)) for a, b in zip(x(ss), y(oben))]
+        pts += [pymupdf.Point(float(a), float(b)) for a, b in zip(x(ss[::-1]), y(unten[::-1]))]
+        page.draw_polyline(pts + [pts[0]], color=None, fill=farbe, closePath=True)
+
+    page.draw_rect(pymupdf.Rect(20, 20, 1171, 822), color=(0, 0, 0), width=1.0)
+    for z in range(0, 51, 10):
+        text = f"{z:.2f}"
+        page.insert_text((70 - pymupdf.get_text_length(text, fontsize=8), float(y(z)) + 2.8), text, fontsize=8)
+    for st in range(int(sa // 100 * 100 + 100), int(sb) + 1, 100):
+        text = f"{st // 1000}+{st % 1000:03d}"
+        page.insert_text((float(x(st)) - pymupdf.get_text_length(text, fontsize=8) / 2, 760), text, fontsize=8)
+    # Schichten als Flaechen, in Streifen
+    namen = [n for n, *_ in SCHICHTEN]
+    for k in np.arange(sa, sb, 20.0):
+        ss = np.linspace(k, min(k + 20.0, sb), 6)
+        b = basen(ss)
+        oben = gelaende(ss)
+        for i, name in enumerate(namen):
+            unten = b[i]
+            flaeche(ss, oben, np.minimum(unten, oben), FLAECHEN_FARBEN[name])
+            oben = np.minimum(unten, oben)
+    # Raster: waagrechte Linien alle 5 m, nur unter dem Gelaende (sie enden verschieden weit)
+    sr = np.linspace(sa, sb, 400)
+    for z in range(5, 46, 5):
+        unter = gelaende(sr) > z
+        if unter.any():
+            i0, i1 = int(np.argmax(unter)), len(sr) - 1 - int(np.argmax(unter[::-1]))
+            page.draw_line((float(x(sr[i0])), float(y(z))), (float(x(sr[i1])), float(y(z))), color=(0.6, 0.6, 0.6), width=0.3)
+    # Tunnel: graue Tuebbingflaeche zwischen Ring aussen und innen, schwarze Linien aussen, Achse in Strichen
+    sl = np.linspace(S0 - ABSTAND_RINGBAU, S1, 120)
+    ra, ri = PROJEKT["ring_aussendurchmesser"] / 2, PROJEKT["ring_innendurchmesser"] / 2
+    for vz in (1, -1):
+        flaeche(sl, achse(sl) + vz * ra, achse(sl) + vz * ri, TUEBBING_GRAU)
+        pts = [pymupdf.Point(float(a), float(b)) for a, b in zip(x(sl), y(achse(sl) + vz * ra))]
+        page.draw_polyline(pts, color=(0, 0, 0), width=1.4)
+    for k in np.arange(S0 - ABSTAND_RINGBAU, S1, 20.0):
+        a_, b_ = k, min(k + 14.0, S1)
+        page.draw_line((float(x(a_)), float(y(achse(a_)))), (float(x(b_)), float(y(achse(b_)))), color=(1.0, 0.25, 0.0),
+                       width=0.96)
+    # Bohrungen: Saeule und Kennung ueber dem Gelaende
+    for bid, st, _ in BOHRUNGEN:
+        xb = float(x(st))
+        page.draw_line((xb, float(y(gelaende(st)))), (xb, float(y(float(gelaende(st)) - 40))), color=(0, 0, 0), width=1.5)
+        page.insert_text((xb - pymupdf.get_text_length(bid, fontsize=7) / 2, float(y(gelaende(st))) - 6), bid, fontsize=7)
+    # weisse Maske hinter einer Beschriftung im Plot
+    page.draw_rect(pymupdf.Rect(float(x(1300)) - 2, float(y(20)) - 9, float(x(1300)) + 60, float(y(20)) + 3),
+                   color=None, fill=(1, 1, 1))
+    page.insert_text((float(x(1300)), float(y(20))), "Hinweis", fontsize=8)
+    # Legende: Kaestchen in einer Spalte, Text rechts daneben
+    eintraege = [(n, FLAECHEN_FARBEN[n]) for n in namen]
+    if mehrdeutig:
+        eintraege.insert(3, ("Sand, kiesig", FLAECHEN_FARBEN["Quartärer Sand"]))
+    page.insert_text((1030, 140), "Legende", fontsize=9)
+    for j, (name, farbe) in enumerate(eintraege):
+        yk = 160 + 22 * j
+        page.draw_rect(pymupdf.Rect(1030, yk, 1060, yk + 10), color=(0, 0, 0), fill=farbe, width=0.3)
+        page.insert_text((1066, yk + 8), name, fontsize=8)
+    # Schriftfeld mit einem farbigen Kaestchen (keine Legende)
+    page.draw_rect(pymupdf.Rect(1030, 770, 1070, 790), color=None, fill=(0.88, 1.0, 1.0))
+    page.insert_text((1076, 783), "Freigabe", fontsize=8)
+    page.insert_text((700, 800), "Längsschnitt P00 mit Farbflächen (synthetisch) – M 1:1000 / 1:100", fontsize=10)
+    puffer = io.BytesIO()
+    doc.save(puffer)
+    doc.close()
+    return puffer.getvalue()
+
+
 def dateien() -> dict[str, tuple[str, bytes]]:
     """Alle Eingaben von P00: Thema → (Dateiname, Inhalt)."""
     return {"laengsschnitt": ("P00_laengsschnitt.csv", laengsschnitt_csv()),

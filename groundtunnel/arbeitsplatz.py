@@ -106,12 +106,24 @@ class Arbeitsplatz:
         return self.wurzel / "eingaben" / thema / f"{id}.{name}"
 
     def entfernen(self, thema: str, id: str) -> None:
-        """Entfernt eine Eingabe mit ihrem Ergebnis (eine falsche Datei soll man loswerden koennen)."""
-        meta = self.eingabe_meta(thema, id)
+        """Entfernt eine Eingabe mit ihrem Ergebnis und allem, was aus ihr abgeleitet ist (eine falsche Datei soll man
+        loswerden koennen): auch Ergebnisse anderer Themen aus derselben Datei, z. B. Bohrungen aus einem Laengsschnitt.
+        Ein abgeleitetes Ergebnis allein laesst sich ebenso entfernen."""
+        try:
+            meta = self.eingabe_meta(thema, id)
+        except FileNotFoundError:
+            if not self.ergebnis_pfade(thema, id)["bericht"].is_file():
+                raise
+            for p in self.ergebnis_pfade(thema, id).values():
+                p.unlink(missing_ok=True)
+            return
+        abgeleitet = [p for t in self.w.themen if t.ist_tabelle and t.id != thema
+                      and not (self.wurzel / "eingaben" / t.id / f"{id}.json").is_file()
+                      for p in self.ergebnis_pfade(t.id, id).values()]
         for p in (self.wurzel / "eingaben" / thema / f"{id}{meta['endung']}",
                   self.wurzel / "eingaben" / thema / f"{id}.json",
                   *(self.wurzel / "eingaben" / thema).glob(f"{id}.*.*"),
-                  *self.ergebnis_pfade(thema, id).values()):
+                  *self.ergebnis_pfade(thema, id).values(), *abgeleitet):
             p.unlink(missing_ok=True)
 
     # --- Ergebnisse -------------------------------------------------------------------------------------------
@@ -233,6 +245,17 @@ class Arbeitsplatz:
                               "uebernommen": b is not None,
                               "zeilen": b["zeilen"] if b else None, "bereich": b["bereich"] if b else None,
                               "markierungen": b["markierungen"] if b else None})
+            # abgeleitete Ergebnisse: aus einer Datei eines anderen Themas (Bohrungen aus dem Laengsschnitt-PDF)
+            erg = self.wurzel / "ergebnisse" / t.id
+            for b_pfad in sorted(erg.glob("*.bericht.json")) if erg.is_dir() else []:
+                id = b_pfad.name.split(".")[0]
+                if not ID.match(id) or (ordner / f"{id}.json").is_file():
+                    continue
+                b = json.loads(b_pfad.read_text(encoding="utf-8"))
+                liste.append({"id": id, "name": b.get("datei"), "bytes": None, "hochgeladen": b.get("erstellt") or "",
+                              "uebernommen": True, "abgeleitet": b.get("quelle_pdf") or {"art": "abgeleitet"},
+                              "zeilen": b.get("zeilen"), "bereich": b.get("bereich"),
+                              "markierungen": b.get("markierungen")})
             themen[t.id] = sorted(liste, key=lambda e: e["hochgeladen"])
         pakete = []
         ordner = self.wurzel / "baugrundmodell"

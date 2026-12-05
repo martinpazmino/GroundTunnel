@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.0 – 2026-12-05
+
+- Längsschnitt with **colour areas** ([docs/06 §2.3](docs/06_project_section_and_model.md), GT18): the layers drawn as
+  filled areas are read as a raster in station and height; names from the legend (a column of boxes outside the
+  plot; title block and overview maps do not count); white and black never a layer; a colour with several legend
+  entries stays *mehrdeutig* until named; taken over on a click as the ground at the face, in the model and on the
+  page in the colours of the drawing.
+- **Boreholes labelled in the Längsschnitt** ([docs/06 §2.4](docs/06_project_section_and_model.md), GT19): Kennung and
+  station with its uncertainty (half the label width), taken over as Thema `bohrungen` with every station marked; a
+  window narrower than the uncertainty is excluded ([docs/07 §4](docs/07_ring_table_and_windows.md)).
+- PDF lines: dashes drawn one by one and lines interrupted for labels are joined; the grid is found by its regular
+  spacing however far each line reaches; Firste and Sohle at the excavation or the outer or inner ring diameter, the
+  tunnel in several pieces; fragmented fills no longer merged into one envelope.
+- Results derived from another Thema's file (boreholes from the PDF) are listed, downloadable and removed with it.
+- Synthetic drawing `p00.laengsschnitt_flaechen_pdf()` for tests and the demo.
+
 ## 0.3.0 – 2026-12-05
 
 - Data Dictionary 0.2 ([docs/03](docs/03_data_dictionary.md)): every Größe with class (beobachtung, interpretation,

@@ -109,13 +109,13 @@ function dateiListe(t) {
   const dateien = el("div", { klasse: "dateien" });
   for (const d of liste) {
     const basis = `/api/thema/${t.id}/datei/${d.id}`;
-    const info = d.uebernommen
+    const info = (d.abgeleitet ? `aus dem Längsschnitt-PDF (Seite ${d.abgeleitet.seite || 1}): ` : "") + (d.uebernommen
       ? `${zahlFmt(d.zeilen.uebernommen)} Zeilen übernommen, ${zahlFmt(d.zeilen.markiert)} markiert` + bereichText(d.bereich)
-      : "noch nicht übernommen";
+      : "noch nicht übernommen");
     dateien.append(el("div", { klasse: "datei" },
       el("div", {}, el("div", { klasse: "name", text: d.name }), el("div", { klasse: "leise", text: info })),
       el("div", { klasse: "aktionen" },
-        d.name.toLowerCase().endsWith(".pdf")
+        d.abgeleitet ? null : d.name.toLowerCase().endsWith(".pdf")
           ? el("button", { klasse: "knopf zweit klein", type: "button", text: d.uebernommen ? "PDF erneut auswerten" : "PDF auswerten",
             onclick: () => pdfLaden(d.id) })
           : el("button", { klasse: "knopf zweit klein", type: "button", text: d.uebernommen ? "Zuordnung ansehen" : "Zuordnen",

@@ -17,6 +17,7 @@ import pandas as pd
 from . import auswertung as aw
 from . import laengsschnitt as lsm
 from . import laengsschnitt_pdf as lp
+from .laengsschnitt_flaechen import Flaechenschnitt
 from . import modell as md
 from . import normalisieren as nz
 from . import projekt as pj
@@ -51,20 +52,100 @@ def pdf_analyse(ap: Arbeitsplatz, id: str, seite: int = 0) -> tuple[lp.Analyse, 
     return lp.analysieren(daten, seite), daten
 
 
+def _durchmesser(p: pj.Projekt) -> list[float]:
+    """Durchmesser, die im Laengsschnitt als Firste–Sohle gezeichnet sein koennen: Ausbruch, Ring aussen, Ring innen."""
+    return [float(v) for k in ("ausbruchdurchmesser", "ring_aussendurchmesser", "ring_innendurchmesser")
+            if (v := p.werte.get(k))]
+
+
 def pdf_ansicht(ap: Arbeitsplatz, id: str, seite: int = 0) -> dict:
-    """Analyse mit Vorschlaegen (Durchmesser aus dem Projekt); zwischengespeichert je Seite."""
+    """Analyse mit Vorschlaegen (Durchmesser aus dem Projekt); zwischengespeichert je Seite, die farbigen Flaechen
+    als Raster daneben (fuer das Uebernehmen)."""
     cache = ap.zwischenablage("laengsschnitt", id, f"analyse-{seite}.json")
     p = pj.laden(ap.wurzel, ap.w)
-    d = p.werte.get("ausbruchdurchmesser")
+    d = _durchmesser(p)
     if cache.is_file():
         gespeichert = json.loads(cache.read_text(encoding="utf-8"))
         if gespeichert.get("_durchmesser") == d:
             return gespeichert
     analyse, _ = pdf_analyse(ap, id, seite)
+    raster = ap.zwischenablage("laengsschnitt", id, f"flaechen-{seite}.npz")
+    if analyse.flaechen is not None:
+        raster.write_bytes(analyse.flaechen.speichern())
+    else:
+        raster.unlink(missing_ok=True)
     ansicht = analyse.als_dict(d)
     ansicht["_durchmesser"] = d
     _json(cache, ansicht)
     return ansicht
+
+
+# --- Farbige Flaechen und Bohrungen aus dem Laengsschnitt -----------------------------------------------------------
+def flaechen_uebernehmen(ap: Arbeitsplatz, id: str, seite: int, namen: dict[str, str] | None = None) -> dict:
+    """Die farbigen Flaechen einer Seite als Boden uebernehmen, mit den bestaetigten Namen je Farbe (GT18).
+    Eine Farbe ohne Namen behaelt den Legendennamen oder bleibt als mehrdeutig/ohne Legende markiert."""
+    raster = ap.zwischenablage("laengsschnitt", id, f"flaechen-{seite}.npz")
+    if not raster.is_file():
+        pdf_ansicht(ap, id, seite)
+    if not raster.is_file():
+        raise lp.PdfFehler("auf dieser Seite keine farbigen Flächen im Plot")
+    fs = Flaechenschnitt.laden(raster.read_bytes())
+    namen = {f: str(n).strip() for f, n in (namen or {}).items() if n is not None and str(n).strip()}
+    fremd = sorted(set(namen) - set(fs.farben))
+    if fremd:
+        raise lp.PdfFehler(f"Farben nicht auf der Seite: {', '.join(fremd)}")
+    fs.benennung = namen
+    meta = ap.eingabe_meta("laengsschnitt", id)
+    fs.quelle = fs.quelle | {"datei": meta["name"], "id": id, "seite": seite + 1, "uebernommen": _jetzt()}
+    ap.zwischenablage("laengsschnitt", id, "boden.npz").write_bytes(fs.speichern())
+    offen = [f for f in fs.farben if fs.name_der_farbe(f).startswith(f)]
+    return {"quelle": fs.quelle, "namen": fs.namen, "farben": fs.als_dict()["farben"], "hinweise": fs.hinweise,
+            "offen": offen}
+
+
+def flaechen_verwerfen(ap: Arbeitsplatz, id: str) -> None:
+    ap.zwischenablage("laengsschnitt", id, "boden.npz").unlink(missing_ok=True)
+
+
+def _markieren(e: nz.Ergebnis, i: int, art: str, ziel: str, roh: str) -> None:
+    """Eine Markierung nachtragen (Spalte _pruefung und Bericht), z. B. eine unsichere Station."""
+    alt = e.daten.at[i, "_pruefung"]
+    marke = f"{art}:{ziel}={roh}"
+    e.daten.at[i, "_pruefung"] = f"{alt}; {marke}" if isinstance(alt, str) and alt else marke
+    m = e.bericht.setdefault("markierungen", {}).setdefault(art, {})
+    m[ziel] = m.get(ziel, 0) + 1
+    liste = e.bericht.setdefault("beispiele", {}).setdefault(art, {}).setdefault(ziel, [])
+    if len(liste) < 3:
+        liste.append({"zeile": int(e.daten.at[i, "_zeile"]), "wert": roh})
+    if not (isinstance(alt, str) and alt):
+        e.bericht["zeilen"]["markiert"] += 1
+
+
+def bohrungen_uebernehmen(ap: Arbeitsplatz, id: str, seite: int, auswahl: list[str] | None = None) -> dict:
+    """Beschriftete Aufschluesse des Laengsschnitts als Thema bohrungen (Kennung und Station). Jede Station ist mit
+    ihrer Unsicherheit markiert (Mitte der Beschriftung, nicht die Bohrsaeule); Versatz, Ansatzhoehe und Aufschlussart
+    kommen aus dem Gutachten oder dem Lageplan, nie aus dem Kuerzel."""
+    ansicht = pdf_ansicht(ap, id, seite)
+    liste = ansicht.get("bohrungen") or []
+    if auswahl is not None:
+        fehlt = sorted(set(auswahl) - {b["bohrung_id"] for b in liste})
+        if fehlt:
+            raise lp.PdfFehler(f"nicht im Längsschnitt: {', '.join(fehlt)}")
+        liste = [b for b in liste if b["bohrung_id"] in set(auswahl)]
+    if not liste:
+        raise lp.PdfFehler("keine Bohrung gewählt")
+    meta = ap.eingabe_meta("laengsschnitt", id)
+    t = Rohtabelle(meta["name"], id, [], None, 1, None, 2,
+                   [Spalte(0, "bohrung_id", "bohrung_id", None, []), Spalte(1, "station", "station", "m", [])],
+                   [[b["bohrung_id"], float(b["station"])] for b in liste])
+    e = nz.anwenden(t, "bohrungen", [zo.Zuordnung(0, "bohrung_id"), zo.Zuordnung(1, "station", "m")], ap.w)
+    for i, b in enumerate(liste):
+        _markieren(e, i, "unsicher", "station", f"±{b['unsicherheit']:g} m (Mitte der Beschriftung im Längsschnitt)")
+        if b.get("hinweis"):
+            _markieren(e, i, "mehrfach", "station", b["hinweis"])
+    e.bericht["quelle_pdf"] = {"art": "pdf-beschriftung", "datei": meta["name"], "id": id, "seite": seite + 1}
+    ap.ergebnis_speichern("bohrungen", id, e)
+    return e.bericht
 
 
 def pdf_bild(ap: Arbeitsplatz, id: str, seite: int = 0) -> tuple[bytes, float]:
@@ -176,7 +257,13 @@ def ansicht(a: aw.Auswertung, p: pj.Projekt) -> dict:
     ls = a.laengsschnitt
     s = np.linspace(s_lo, s_hi, 500)
     farbe = md.farben(ls.namen if ls else [], {n: k for b in a.bohr for n, _, _, k in b.schichten})
-    if ls is not None and a.unterkante is not None:
+    if isinstance(ls, Flaechenschnitt):
+        farbe.update({ls.name_der_farbe(f): md.hex_rgb(f) for f in ls.farben})
+        for z in ls.streifen(s_lo, s_hi, 300):
+            out["schichten"].append({"name": z["name"], "s": _runde(z["s"]), "oben": _runde(z["oben"]),
+                                     "unten": _runde(z["unten"]), "farbe": z["farbe"]})
+        out["unterkante"] = a.unterkante
+    elif ls is not None and a.unterkante is not None:
         for name, oben, unten in ls.kuchen(s, a.unterkante):
             if np.nanmax(oben - unten) > 1e-3:
                 out["schichten"].append({"name": name, "oben": _runde(oben), "unten": _runde(unten),

@@ -19,7 +19,7 @@ The Bachelorarbeit covers Ground Tunnel + Ground ML (GroundTwin as outlook).
 - `docs/06_project_section_and_model.md`: Projekt und TBM, Längsschnitt (table and vectorised PDF), axis and ring
   positions, straightened IFC 4.3 model, P00.
 - `docs/07_ring_table_and_windows.md`: Ringtabelle, boreholes, face-area weighting, borehole windows (thesis D3–D4).
-- `docs/05_decisions.md`: decisions GT1–GT17.
+- `docs/05_decisions.md`: decisions GT1–GT19.
 
 ## Working rules
 - **Rules are checks** (`tests/test_hausregeln.py`): no project data in the repository (GT7), nothing swallowed
@@ -46,7 +46,8 @@ The Bachelorarbeit covers Ground Tunnel + Ground ML (GroundTwin as outlook).
   (workspace `GROUNDTUNNEL_ARBEIT`, Zuordnungsprofile, Baugrundmodell ZIP), `server.py` + `web/` (page, API). Every
   `/api` route is listed in docs/02 §7 (`test_jede_route_steht_in_docs_02`).
 - Projekt and analysis (docs/06, 07): `projekt.py` (form), `laengsschnitt.py` (layer cake, face-area weighting),
-  `laengsschnitt_pdf.py` (PyMuPDF: calibration, candidates, proposals), `achse.py` (axis, ring positions,
+  `laengsschnitt_pdf.py` (PyMuPDF: calibration, candidates, proposals), `laengsschnitt_flaechen.py` (colour areas as a
+  raster with legend names, labelled boreholes with station uncertainty, GT18/GT19), `achse.py` (axis, ring positions,
   projection), `bohrungen.py`, `auswertung.py` (ring table, windows), `modell.py` (closed meshes, IFC 4.3, preview),
   `ablauf.py` (workspace: PDF takeover, `auswerten`), `p00.py` + `demo.py` (synthetic drive; `python -m groundtunnel
   demo --arbeit <dir> --rechnen`). Web: `web/app.js` (inputs), `web/ansichten.js` (Projekt, PDF, Auswertung,

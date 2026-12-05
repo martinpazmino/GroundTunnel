@@ -199,8 +199,75 @@ function pdfBlock() {
         $("ergebnis").scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (e) { befunde.append(el("ul", { klasse: "befunde" }, (e.befunde || [e.message]).map((b) => el("li", { text: b })))); }
     } }), el("button", { klasse: "knopf zweit", type: "button", text: "Schließen", onclick: () => { zustand.pdf = null; themaZeigen(); } })), befunde);
+  if (a.flaechen) block.append(flaechenBlock(a));
+  if (a.bohrungen && a.bohrungen.length) block.append(bohrungenBlock(a));
   faerben(); manuellText();
   return block;
+}
+
+// Farbflaechen: Schichten als gefuellte Flaechen, Namen aus der Legende (docs/06 §2.3)
+function flaechenBlock(a) {
+  const f = a.flaechen;
+  const namen = {};
+  const tbody = el("tbody");
+  for (const fa of f.farben) {
+    const eingabe = el("input", { type: "text", value: fa.legende.length === 1 ? fa.legende[0] : "", size: "28",
+      placeholder: fa.legende.length > 1 ? "mehrdeutig: bitte benennen" : "ohne Legende: bitte benennen", "aria-label": `Name der Farbe ${fa.farbe}` });
+    namen[fa.farbe] = eingabe;
+    tbody.append(el("tr", {},
+      el("td", {}, el("span", { klasse: "farbfeld", style: `background:${fa.farbe}` }), " ", fa.farbe),
+      el("td", { text: fa.legende.length ? fa.legende.join(" / ") : "–" }),
+      el("td", { text: `${fmt(100 * fa.anteil, 1)} %` }),
+      el("td", {}, eingabe, fa.mehrdeutig ? el("div", { klasse: "grund warn", text: "⚑ eine Farbe für mehrere Legendeneinträge" })
+        : fa.ohne_legende ? el("div", { klasse: "grund warn", text: "⚑ ohne Legende" }) : null)));
+  }
+  const befunde = el("div", {});
+  const knopf = el("button", { klasse: "knopf", type: "button", id: "flaechen-uebernehmen", text: "Flächen als Boden übernehmen", onclick: async () => {
+    befunde.textContent = "";
+    try {
+      const r = await api(`/api/laengsschnitt/pdf/${a.datei.id}/flaechen`, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ seite: a.seite, namen: Object.fromEntries(Object.entries(namen).map(([k, i]) => [k, i.value])) }) });
+      befunde.append(el("p", { klasse: "ok-text", text: `Übernommen: ${r.namen.join(", ")}` + (r.offen.length ? ` – noch ohne eindeutigen Namen: ${r.offen.join(", ")}` : "") }));
+      for (const h of r.hinweise) befunde.append(el("p", { klasse: "hinweis", text: "⚑ " + h }));
+      await standLaden();
+    } catch (e) { befunde.append(el("ul", { klasse: "befunde" }, (e.befunde || [e.message]).map((b) => el("li", { text: b })))); }
+  } });
+  return el("div", { klasse: "block", id: "flaechen" },
+    el("h3", { text: "Farbflächen (Schichten als Flächen)" }),
+    el("p", { klasse: "leise", text: `Station ${fmt(f.bereich[0], 0)} – ${fmt(f.bereich[1], 0)} m, Höhe ${fmt(f.hoehen[0], 1)} – ${fmt(f.hoehen[1], 1)} m, Zelle ${fmt(f.aufloesung.station, 2)} m × ${fmt(f.aufloesung.hoehe, 2)} m. Jede Farbe ist eine Schicht; der Name kommt aus der Legende. Eine Farbe mit mehreren Legendeneinträgen (die Schraffur unterscheidet sie) bleibt markiert, bis sie benannt ist. Die Flächen geben den Boden an der Ortsbrust; die Achse kommt weiter aus den Linien, der Trasse oder den Ringen.` }),
+    ...f.hinweise.map((h) => el("p", { klasse: "hinweis", text: "⚑ " + h })),
+    el("div", { klasse: "tabelle-rahmen" }, el("table", {},
+      el("thead", {}, el("tr", {}, ["Farbe", "Legende", "Anteil am Plot", "Name"].map((h) => el("th", { text: h })))), tbody)),
+    el("div", { klasse: "leiste" }, knopf), befunde);
+}
+
+// Beschriftete Aufschluesse des Laengsschnitts: Kennung und Station (Mitte der Beschriftung)
+function bohrungenBlock(a) {
+  const wahl = {};
+  const tbody = el("tbody");
+  for (const b of a.bohrungen) {
+    const box = el("input", { type: "checkbox", checked: true, "aria-label": `${b.bohrung_id} übernehmen` });
+    wahl[b.bohrung_id] = box;
+    tbody.append(el("tr", {}, el("td", {}, box), el("td", { text: b.bohrung_id }), el("td", { text: `${fmt(b.station, 1)} m` }),
+      el("td", { text: `± ${fmt(b.unsicherheit, 1)} m` }), el("td", { text: b.hinweis || "" })));
+  }
+  const befunde = el("div", {});
+  const knopf = el("button", { klasse: "knopf", type: "button", id: "bohrungen-uebernehmen", text: "Als Bohrungen übernehmen", onclick: async () => {
+    befunde.textContent = "";
+    try {
+      const auswahl = Object.entries(wahl).filter(([, b]) => b.checked).map(([k]) => k);
+      const r = await api(`/api/laengsschnitt/pdf/${a.datei.id}/bohrungen`, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ seite: a.seite, auswahl }) });
+      befunde.append(el("p", { klasse: "ok-text", text: `${r.bericht.zeilen.uebernommen} Bohrungen übernommen (Thema Bohrungen), jede Station markiert.` }));
+      await standLaden();
+    } catch (e) { befunde.append(el("ul", { klasse: "befunde" }, (e.befunde || [e.message]).map((b) => el("li", { text: b })))); }
+  } });
+  return el("div", { klasse: "block", id: "pdf-bohrungen" },
+    el("h3", { text: `Bohrungen im Längsschnitt (${a.bohrungen.length})` }),
+    el("p", { klasse: "leise", text: "Kennung und Station aus der Beschriftung. Die Mitte der Beschriftung ist nicht die Bohrsäule: die Unsicherheit ist die halbe Breite der Beschriftung. Ein Fenster, das schmaler ist, wird ausgeschlossen. Versatz, Ansatzhöhe, Aufschlussart und Schichten kommen aus dem Gutachten (Thema Bohrprofile) oder einer Tabelle." }),
+    el("div", { klasse: "tabelle-rahmen" }, el("table", {},
+      el("thead", {}, el("tr", {}, ["", "Kennung", "Station", "Unsicherheit", "Hinweis"].map((h) => el("th", { text: h })))), tbody)),
+    el("div", { klasse: "leiste" }, knopf), befunde);
 }
 
 // ---- Längsschnitt mit Tunnel, Bohrungen und Fenstern (SVG) -------------------------------------------------
@@ -216,8 +283,10 @@ function laengsschnittSvg(an) {
   const Y = (h) => rand.o + ((z1 - h) / (z1 - z0 || 1)) * (H - rand.o - rand.u);
   const g = svg("svg", { viewBox: `0 0 ${B} ${H}`, klasse: "ls-svg", role: "img", "aria-label": "Längsschnitt mit Tunnel, Bohrungen und Bohrungsfenstern (überhöht)" });
   for (const sch of an.schichten) {
-    const oben = an.s.map((s, i) => [X(s), Y(sch.oben[i])]);
-    const unten = an.s.map((s, i) => [X(s), Y(sch.unten[i])]).reverse();
+    const st = sch.s || an.s;                       // Farbflaechen: eigene Stationen je Streifen
+    const ok = st.map((_, i) => sch.oben[i] !== null && sch.unten[i] !== null);
+    const oben = st.map((s, i) => [X(s), Y(sch.oben[i])]).filter((_, i) => ok[i]);
+    const unten = st.map((s, i) => [X(s), Y(sch.unten[i])]).filter((_, i) => ok[i]).reverse();
     g.append(svg("polygon", { points: [...oben, ...unten].map((p) => p.join(",")).join(" "), fill: sch.farbe, stroke: "none" },
       svg("title", {}, document.createTextNode(sch.name))));
   }

@@ -22,12 +22,16 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .laengsschnitt import Laengsschnitt, Linie, Schicht, ordnen
+from . import laengsschnitt_flaechen as lf
+from .laengsschnitt_flaechen import Flaechenschnitt, keine_schichtfarbe
 
 ROLLEN = ("gelaende", "achse", "firste", "sohle", "grundwasser", "schichtgrenze", "schicht", "ignorieren")
 _STATION = re.compile(r"^(?:km\s*)?([+-]?\d{1,4})\s*\+\s*(\d{1,3}(?:[.,]\d+)?)$", re.I)
 _HOEHE = re.compile(r"^(?:NN|NHN|m)?\s*[+]?\s*(-?\d{1,4}(?:[.,]\d{1,3})?)$", re.I)
 _WORT = re.compile(r"[A-Za-zÄÖÜäöüß]{2,}")
 MAX_KANDIDATEN = 60
+LUECKE_ANTEIL = 0.02         # Striche einer Strichlinie: Luecke hoechstens 2 % der Breite der Beschriftungen
+MAX_TEILE_HUELLE = 20        # eine Farbe in mehr Teilen ist eine Farbflaeche (laengsschnitt_flaechen), keine Linie
 
 
 class PdfFehler(ValueError):
@@ -288,7 +292,7 @@ def kandidaten(zeichnungen: list[dict], x_spanne: float) -> list[Kandidat]:
         segs = _segmente(z)
         if not segs:
             continue
-        if z.get("fill") and z.get("type") in ("f", "fs"):
+        if z.get("fill") and z.get("type") in ("f", "fs") and not keine_schichtfarbe(z["fill"]):
             for zug in _ketten(segs) or []:
                 if len(zug) >= 3:
                     flaechen[_hex(z["fill"])].append(zug)
@@ -297,13 +301,16 @@ def kandidaten(zeichnungen: list[dict], x_spanne: float) -> list[Kandidat]:
                                                                                    z["dashes"] not in ("[] 0", "")))
             gruppen[stil] += segs
     out: list[Kandidat] = []
+    luecke = max(5.0, LUECKE_ANTEIL * x_spanne)
     for (farbe, breite, strich), segs in gruppen.items():
-        for zug in _ketten(segs):
-            for stueck in _monoton(zug):
-                xs = [p[0] for p in stueck]
-                if max(xs) - min(xs) >= mindest:
-                    out.append(Kandidat("", "linie", farbe, breite, strich, [list(p) for p in stueck]))
+        stuecke = [st for zug in _ketten(segs) for st in _monoton(zug)]
+        for stueck, _ in _luecken_schliessen(stuecke, luecke):
+            xs = [p[0] for p in stueck]
+            if max(xs) - min(xs) >= mindest:
+                out.append(Kandidat("", "linie", farbe, breite, strich, [list(p) for p in stueck]))
     for farbe, polys in flaechen.items():
+        if len(polys) > MAX_TEILE_HUELLE:
+            continue                       # zerstueckelte Farbflaeche: als Raster gelesen, nicht als Huelle
         unten, oben = [], []
         for poly in polys:
             unten += _huelle(poly, True)
@@ -315,22 +322,76 @@ def kandidaten(zeichnungen: list[dict], x_spanne: float) -> list[Kandidat]:
         if unten[-1][0] - unten[0][0] >= mindest:
             out.append(Kandidat("", "flaeche", farbe, 0.0, False, [list(p) for p in unten],
                                 [list(p) for p in oben], stuecke=len(polys)))
-    # Raster: mindestens drei waagrechte Linien desselben Stils ueber fast dieselbe Breite
-    waagrecht = defaultdict(list)
-    for k in out:
-        if k.art == "linie":
-            ys = [p[1] for p in k.pdf]
-            if max(ys) - min(ys) < 0.3:
-                waagrecht[(k.farbe, k.breite, k.gestrichelt, round(k.pdf[0][0] / 5), round(k.pdf[-1][0] / 5))].append(k)
-    for gleiche in waagrecht.values():
-        if len(gleiche) >= 3:
-            for k in gleiche:
-                k.raster = True
+    raster_markieren(out)
     out.sort(key=lambda k: (k.raster, -(k.pdf[-1][0] - k.pdf[0][0])))
     out = out[:MAX_KANDIDATEN]
     for i, k in enumerate(out, 1):
         k.id = f"K{i}"
     return out
+
+
+def _luecken_schliessen(stuecke: list[list[tuple[float, float]]], luecke: float
+                        ) -> list[tuple[list[tuple[float, float]], int]]:
+    """Stuecke desselben Stils, die nach einer kleinen Luecke in derselben Richtung weiterlaufen, verbinden: eine
+    Strichlinie, deren Striche einzeln gezeichnet sind, oder eine Linie, die fuer eine Beschriftung unterbrochen ist.
+    (Zug, Zahl der geschlossenen Luecken)."""
+    import bisect
+    stuecke = sorted((list(st) for st in stuecke if st), key=lambda st: st[0][0])
+    starts = [st[0][0] for st in stuecke]
+    frei = [True] * len(stuecke)
+    out: list[tuple[list, int]] = []
+    for i in range(len(stuecke)):
+        if not frei[i]:
+            continue
+        frei[i] = False
+        zug, n = stuecke[i], 0
+        while True:
+            ende = zug[-1]
+            dxl = zug[-1][0] - zug[-2][0] if len(zug) >= 2 else 0.0
+            neigung = (zug[-1][1] - zug[-2][1]) / dxl if dxl > 1e-6 else 0.0
+            passend = None
+            j = bisect.bisect_left(starts, ende[0])
+            while j < len(stuecke) and starts[j] - ende[0] <= luecke:
+                if frei[j]:
+                    dx = starts[j] - ende[0]
+                    if abs(stuecke[j][0][1] - (ende[1] + neigung * dx)) <= max(1.0, 0.05 * dx):
+                        passend = j
+                        break
+                j += 1
+            if passend is None:
+                break
+            frei[passend] = False
+            zug = zug + stuecke[passend]
+            n += 1
+        out.append((zug, n))
+    return out
+
+
+def raster_markieren(kand: list[Kandidat]) -> None:
+    """Raster: waagrechte Linien desselben Stils in gleichem Abstand (mindestens drei), gleich wie weit sie reichen
+    (Rasterlinien enden oft am Gelaende). Ein einzelner Abstand, der mehrmals vorkommt, ist das Raster."""
+    waagrecht: dict[tuple, list] = defaultdict(list)
+    for k in kand:
+        if k.art == "linie":
+            ys = [p[1] for p in k.pdf]
+            if max(ys) - min(ys) < 0.3:
+                waagrecht[(k.farbe, k.breite, k.gestrichelt)].append(k)
+    for gleiche in waagrecht.values():
+        if len(gleiche) < 3:
+            continue
+        hoehen = sorted({round(float(np.mean([p[1] for p in k.pdf])), 1) for k in gleiche})
+        abstaende = np.diff(hoehen)
+        if len(abstaende) < 2:
+            continue
+        # der Abstand, der am haeufigsten vorkommt (eine Linie anderer Bedeutung dazwischen stoert den Median)
+        schritt = max(abstaende, key=lambda d: (sum(abs(a - d) < 0.1 * d for a in abstaende), -d))
+        if schritt <= 0.5:
+            continue
+        for k in gleiche:
+            y = float(np.mean([p[1] for p in k.pdf]))
+            n = (y - hoehen[0]) / schritt
+            if abs(n - round(n)) < 0.1 and sum(abs(a - schritt) < 0.1 * schritt for a in abstaende) >= 2:
+                k.raster = True
 
 
 # --- Umrechnen und Vorschlag --------------------------------------------------------------------------------------
@@ -348,9 +409,15 @@ def _blau(farbe: str) -> bool:
     return b > 0.5 and b > r + 0.2 and b > g + 0.05
 
 
-def vorschlagen(kand: list[Kandidat], station: Gerade, hoehe: Gerade, durchmesser: float | None
-                ) -> dict[str, dict]:
-    """Rolle je Kandidat mit Grund; die Nutzerin bestaetigt oder aendert."""
+def vorschlagen(kand: list[Kandidat], station: Gerade, hoehe: Gerade,
+                durchmesser: float | list[float] | tuple | None) -> dict[str, dict]:
+    """Rolle je Kandidat mit Grund; die Nutzerin bestaetigt oder aendert.
+
+    Firste und Sohle: zwei Linien im Abstand eines der Durchmesser (Ausbruch, Ring aussen, Ring innen: gezeichnet
+    wird mal der eine, mal der andere); die Achse ist eine Linie in ihrer Mitte."""
+    if isinstance(durchmesser, (int, float)):
+        durchmesser = [float(durchmesser)]
+    durchmesser = [float(d) for d in (durchmesser or []) if d]
     linien = {k.id: in_station(k.pdf, station, hoehe) for k in kand}
     s_min = min((l.bereich[0] for l in linien.values() if l is not None), default=0.0)
     s_max = max((l.bereich[1] for l in linien.values() if l is not None), default=1.0)
@@ -370,35 +437,60 @@ def vorschlagen(kand: list[Kandidat], station: Gerade, hoehe: Gerade, durchmesse
         elif k.gestrichelt:
             vorschlag[k.id] = {"rolle": "schichtgrenze", "grund": "gestrichelt: vermutete Grenze?"}
     frei = [k for k in kand if vorschlag[k.id]["rolle"] == "schichtgrenze" and linien[k.id] is not None]
-    # Firste und Sohle: zwei Linien im Abstand des Durchmessers
-    if durchmesser:
+    # Firste und Sohle: zwei Linien im Abstand eines Durchmessers (relativer Fehler unter 5 %). Ist der Tunnel in
+    # Stuecken gezeichnet, folgen weitere Paare desselben Durchmessers, die sich in der Station nicht ueberdecken.
+    def paar_suchen(kandidaten_dm: list[float], belegt: list[tuple[float, float]]):
         beste = None
-        for a in frei:
-            for b in frei:
-                if a is b:
-                    continue
-                la, lb = linien[a.id], linien[b.id]
-                s0, s1 = max(la.bereich[0], lb.bereich[0]), min(la.bereich[1], lb.bereich[1])
-                if s1 - s0 < 0.3 * spanne:
-                    continue
-                s = np.linspace(s0, s1, 50)
-                d = la.bei(s) - lb.bei(s)
-                fehler = float(np.nanmean(np.abs(d - durchmesser)))
-                if np.nanmin(d) > 0 and fehler < 0.15 * durchmesser and (beste is None or fehler < beste[0]):
-                    beste = (fehler, a, b)
-        if beste:
-            vorschlag[beste[1].id] = {"rolle": "firste", "grund": f"Abstand zur Sohle ≈ Durchmesser {durchmesser:g} m"}
-            vorschlag[beste[2].id] = {"rolle": "sohle", "grund": f"Abstand zur Firste ≈ Durchmesser {durchmesser:g} m"}
-            frei = [k for k in frei if k not in (beste[1], beste[2])]
-            # Achse: eine gestrichelte Linie in der Mitte zwischen Firste und Sohle
-            lf, lso = linien[beste[1].id], linien[beste[2].id]
-            for k in [k for k in frei if k.gestrichelt]:
-                l = linien[k.id]
-                s = np.linspace(max(l.bereich[0], lf.bereich[0]), min(l.bereich[1], lf.bereich[1]), 30)
-                mitte = (lf.bei(s) + lso.bei(s)) / 2
-                if len(s) and np.nanmean(np.abs(l.bei(s) - mitte)) < 0.1 * durchmesser:
-                    vorschlag[k.id] = {"rolle": "achse", "grund": "gestrichelt in der Mitte von Firste und Sohle"}
-                    frei.remove(k)
+        for dm in kandidaten_dm:
+            for a in frei:
+                for b in frei:
+                    if a is b:
+                        continue
+                    la, lb = linien[a.id], linien[b.id]
+                    s0, s1 = max(la.bereich[0], lb.bereich[0]), min(la.bereich[1], lb.bereich[1])
+                    kuerzer = min(la.bereich[1] - la.bereich[0], lb.bereich[1] - lb.bereich[0])
+                    if s1 <= s0 or s1 - s0 < min(0.3 * spanne, 0.8 * kuerzer):
+                        continue
+                    if any(min(s1, b1) - max(s0, b0) > 0.1 * (s1 - s0) for b0, b1 in belegt):
+                        continue
+                    s = np.linspace(s0, s1, 50)
+                    d = la.bei(s) - lb.bei(s)
+                    if not np.any(np.isfinite(d)) or np.nanmin(d) <= 0:
+                        continue
+                    fehler = float(np.nanmean(np.abs(d - dm))) / dm
+                    if fehler < 0.05 and (beste is None or fehler < beste[0]):
+                        beste = (fehler, a, b, dm, (s0, s1))
+        return beste
+
+    paare: list[tuple] = []
+    belegt: list[tuple[float, float]] = []
+    dms = durchmesser
+    while dms:
+        p = paar_suchen(dms, belegt)
+        if p is None:
+            break
+        _, a, b, dm, bereich = p
+        paare.append(p)
+        belegt.append(bereich)
+        dms = [dm]
+        vorschlag[a.id] = {"rolle": "firste", "grund": f"Abstand zur Sohle ≈ Durchmesser {dm:g} m"}
+        vorschlag[b.id] = {"rolle": "sohle", "grund": f"Abstand zur Firste ≈ Durchmesser {dm:g} m"}
+        frei = [k for k in frei if k not in (a, b)]
+    # Achse: eine Linie in der Mitte zwischen Firste und Sohle eines Paares (gestrichelt oder nicht)
+    for _, a, b, dm, _ in paare:
+        lf, lso = linien[a.id], linien[b.id]
+        for k in list(frei):
+            l = linien[k.id]
+            s0 = max(l.bereich[0], lf.bereich[0], lso.bereich[0])
+            s1 = min(l.bereich[1], lf.bereich[1], lso.bereich[1])
+            if s1 - s0 < 0.5 * min(l.bereich[1] - l.bereich[0], lf.bereich[1] - lf.bereich[0]):
+                continue
+            s = np.linspace(s0, s1, 30)
+            mitte = (lf.bei(s) + lso.bei(s)) / 2
+            if np.nanmean(np.abs(l.bei(s) - mitte)) < 0.05 * dm:
+                vorschlag[k.id] = {"rolle": "achse", "grund": "in der Mitte von Firste und Sohle"
+                                   + (" (gestrichelt)" if k.gestrichelt else "")}
+                frei.remove(k)
     lang = [k for k in frei if anteil(linien[k.id]) >= 0.5 and not k.gestrichelt]
     if lang:
         oben = max(lang, key=lambda k: float(np.mean(linien[k.id].hoehe)))
@@ -466,11 +558,20 @@ class Analyse:
     kandidaten: list[Kandidat]
     phrasen: list[tuple[float, float, str]]
     hinweise: list[str]
+    flaechen: "Flaechenschnitt | None" = None        # farbige Flaechen als Raster (laengsschnitt_flaechen)
+    bohrungen: list[dict] = field(default_factory=list)   # beschriftete Aufschluesse mit Station
 
-    def als_dict(self, durchmesser: float | None = None) -> dict:
+    def als_dict(self, durchmesser: float | list[float] | None = None) -> dict:
         vorschlag, namen = {}, {}
         if self.station and self.hoehe_g:
             vorschlag = vorschlagen(self.kandidaten, self.station, self.hoehe_g, durchmesser)
+            if self.flaechen is not None:       # Flaechen liest das Raster; eine Huelle waere doppelt oder ein Tunnel
+                legende = self.flaechen.legende
+                for k in self.kandidaten:
+                    if k.art == "flaeche":
+                        vorschlag[k.id] = {"rolle": "ignorieren", "grund": "als Farbfläche gelesen (unten)"
+                                           if k.farbe in legende or k.farbe in self.flaechen.farben
+                                           else "Fläche ohne Legendeneintrag (z. B. Tunnel, Symbol)"}
             grenzen = [(k.id, in_station(k.pdf, self.station, self.hoehe_g)) for k in self.kandidaten
                        if vorschlag[k.id]["rolle"] in ("schichtgrenze", "schicht")]
             gel = next((in_station(k.pdf, self.station, self.hoehe_g) for k in self.kandidaten
@@ -496,6 +597,8 @@ class Analyse:
                                  "ueberhoehung": ueberhoehung},
                 "kandidaten": [{**k.als_dict(), "vorschlag": vorschlag.get(k.id)} for k in self.kandidaten],
                 "unterste": unterste,
+                "flaechen": self.flaechen.als_dict() if self.flaechen is not None else None,
+                "bohrungen": self.bohrungen,
                 "hinweise": self.hinweise}
 
 
@@ -505,6 +608,7 @@ def analysieren(daten: bytes, seite: int = 0) -> Analyse:
         doc = pymupdf.open(stream=daten, filetype="pdf")
     except (RuntimeError, ValueError) as e:
         raise PdfFehler(f"kein lesbares PDF: {e}") from e
+    flaechen, bohrungen = None, []
     with doc:
         if not 0 <= seite < doc.page_count:
             raise PdfFehler(f"Seite {seite + 1} gibt es nicht ({doc.page_count} Seiten)")
@@ -513,7 +617,10 @@ def analysieren(daten: bytes, seite: int = 0) -> Analyse:
         zeichnungen = page.get_drawings()
         breite, hoehe = page.rect.width, page.rect.height
         seiten = doc.page_count
-    station, hoehe_g, hinweise = kalibrieren(woerter)
+        station, hoehe_g, hinweise = kalibrieren(woerter)
+        if station and hoehe_g:
+            flaechen = lf.lesen(page, station, hoehe_g, zeichnungen=zeichnungen, woerter=woerter)
+            bohrungen = lf.bohrungen_im_schnitt(woerter, station, lf.plotbereich(station, hoehe_g, zeichnungen))
     if not zeichnungen:
         hinweise.append("keine Vektorlinien auf der Seite (gescannt?): ein vektorisiertes PDF oder eine Tabelle nötig")
     x_spanne = breite
@@ -523,7 +630,10 @@ def analysieren(daten: bytes, seite: int = 0) -> Analyse:
     kand = kandidaten(zeichnungen, x_spanne)
     if station and hoehe_g:
         kand = im_plan(kand, station, hoehe_g)
-    return Analyse(seite, seiten, breite, hoehe, station, hoehe_g, kand, _phrasen(woerter), hinweise)
+    if flaechen is not None:
+        hinweise.append(f"{len(flaechen.farben)} Schichtfarben als Flächen gelesen (Raster je Station und Höhe)")
+    return Analyse(seite, seiten, breite, hoehe, station, hoehe_g, kand, _phrasen(woerter), hinweise, flaechen,
+                   bohrungen)
 
 
 def im_plan(kand: list[Kandidat], station: Gerade, hoehe: Gerade) -> list[Kandidat]:

@@ -34,7 +34,7 @@ python -m groundtunnel auswerten --arbeit <folder>     # or the button on the pa
 | `penetration_abgeleitet`, `drehzahl_abgeleitet` | v / n or v / p per record where the logger has no penetration or no speed (D1.3) |
 | `fpi`, `tpi`, `se_rot` | per record, then median per ring: FPI = F / p [kN/(mm/U)], TPI = T / p [kNm/(mm/U)], SE_rot = 2πT / (A·p) [MJ/m³] with A the face area from the excavation diameter; only where p ≥ 1 mm/U (no division by almost zero) |
 | `vortrieb_beginn`, `vortrieb_ende` | first and last boring record |
-| `ortsbrust_anteil[<Schicht>]` | share of each layer of the Längsschnitt in the circular face [%] (§3) |
+| `ortsbrust_anteil[<Schicht>]` | share of each layer of the Längsschnitt in the circular face [%] (§3); with colour areas (06 §2.3) one column per colour name, plus *ohne Farbe* for the part of the circle without a colour |
 | `ortsbrust_einheit` | layer with at least 75 % of the face, else *gemischt* |
 | `abstand_grenze` | distance along the station to where the dominant layer at the face changes |
 | `naechste_bohrung`, `abstand_bohrung` | borehole with the smallest station distance (for the distance curves, H11/H12) |
@@ -50,7 +50,9 @@ Values are never interpolated over gaps and nothing is deleted: a ring without b
 From the Themen `bohrungen` (one row per borehole) and `bohrprofile` (one row per layer):
 
 - **Position**: the station from the table, or from the coordinates projected on the Trasse (§3 of 06); the lateral
-  offset likewise. A disagreement of more than 5 m between both is noted.
+  offset likewise. A disagreement of more than 5 m between both is noted. A station marked `unsicher:station=±u m`
+  (read from a label in the Längsschnitt, 06 §2.4) is kept with its uncertainty `station_unsicher` and the source
+  *ungefähr (±u m)*.
 - **Layers in heights**: Ansatzhöhe − depth; a missing `tiefe_von` is the previous `tiefe_bis`; consecutive layers of
   the same name are joined. The name is the Homogenbereich, else the description, else the grouped class.
 - **Ground at the face of the borehole** (step 1 of the method): the face-area weighting of the borehole's own layers
@@ -77,6 +79,8 @@ The method of the thesis in GroundTunnel (GT15):
 3. **valid rings**: not in the learning phase, with boring records (D4.3);
 4. **exclusions** (the window stays in the table with its reason, it is just not a reference):
    - lateral offset of the borehole above 25 m (D3.2; an unknown offset is kept and flagged `versatz_bekannt = nein`);
+   - station uncertainty larger than the half-width (`Station unsicher (±u m > w m)`): the window may not contain the
+     borehole at all (GT19);
    - the dominant layer of the Längsschnitt changes inside the window (D4.2 A: a reference window must not cross a
      predicted boundary);
    - no ground at the face of the borehole;
@@ -84,7 +88,7 @@ The method of the thesis in GroundTunnel (GT15):
    - fewer valid rings than 3;
 5. **values of a window**: median and IQR of the ring medians of its valid rings, every ring weighted equally (D4.4).
 
-`bohrungsfenster` (table): `fenster_id` (`B5±5`), `bohrung_id`, `station`, `versatz`, `versatz_bekannt`, `halbbreite`,
+`bohrungsfenster` (table): `fenster_id` (`B5±5`), `bohrung_id`, `station`, `station_unsicher`, `versatz`, `versatz_bekannt`, `halbbreite`,
 `ringe` (all rings in the window), `ringe_gueltig`, `ausschluss` (empty = reference), the face of the borehole
 (`ortsbrust_anteil[…]`, `ortsbrust_einheit`), `laengsschnitt_einheit`, and `<größe>_median` / `<größe>_iqr`.
 The window is the unit of analysis (neighbouring rings are not independent), and every result can be repeated with
@@ -97,8 +101,10 @@ On P00: 8 of 10 windows at ±5 m are references (B1 lies in the learning phase, 
 
 `<arbeit>/auswertung/`: `ringtabelle.parquet|csv`, `fenster.parquet|csv`, `bohrungen.csv`, `bericht.json`
 (`groundtunnel-auswertung/0.1`: number of rings, source of the ring positions and of the axis height, the boring rule,
-source and class of the ground, layers, model base, windows per width (all / reference), parameters, hints,
-dictionary version, time) and `ansicht.json` for the page. Every run recomputes everything from the taken-over inputs
+source and class of the ground — `tabelle`, `pdf`, `pdf-flaechen` with `boden_legende`, or the boreholes —, layers,
+model base, windows per width (all / reference), parameters, hints, dictionary version, time) and `ansicht.json` for
+the page. **Source of the ground**: taken-over colour areas (06 §2.3) win over the layer lines of the Längsschnitt
+(the lines still give the axis); without either, the boreholes are interpolated (§2). Every run recomputes everything from the taken-over inputs
 (requirement R4 of the thesis: one command from the inputs to all tables).
 
 The page (*Ringtabelle*): the numbers, the sources, downloads, the Längsschnitt exaggerated with layers, tunnel,

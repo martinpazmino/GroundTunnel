@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from . import ablauf
+from . import auswertung as aw
 from . import einlesen as el
 from . import laengsschnitt_pdf as lp
 from . import projekt as pj
@@ -49,6 +50,16 @@ class PdfUebernahme(BaseModel):
     rollen: dict[str, dict]
     unterste: str | None = Field(default=None, max_length=120)
     kalibrierung: dict | None = None
+
+
+class FlaechenUebernahme(BaseModel):
+    seite: int = Field(default=0, ge=0)
+    namen: dict[str, str] = Field(default_factory=dict)
+
+
+class BohrungenUebernahme(BaseModel):
+    seite: int = Field(default=0, ge=0)
+    auswahl: list[str] | None = None
 
 
 class Uebernahme(BaseModel):
@@ -152,6 +163,8 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
         s["projekt"] = {"fehlt": pj.vollstaendig(p, w), "gespeichert": p.geaendert}
         b = ablauf.bericht(ap)
         s["auswertung"] = {k: b.get(k) for k in ("erstellt", "ringe", "fenster", "ringe_im_fenster")} if b else None
+        fl = aw.flaechen_laden(ap)
+        s["flaechen"] = {"quelle": fl.quelle, "namen": fl.namen} if fl is not None else None
         return s
 
     @app.get("/api/woerterbuch/katalog.csv")
@@ -226,6 +239,30 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
         basis = f"/api/thema/laengsschnitt/datei/{id}/ergebnis"
         return JSONResponse({"bericht": b, "downloads": {art: f"{basis}/{art}" for art in ARTEN}})
 
+    @app.post("/api/laengsschnitt/pdf/{id}/flaechen")
+    def pdf_flaechen(id: str, ein: FlaechenUebernahme) -> JSONResponse:
+        pdf_pruefen(id)
+        try:
+            return JSONResponse(ablauf.flaechen_uebernehmen(ap, id, ein.seite, ein.namen))
+        except lp.PdfFehler as e:
+            return JSONResponse({"befunde": [str(e)]}, status_code=422)
+
+    @app.delete("/api/laengsschnitt/pdf/{id}/flaechen")
+    def pdf_flaechen_verwerfen(id: str) -> dict:
+        pdf_pruefen(id)
+        ablauf.flaechen_verwerfen(ap, id)
+        return {"entfernt": id}
+
+    @app.post("/api/laengsschnitt/pdf/{id}/bohrungen")
+    def pdf_bohrungen(id: str, ein: BohrungenUebernahme) -> JSONResponse:
+        pdf_pruefen(id)
+        try:
+            b = ablauf.bohrungen_uebernehmen(ap, id, ein.seite, ein.auswahl)
+        except (lp.PdfFehler, zo.ZuordnungFehler) as e:
+            return JSONResponse({"befunde": getattr(e, "befunde", None) or [str(e)]}, status_code=422)
+        basis = f"/api/thema/bohrungen/datei/{id}/ergebnis"
+        return JSONResponse({"bericht": b, "downloads": {art: f"{basis}/{art}" for art in ARTEN}})
+
     # --- Auswertung und Modell --------------------------------------------------------------------------------
     @app.post("/api/auswertung")
     def auswertung_rechnen() -> JSONResponse:
@@ -283,8 +320,14 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
         if art not in ARTEN:
             raise _fehler(f"unbekannte Art {art!r}", 404)
         try:
-            meta = ap.eingabe_meta(thema, id)
             p = ap.ergebnis_pfade(thema, id)[art]
+            try:
+                name = ap.eingabe_meta(thema, id)["name"]
+            except FileNotFoundError:               # abgeleitet aus einer Datei eines anderen Themas
+                b = ap.bericht(thema, id)
+                if b is None:
+                    raise
+                name = b.get("datei") or id
         except ArbeitsplatzFehler as e:
             raise _fehler(e) from e
         except FileNotFoundError as e:
@@ -292,7 +335,7 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
         if not p.is_file():
             raise _fehler("noch nicht übernommen", 404)
         endung = {"parquet": ".parquet", "csv": ".csv", "bericht": ".bericht.json"}[art]
-        return FileResponse(p, media_type=ARTEN[art], filename=f"{thema}_{Path(meta['name']).stem}{endung}")
+        return FileResponse(p, media_type=ARTEN[art], filename=f"{thema}_{Path(name).stem}{endung}")
 
     @app.delete("/api/thema/{thema}/datei/{id}")
     def entfernen(thema: str, id: str) -> dict:

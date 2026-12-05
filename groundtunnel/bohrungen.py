@@ -7,6 +7,7 @@ projiziert; der Versatz ergibt sich dabei mit.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -14,6 +15,9 @@ import pandas as pd
 
 from .achse import Achse
 from .laengsschnitt import Laengsschnitt, Linie, Schicht, kreisanteil, vorherrschend
+
+
+_UNSICHER = re.compile(r"unsicher:station=±\s*([0-9.,]+)\s*m\s*\(?([^);]*)\)?")
 
 
 @dataclass
@@ -29,9 +33,11 @@ class Bohrung:
     einheit: str = ""
     achse_hoehe: float | None = None
     laengsschnitt_einheit: str = ""
+    station_unsicher: float | None = None          # ± m, wenn die Station nur ungefaehr bekannt ist (Beschriftung)
 
     def zeile(self) -> dict:
-        return {"bohrung_id": self.id, "station": self.station, "versatz": self.versatz, "gok_hoehe": self.gok,
+        return {"bohrung_id": self.id, "station": self.station, "station_unsicher": self.station_unsicher,
+                "versatz": self.versatz, "gok_hoehe": self.gok,
                 "quelle_station": self.quelle_station, "achse_hoehe": self.achse_hoehe,
                 "ortsbrust_einheit": self.einheit, "laengsschnitt_einheit": self.laengsschnitt_einheit,
                 **{f"ortsbrust_anteil[{k}]": round(100 * v, 2) for k, v in self.anteile.items()},
@@ -52,10 +58,19 @@ def lesen(kopf: pd.DataFrame | None, profile: pd.DataFrame | None, achse: Achse)
     if kopf is not None and "bohrung_id" in kopf.columns:
         for _, z in kopf.iterrows():
             bid = str(z["bohrung_id"]).strip() if pd.notna(z["bohrung_id"]) else ""
-            if not bid or bid in bohrungen:
+            if not bid:
+                continue
+            if bid in bohrungen:                  # zweite Angabe derselben Bohrung (z. B. Tabelle und PDF): die erste gilt
+                st = _zahl(z.get("station"))
+                if st is not None and (bohrungen[bid].station is None or abs(st - bohrungen[bid].station) > 0.5):
+                    bohrungen[bid].hinweise.append(f"weitere Angabe mit Station {st:.1f} m nicht verwendet")
                 continue
             b = Bohrung(bid, _zahl(z.get("station")), _zahl(z.get("versatz")), _zahl(z.get("gok_hoehe")))
             b.quelle_station = "Tabelle" if b.station is not None else ""
+            m = _UNSICHER.search(str(z.get("_pruefung") or ""))
+            if m and b.station is not None:
+                b.station_unsicher = float(m.group(1).replace(",", "."))
+                b.quelle_station = f"ungefähr (±{b.station_unsicher:g} m): {m.group(2).strip()}"
             x, y = _zahl(z.get("rechtswert")), _zahl(z.get("hochwert"))
             if x is not None and y is not None and achse.grundriss is not None:
                 s, v = achse.grundriss.projizieren(x, y)

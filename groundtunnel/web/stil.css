@@ -78,6 +78,7 @@ tr.offen td { background: color-mix(in srgb, var(--karte) 60%, transparent); }
 .stufe.hoch { color: var(--hoch); } .stufe.mittel { color: var(--mittel); } .stufe.niedrig { color: var(--niedrig); }
 .stufe.profil { color: var(--profil); } .stufe.keine { color: var(--keine); } .stufe.hand { color: var(--app); }
 .grund { font-size: 12.5px; color: var(--leise); margin-top: 4px; }
+.grund.warn { color: var(--mittel); }
 .hinweis { font-size: 12.5px; color: var(--mittel); margin-top: 2px; }
 .pflicht { margin: 12px 0; font-size: 14px; }
 .pflicht.ok { color: var(--hoch); } .pflicht.fehlt { color: var(--fehler); }

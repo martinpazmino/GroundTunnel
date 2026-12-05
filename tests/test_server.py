@@ -211,6 +211,33 @@ def test_laengsschnitt_pdf_ablauf(client):
     assert client.get(f"/api/laengsschnitt/pdf/{tabelle}").status_code == 400
 
 
+def test_farbflaechen_und_bohrungen_aus_pdf(client):
+    """docs/06 §2.3: Flaechen mit Namen uebernehmen, verwerfen; beschriftete Bohrungen als Thema bohrungen."""
+    from groundtunnel import p00
+    id = _hoch(client, "laengsschnitt", "flaechen.pdf", p00.laengsschnitt_flaechen_pdf(mehrdeutig=True)).json()["datei"]["id"]
+    a = client.get(f"/api/laengsschnitt/pdf/{id}").json()
+    farben = a["flaechen"]["farben"]
+    assert len(farben) == 4 and sum(f["mehrdeutig"] for f in farben) == 1 and len(a["bohrungen"]) == 10
+    sand = next(f["farbe"] for f in farben if f["mehrdeutig"])
+    assert client.get("/api/stand").json()["flaechen"] is None
+    r = client.post(f"/api/laengsschnitt/pdf/{id}/flaechen", json={"namen": {}})
+    assert r.status_code == 200 and r.json()["offen"] == [sand]
+    r = client.post(f"/api/laengsschnitt/pdf/{id}/flaechen", json={"namen": {sand: "Quartärer Sand"}})
+    assert r.status_code == 200 and r.json()["offen"] == []
+    assert "Quartärer Sand" in client.get("/api/stand").json()["flaechen"]["namen"]
+    assert client.post(f"/api/laengsschnitt/pdf/{id}/flaechen", json={"namen": {"#010203": "x"}}).status_code == 422
+    assert client.delete(f"/api/laengsschnitt/pdf/{id}/flaechen").status_code == 200
+    assert client.get("/api/stand").json()["flaechen"] is None
+    r = client.post(f"/api/laengsschnitt/pdf/{id}/bohrungen", json={"auswahl": ["B2", "B3"]})
+    assert r.status_code == 200 and r.json()["bericht"]["zeilen"]["uebernommen"] == 2
+    assert client.get(r.json()["downloads"]["csv"]).status_code == 200
+    assert client.post(f"/api/laengsschnitt/pdf/{id}/bohrungen", json={"auswahl": []}).status_code == 422
+    eintrag = client.get("/api/stand").json()["bohrungen"]
+    assert len(eintrag) == 1 and eintrag[0]["abgeleitet"]["datei"] == "flaechen.pdf"
+    assert client.delete(f"/api/thema/bohrungen/datei/{id}").status_code == 200
+    assert client.get("/api/stand").json()["bohrungen"] == []
+
+
 def test_pdf_nur_im_laengsschnitt(client):
     r = _hoch(client, "tbm_sensoren", "x.pdf", b"%PDF-1.7")
     assert r.status_code == 400 and "pdf" not in r.json()["detail"].split("(")[1]

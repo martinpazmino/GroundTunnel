@@ -80,15 +80,23 @@ words and the vector paths of the page:
    residual, vertical exaggeration (Überhöhung). Where it fails, the user clicks two points per axis and types their
    values.
 2. **Candidates.** Stroked segments of the same style (colour, width, dash) are joined into polylines and split where
-   they run backwards in x; filled areas of the same colour are merged and their lower edge becomes a candidate
-   (the base of that layer). Kept is what runs over at least 8 % of the labelled station range and lies within the
-   labelled heights: borehole columns, frame, title block and legend fall away. At least three equal horizontal lines
-   of one style are marked as grid.
-3. **Proposal** (GT11: a proposal, confirmed by a click): two lines at the distance of the excavation diameter are
-   Firste and Sohle; a dashed line in their middle is the Achse; a blue line is Grundwasser; the topmost long
-   remaining line is Gelände; the other long lines are Schichtgrenzen; grid lines are ignored. A Schichtgrenze is the
-   base of the layer above it; its name comes from the labels between it and the line above; the layer below the
-   deepest boundary (it has no base in the drawing) is proposed from the labels under it.
+   they run backwards in x. Pieces of one style that continue after a small gap in the same direction (at most 2 % of
+   the labelled width, height on the extrapolated line) are joined: a dashed line whose dashes are drawn one by one,
+   or a line interrupted for a label. Filled areas of one colour in at most 20 pieces are merged and their lower edge
+   becomes a candidate (the base of that layer); a colour in more pieces is a colour area and read as in §2.3; white
+   and black fills are never a layer. Kept is what runs over at least 8 % of the labelled station range and lies
+   within the labelled heights: borehole columns, frame, title block and legend fall away. **Grid**: horizontal lines
+   of one style at a regular spacing (the spacing that occurs most often, at least three lines), however far each
+   reaches — grid lines often stop at the Gelände.
+3. **Proposal** (GT11: a proposal, confirmed by a click): two lines at the distance of a tunnel diameter are Firste
+   and Sohle — the excavation diameter or the outer or inner ring diameter of the project, since drawings show either;
+   the relative error must stay under 5 %. Where the tunnel is drawn in pieces, further pairs of the same diameter
+   follow that do not overlap in station. A line in the middle of a pair (dashed or not) is the Achse; a blue line is
+   Grundwasser; the topmost long remaining line is Gelände; the other long lines are Schichtgrenzen; grid lines are
+   ignored. A Schichtgrenze is the base of the layer above it; its name comes from the labels between it and the line
+   above; the layer below the deepest boundary (it has no base in the drawing) is proposed from the labels under it.
+   When the page has colour areas (§2.3), fill candidates are proposed as *ignorieren*: the raster reads them, and a
+   fill without a legend entry is a tunnel lining or a symbol.
 4. **Takeover.** The confirmed roles become the same table as in §2.1 and go through the same normalisation
    (`groundtunnel-eingabe/0.1` report with `quelle_pdf`: page, calibration, roles). Nothing is taken over that the
    user did not confirm.
@@ -96,6 +104,56 @@ words and the vector paths of the page:
 Measured on the synthetic P00 drawing (A3, exaggeration 1 : 11): station within 5 cm, heights within 2 cm, every
 role and every layer name proposed correctly (`tests/test_laengsschnitt_pdf.py`). Not read: scanned PDFs (no vector
 paths: the editor says so; use the table), rotated pages, labels drawn as paths instead of text. One page per file.
+
+### 2.3 Colour areas (Farbflächen) and the legend
+
+Many Längsschnitte draw the layers not as lines but as filled areas, often in thousands of pieces; then the colour is
+the layer (GT18). The same PDF analysis reads them (`laengsschnitt_flaechen.py`):
+
+1. **Plot**: the range of the station and height labels, extended to the fills that reach into it (drawings often go
+   beyond the last label). Legend, title block and overview maps do not reach into it and stay outside.
+2. **Legend**: small simple boxes outside the plot that stand in a **column** (same left edge and size within 1 pt, at
+   least two on different lines) with text to their right on the same line. A coloured box in the title block or an
+   overview map is not in such a column and does not count; letters and hatching drawn as paths have too many
+   elements to be a box.
+3. **Colours**: white is background or a mask behind text, black is text, symbol or hatching; neither is ever a layer.
+   With a legend only colours with a legend entry are drawn (tunnel, text and symbols without an entry then hide no
+   layer) and the others are listed in the hints; without a legend every colour is drawn and marked *ohne Legende*.
+4. **Raster**: the drawn fills on a page of their own, rendered without anti-aliasing at 5 cm height per pixel (at
+   most 8000 × 4000 pixels): every pixel has one colour (matched within ±2 per channel, renderers round 0.5·255
+   either way), every pixel is a cell in station and height through the calibration.
+5. **Names**: a confirmed name first, else the single legend entry of the colour. A colour with several legend entries
+   (the drawing tells them apart by hatching, which is not read) is named `<colour> (mehrdeutig)`, one without an entry
+   `<colour> (ohne Legende)`; both stay marked until the user names them, never guessed.
+
+On the page the block *Farbflächen* lists each colour with its legend entries, its share of the plot and a name field;
+*Flächen als Boden übernehmen* stores the raster with the names in the workspace (`<id>.boden.npz` next to the PDF,
+removed with it). From then on the **ground** comes from the areas: the face of each ring is the circle-area share of
+every colour run at its station (§3 of 07); a part of the circle without colour is *ohne Farbe* (e.g. hatched units).
+The **axis** still comes from the lines of §2.2, the Trasse or the measured rings: the areas carry no tunnel. The
+analysis report names the source (`boden: pdf-flaechen`, `boden_legende`), the model draws one body per connected
+colour strip in the colour of the drawing, and the page draws the same strips.
+
+### 2.4 Boreholes labelled in the Längsschnitt
+
+The analysis also lists every labelled exploration point with its station (GT19): codes `B`, `BK`, `KB`, `KRB`,
+`RKS`, `BS`, `GWM`, `SCH`, `DS`, `DPH`, `CPT` with a number and an optional year (`B 12/20`, `DS 3/21`), kept as
+written; the station is the middle of the label through the calibration. The middle of a label is not the borehole
+column: the **uncertainty** is half the label width in metres of station — at a strong vertical exaggeration this
+reaches tens of metres. The code does not say what kind of exploration it is (a `DS` is a cone penetration test in
+one report and something else in another): `aufschlussart` stays empty. *Als Bohrungen übernehmen* writes the
+chosen ones as the Thema `bohrungen` (Kennung and station) with every station marked `unsicher:station=±… m`; the
+result belongs to the PDF and is removed with it. Offset, Ansatzhöhe and layers come from the report (Thema
+`bohrprofile`, e.g. the borehole logs read by Ground Model) or a table. A borehole window narrower than the
+uncertainty is excluded (07 §4).
+
+Measured on the synthetic P00 drawing with colour areas (`p00.laengsschnitt_flaechen_pdf`, 20-m pieces, legend
+column, grey lining without legend, axis in single dashes, grid to the Gelände, a white mask, a coloured box in the
+title block): all four layer names from the legend, every base within 10 cm, the face shares within 1 percentage point
+of the circle-area weighting of the drawn layers, the ambiguous colour (`mehrdeutig=True`) marked, Firste/Sohle found
+at the outer ring diameter and the axis from the dashes within 15 cm, the ten borehole stations within their
+uncertainty (`tests/test_laengsschnitt_flaechen.py`). Not read: hatching (it is what tells apart units that share a
+colour), text inside the areas as unit names.
 
 ## 3. Axis and position of the rings
 
@@ -155,6 +213,9 @@ dictionary (CSV) is linked in the footer.
 | `GET /api/laengsschnitt/pdf/{id}` | analysis of an uploaded PDF (`?seite=`): calibration, candidates with proposal, name of the deepest layer |
 | `GET /api/laengsschnitt/pdf/{id}/bild` | the page as PNG (cached in the workspace) |
 | `POST /api/laengsschnitt/pdf/{id}/uebernehmen` | confirmed `{rollen, unterste, kalibrierung?}` → normalised Längsschnitt; 422 with `befunde` |
+| `POST /api/laengsschnitt/pdf/{id}/flaechen` | take over the colour areas of a page as the ground `{seite, namen: {colour: name}}` (§2.3); 422 for a colour not on the page |
+| `DELETE /api/laengsschnitt/pdf/{id}/flaechen` | discard the taken-over colour areas of that PDF |
+| `POST /api/laengsschnitt/pdf/{id}/bohrungen` | take over labelled boreholes `{seite, auswahl?}` as Thema `bohrungen`, stations marked uncertain (§2.4); 422 when none is chosen |
 
 ## 6. P00 and the demo
 
@@ -170,6 +231,8 @@ The tests use the same drive.
 ## 7. Limits
 
 - The PDF reader needs vectors and text; a scanned Längsschnitt goes in as a table.
+- Colour areas are read by colour only: units that share a colour and differ by hatching stay one ambiguous colour
+  until the user names them; a borehole station read from a label is only as good as half the label width.
 - The model is straightened and representative: it shows the order and thickness of the layers along the drive, not
   the ground beside a curve. Lateral variation is not modelled (each layer is the same across the width).
 - Ground Model's own package (IFC with boreholes) is checked and kept ([04](04_ground_package.md)) but not yet read

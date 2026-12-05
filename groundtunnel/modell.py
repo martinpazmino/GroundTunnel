@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .auswertung import Auswertung
+from .laengsschnitt_flaechen import Flaechenschnitt
 from .projekt import Projekt
 
 FARBEN_KLASSE = {"bindig": (0.55, 0.45, 0.30), "sand": (0.93, 0.80, 0.42), "kies_steine": (0.90, 0.55, 0.25),
@@ -163,6 +164,10 @@ def farben(namen: list[str], klassen: dict[str, str]) -> dict[str, tuple[float, 
     return out
 
 
+def hex_rgb(f: str) -> tuple[float, float, float]:
+    return tuple(int(f[k:k + 2], 16) / 255 for k in (1, 3, 5))
+
+
 # --- Modell ---------------------------------------------------------------------------------------------------------
 def koerper(a: Auswertung, projekt: Projekt, bohr: list | None = None) -> tuple[list[Koerper], dict]:
     """Alle Koerper des gestreckten Modells und die Angaben zum Modell (Bezug, Breite, Unterkante)."""
@@ -184,7 +189,21 @@ def koerper(a: Auswertung, projekt: Projekt, bohr: list | None = None) -> tuple[
     namen = ls.namen if ls is not None else []
     farbe = farben(namen + [n for n in klassen if n not in namen], klassen)
     unterkante = a.unterkante
-    if ls is not None and unterkante is not None:
+    if isinstance(ls, Flaechenschnitt):
+        # Farbflaechen: je zusammenhaengender Streifen ein Koerper in der Farbe der Zeichnung
+        farbe.update({ls.name_der_farbe(f): hex_rgb(f) for f in ls.farben})
+        teile: dict[str, int] = {}
+        for z in ls.streifen(s_lo, s_hi, int(min(800, max(100, (s_hi - s_lo) / 0.5)))):
+            netz = _band(np.array(z["s"]) - bezug, np.array(z["oben"]), np.array(z["unten"]), y0, y1)
+            if netz is None:
+                continue
+            teile[z["name"]] = teile.get(z["name"], 0) + 1
+            out.append(Koerper(z["name"], "schicht", *netz, hex_rgb(z["farbe"]), 0.0,
+                               {"Schicht": z["name"], "Farbe_Zeichnung": z["farbe"], "Klasse": ls.klasse,
+                                "Teil": teile[z["name"]], "Station_von": round(float(z["s"][0]), 2),
+                                "Station_bis": round(float(z["s"][-1]), 2), "Quelle": ls.quelle.get("art", "pdf-flaechen")},
+                               gruppe=z["name"]))
+    elif ls is not None and unterkante is not None:
         stationen = [np.linspace(s_lo, s_hi, int(min(1500, max(50, (s_hi - s_lo) / 2))))]
         for l in list(ls.linien.values()) + [sch.basis for sch in ls.schichten if sch.basis]:
             stationen.append(l.station[(l.station > s_lo) & (l.station < s_hi)])

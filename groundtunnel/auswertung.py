@@ -22,6 +22,7 @@ import pandas as pd
 from . import bohrungen as bh
 from .achse import Achse, achse_bauen, ringlage
 from .laengsschnitt import Laengsschnitt, vorherrschend
+from .laengsschnitt_flaechen import Flaechenschnitt
 from .projekt import Projekt
 
 P_MIN = 1.0           # mm/U: darunter keine Kennzahlen je Penetration (Division durch fast null)
@@ -31,11 +32,19 @@ P_MIN = 1.0           # mm/U: darunter keine Kennzahlen je Penetration (Division
 class Daten:
     """Die uebernommenen Eingaben eines Projekts (je Thema die zusammengefuehrten Tabellen)."""
     laengsschnitt: Laengsschnitt | None = None
+    flaechen: Flaechenschnitt | None = None        # Boden aus den farbigen Flaechen des Laengsschnitts
     trasse: pd.DataFrame | None = None
     ringbau: pd.DataFrame | None = None
     tbm: pd.DataFrame | None = None
     bohrungen: pd.DataFrame | None = None
     bohrprofile: pd.DataFrame | None = None
+
+
+def flaechen_laden(ap) -> Flaechenschnitt | None:
+    """Die zuletzt uebernommenen farbigen Flaechen eines Laengsschnitt-PDF (docs/06 §2.3)."""
+    ordner = ap.wurzel / "eingaben" / "laengsschnitt"
+    alle = [Flaechenschnitt.laden(p.read_bytes()) for p in sorted(ordner.glob("*.boden.npz"))] if ordner.is_dir() else []
+    return max(alle, key=lambda f: f.quelle.get("uebernommen", "")) if alle else None
 
 
 def daten_laden(ap) -> Daten:
@@ -53,6 +62,7 @@ def daten_laden(ap) -> Daten:
 
     d = Daten(trasse=(letzte("trasse") or (None,))[0], ringbau=alle("ringbau"), tbm=alle("tbm_sensoren"),
               bohrungen=alle("bohrungen"), bohrprofile=alle("bohrprofile"))
+    d.flaechen = flaechen_laden(ap)
     ls = letzte("laengsschnitt")
     if ls is not None:
         df, bericht = ls
@@ -70,7 +80,7 @@ class Auswertung:
     fenster: pd.DataFrame
     bohrungen: pd.DataFrame
     achse: Achse
-    laengsschnitt: Laengsschnitt | None
+    laengsschnitt: Laengsschnitt | Flaechenschnitt | None      # woher der Boden kommt (Linien, Flaechen, Bohrungen)
     unterkante: float | None
     bericht: dict = field(default_factory=dict)
     bohr: list = field(default_factory=list)          # die Bohrungen mit Schichten (fuer das Modell)
@@ -188,6 +198,14 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
     ringe["datensaetze_vortrieb"] = ringe["datensaetze_vortrieb"].fillna(0).astype(int)
     # --- Boden an der Ortsbrust -----------------------------------------------------------------------------------
     ls = d.laengsschnitt
+    if d.flaechen is not None:                     # Flaechen uebernommen: sie geben den Boden, die Linien die Achse
+        ls = d.flaechen
+        hinweise.append("Boden aus den farbigen Flächen des Längsschnitts" + (
+            f" ({d.flaechen.quelle.get('datei')}, Seite {d.flaechen.quelle.get('seite')})"
+            if d.flaechen.quelle.get("datei") else ""))
+        offen = [n for n in ls.namen if n.endswith("(mehrdeutig)") or n.endswith("(ohne Legende)")]
+        if offen:
+            hinweise.append(f"Farben ohne eindeutigen Namen: {', '.join(offen)}")
     bohr = bh.lesen(d.bohrungen, d.bohrprofile, achse)
     if ls is None and bohr:
         s_min = float(ringe["station_schneidrad"].min()) - 50
@@ -234,6 +252,8 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
             gruende = []
             if x.versatz is not None and abs(x.versatz) > max_versatz:
                 gruende.append(f"Versatz {abs(x.versatz):.1f} m > {max_versatz:g} m")
+            if x.station_unsicher is not None and x.station_unsicher > w:
+                gruende.append(f"Station unsicher (±{x.station_unsicher:g} m > {w:g} m)")
             if len(wechsel) and np.any(np.abs(wechsel - x.station) <= w):
                 gruende.append("Schichtgrenze im Fenster")
             if not x.anteile:
@@ -242,7 +262,8 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
                 gruende.append("Anlaufphase")
             if len(gueltig) < min_ringe:
                 gruende.append(f"{len(gueltig)} gültige Ringe < {min_ringe}")
-            zeile = {"fenster_id": fid, "bohrung_id": x.id, "station": x.station, "versatz": x.versatz,
+            zeile = {"fenster_id": fid, "bohrung_id": x.id, "station": x.station, "station_unsicher": x.station_unsicher,
+                     "versatz": x.versatz,
                      "halbbreite": w, "ringe": ", ".join(str(r) for r in drin["ring"]),
                      "ringe_gueltig": len(gueltig), "ausschluss": "; ".join(gruende),
                      "versatz_bekannt": "ja" if x.versatz is not None else "nein",
@@ -265,6 +286,7 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
         "profil": "groundtunnel-auswertung/0.1",
         "ringe": int(len(ringe)), "lage_der_ringe": ringquelle, "achshoehe": achse.quelle_hoehe,
         "vortrieb_regel": regel, "boden": (ls.quelle.get("art", "tabelle") if ls else None),
+        "boden_legende": ls.legende if isinstance(ls, Flaechenschnitt) else None,
         "boden_klasse": ls.klasse if ls else None, "schichten": ls.namen if ls else [],
         "unterkante": unterkante, "bohrungen": len(bohr), "bohrungen_mit_station": len(mit_station),
         "fenster": {f"±{w:g}": {"gesamt": int((fenster["halbbreite"] == w).sum()) if len(fenster) else 0,

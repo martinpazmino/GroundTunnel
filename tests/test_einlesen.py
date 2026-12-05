@@ -84,3 +84,12 @@ def test_mappe_ohne_kopf():
     mappe.save(puffer)
     with pytest.raises(el.EinlesenFehler, match="kein Blatt mit einer Kopfzeile"):
         el.lesen(puffer.getvalue(), "x.xlsx", W)
+
+
+def test_deutsches_csv_mit_dezimalkomma():
+    """Mehr Kommas (Dezimalkomma) als Semikolons: das Trennzeichen ist trotzdem das Semikolon."""
+    from groundtunnel.einlesen import trenner_waehlen
+    text = "Station;Gelände [m NN];Achse [m NN]\n0+950,00;40,00;26,20\n1+000,00;40,51;26,00\n"
+    assert trenner_waehlen(text) == ";"
+    assert trenner_waehlen("a,b,c\n1.5,2.5,3\n4,5,6\n") == ","
+    assert trenner_waehlen("a\tb\n1,5\t2,5\n") == "\t"

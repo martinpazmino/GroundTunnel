@@ -7,6 +7,7 @@ Gedeutet wird erst in der Zuordnung (zuordnung.py) und beim Normalisieren (norma
 from __future__ import annotations
 
 import csv
+from collections import Counter
 import hashlib
 import io
 import re
@@ -171,14 +172,34 @@ def _dekodieren(daten: bytes) -> str:
     return daten.decode("latin-1")
 
 
+TRENNER = (";", "\t", ",", "|")          # bei Gleichstand in dieser Reihenfolge (deutsches Excel: ;)
+
+
+def trenner_waehlen(text: str) -> str:
+    """Das Trennzeichen, mit dem die ersten Zeilen gleich viele Felder haben (mindestens zwei).
+
+    Zaehlen allein reicht nicht: in '40,00;12,5' stehen mehr Kommas (Dezimalkomma) als Semikolons.
+    """
+    zeilen = [z for z in text.splitlines()[:SUCHZEILEN] if z.strip()]
+    if not zeilen:
+        raise EinlesenFehler("leere Datei")
+    beste = None
+    for rang, t in enumerate(TRENNER):
+        felder = [len(r) for r in csv.reader(io.StringIO("\n".join(zeilen)), delimiter=t)]
+        haeufig, anzahl = Counter(felder).most_common(1)[0]
+        if haeufig < 2:
+            continue
+        guete = (anzahl / len(felder), haeufig, -rang)
+        if beste is None or guete > beste[0]:
+            beste = (guete, t)
+    if beste is None:
+        raise EinlesenFehler("kein Trennzeichen gefunden (; , Tab |)")
+    return beste[1]
+
+
 def _text(daten: bytes) -> list[list[object]]:
     text = _dekodieren(daten)
-    probe = "\n".join(text.splitlines()[:SUCHZEILEN])
-    zaehlung = {t: probe.count(t) for t in (";", "\t", ",", "|")}
-    trenner = max(zaehlung, key=lambda t: (zaehlung[t], t == ";"))
-    if zaehlung[trenner] == 0:
-        raise EinlesenFehler("kein Trennzeichen gefunden (; , Tab |)")
-    return [list(z) for z in csv.reader(io.StringIO(text), delimiter=trenner)]
+    return [list(z) for z in csv.reader(io.StringIO(text), delimiter=trenner_waehlen(text))]
 
 
 def _kopf_oder_none(zeilen: list[list[object]]) -> int | None:

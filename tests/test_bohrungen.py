@@ -1,0 +1,51 @@
+"""Bohrungen (docs/07 §2): Lage aus Koordinaten, Schichten in Hoehen, Boden an der Ortsbrust der Bohrung."""
+import numpy as np
+import pandas as pd
+import pytest
+
+from groundtunnel import bohrungen as bh
+from groundtunnel.achse import Achse, Grundriss
+from groundtunnel.laengsschnitt import Linie
+
+
+@pytest.fixture
+def achse():
+    return Achse(gradiente=Linie.aus([0, 100], [10, 10]),
+                 grundriss=Grundriss(np.array([0.0, 100.0]), np.array([0.0, 100.0]), np.array([0.0, 0.0]), "Trasse"))
+
+
+def test_lesen_station_aus_koordinaten_und_schichten(achse):
+    kopf = pd.DataFrame({"bohrung_id": ["B1", "B2"], "rechtswert": [40.0, 80.0], "hochwert": [-6.0, 3.0],
+                         "gok_hoehe": [20.0, 20.0], "station": [np.nan, 79.0]})
+    profile = pd.DataFrame({"bohrung_id": ["B1", "B1", "B1", "B2"], "tiefe_von": [np.nan, 4.0, 8.0, 0.0],
+                            "tiefe_bis": [4.0, 8.0, 20.0, 20.0], "homogenbereich": ["Sand", "Sand", "Ton", "Ton"],
+                            "bodenklasse": ["sand", "sand", "bindig", "bindig"]})
+    b1, b2 = bh.lesen(kopf, profile, achse)
+    assert (b1.id, b1.station, b1.versatz) == ("B1", pytest.approx(40.0), pytest.approx(6.0))
+    assert b1.quelle_station.startswith("aus Koordinaten")
+    assert b1.schichten == [("Sand", 20.0, 12.0, "sand"), ("Ton", 12.0, 0.0, "bindig")]     # gleiche Namen vereinigt
+    assert b2.station == 79.0 and b2.versatz == pytest.approx(-3.0)
+
+
+def test_ortsbrust_der_bohrung_ist_beobachtung(achse):
+    b = bh.Bohrung("B1", 50.0, 0.0, 20.0, [("Sand", 20.0, 10.0, "sand"), ("Ton", 10.0, 0.0, "bindig")])
+    bh.ortsbrust([b], achse, 4.0, 0.75)
+    assert b.anteile == {"Sand": pytest.approx(0.5), "Ton": pytest.approx(0.5)} and b.einheit == "gemischt"
+    flach = bh.Bohrung("B2", 50.0, 0.0, 20.0, [("Sand", 20.0, 12.0, "sand")])
+    bh.ortsbrust([flach], achse, 4.0, 0.75)
+    assert "unter Endteufe" in flach.anteile and "über der Sohle" in flach.hinweise[0]
+
+
+def test_ohne_ansatzhoehe_markiert(achse):
+    profile = pd.DataFrame({"bohrung_id": ["B9"], "tiefe_bis": [3.0], "homogenbereich": ["Sand"]})
+    (b,) = bh.lesen(None, profile, achse)
+    assert not b.schichten and "ohne Ansatzhöhe" in b.hinweise[0]
+
+
+def test_laengsschnitt_aus_bohrungen_ist_interpretation():
+    b = [bh.Bohrung("B1", 10.0, 0.0, 20.0, [("Sand", 20.0, 12.0, ""), ("Ton", 12.0, 0.0, "")]),
+         bh.Bohrung("B2", 90.0, 0.0, 22.0, [("Sand", 22.0, 16.0, ""), ("Ton", 16.0, 0.0, "")])]
+    ls = bh.laengsschnitt_aus_bohrungen(b, (0.0, 100.0))
+    assert ls.klasse == "interpretation" and ls.namen == ["Sand", "Ton"]
+    assert ls.schichten[0].basis.bei([50.0])[0] == pytest.approx(14.0) and ls.schichten[1].basis is None
+    assert ls.schichten[0].basis.bei([0.0])[0] == 12.0                       # vor der ersten Bohrung waagrecht

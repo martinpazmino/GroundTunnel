@@ -20,19 +20,44 @@ def daten() -> dict:
 
 
 def test_standard_ist_gueltig(w):
-    assert w.version == "0.1.0" and w.kennung == "ground-dict@0.1"
-    assert [t.id for t in w.themen] == ["trasse", "tbm_sensoren", "ringbau", "schichtberichte", "ortsbrust",
-                                        "baugrundmodell"]
+    assert w.version == "0.2.0" and w.kennung == "ground-dict@0.2"
+    assert [t.id for t in w.themen] == ["projekt", "trasse", "laengsschnitt", "bohrungen", "bohrprofile",
+                                        "tbm_sensoren", "ringbau", "schichtberichte", "ortsbrust",
+                                        "baugrundmodell", "ringtabelle", "bohrungsfenster"]
     assert set(w.schluessel) == {"zeit", "ring", "station"}
 
 
 def test_jedes_tabellenthema_hat_seine_schluessel(w):
     for t in w.themen:
-        if not t.ist_tabelle:
+        if "ground-package" in t.formate:
             assert not w.groessen(t.id) and t.pflicht == ()
             continue
         eigene = {g.id for g in w.groessen(t.id)}
         assert t.pflicht and all(set(gr) <= eigene for gr in t.pflicht), t.id
+
+
+def test_jede_groesse_hat_klasse_und_rolle_jedes_thema_quelle_und_zeitbasis(w):
+    """Data Dictionary der BA: jede Spalte mit Klasse (O/I/P) und Rolle; jedes Thema mit Quelle und Zeitbasis."""
+    assert all(g.klasse in wb.KLASSEN and g.rolle in wb.ROLLEN for g in w.groessen())
+    assert all(t.quelle and t.zeitbasis in ("datensatz", "ring", "ereignis", "statisch") for t in w.themen)
+    assert w.groesse("hoehe").klasse_in("trasse") == "vorgabe" and w.groesse("hoehe").klasse_in("ringbau") == "beobachtung"
+    assert w.groesse("schichtbasis").klasse == "prognose" and w.groesse("tpi").klasse == "interpretation"
+    assert w.groesse("ortsbrust_anteil").klasse_in("bohrungsfenster") == "beobachtung"
+    assert w.groesse("schneidraddrehzahl").rolle == "sollwert" and w.groesse("schneidraddrehmoment").rolle == "antwort"
+
+
+def test_katalog_eine_zeile_je_thema_und_groesse(w):
+    k = w.katalog()
+    assert len(k) == sum(len(w.groessen(t.id)) for t in w.themen)
+    z = next(z for z in k if z["thema"] == "laengsschnitt" and z["feld"] == "schichtbasis")
+    assert z["klasse"] == "prognose" and z["zeitbasis"] == "statisch" and z["einheit"] == "m" and z["mehrfach"] == "ja"
+    assert {"feld", "einheit", "quelle", "zeitbasis", "klasse", "rolle", "soll_ist"} <= set(z)
+
+
+def test_ergebnis_und_formular_werden_nicht_hochgeladen(w):
+    assert w.thema("ringtabelle").ist_ergebnis and not w.thema("ringtabelle").ist_tabelle
+    assert w.thema("projekt").ist_formular and not w.thema("projekt").ist_tabelle
+    assert w.thema("laengsschnitt").ist_tabelle and "pdf" in w.thema("laengsschnitt").formate
 
 
 @pytest.mark.parametrize("groesse,einheit,faktor", [

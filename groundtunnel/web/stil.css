@@ -88,3 +88,28 @@ tr.offen td { background: color-mix(in srgb, var(--karte) 60%, transparent); }
 .zahl span { font-size: 12px; color: var(--leise); }
 .fuss { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; max-width: 1400px; margin: 0 auto; padding: 16px max(4vw, 16px) 28px; color: var(--leise); font-size: 13px; border-top: 1px solid var(--linie); }
 .ok-text { color: var(--hoch); } .fehler-text { color: var(--fehler); }
+/* Projekt und TBM */
+.formular { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 14px; margin: 12px 0; }
+fieldset { border: 1px solid var(--linie); border-radius: 12px; padding: 10px 12px 12px; margin: 0; background: var(--karte); }
+legend { font-weight: 600; padding: 0 6px; }
+.feld { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 170px); gap: 4px 10px; align-items: center; padding: 4px 0; font-size: 14px; }
+.feld .eingabe { display: flex; gap: 6px; align-items: center; }
+.feld .eingabe input, .feld .eingabe select { width: 100%; }
+.stern { color: var(--fehler); }
+.hinweise { color: var(--mittel); margin: 6px 0; padding-left: 18px; font-size: 14px; }
+.chip.warn { border-color: var(--mittel); color: var(--mittel); }
+/* Laengsschnitt aus PDF */
+.pdf-rahmen { overflow: auto; border: 1px solid var(--linie); border-radius: 10px; background: #fff; margin: 8px 0 14px; max-height: 70vh; }
+.pdf-bild { display: block; width: 100%; min-width: 760px; height: auto; cursor: crosshair; }
+.farbfeld { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--linie); vertical-align: -1px; }
+/* Auswertung */
+.ls-svg { display: block; width: 100%; height: auto; border: 1px solid var(--linie); border-radius: 10px; background: var(--karte); margin: 6px 0; color: var(--tinte); }
+.legende { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--leise); }
+.quellen { margin: 6px 0 12px; padding-left: 18px; font-size: 14px; color: var(--leise); }
+/* 3D-Modell */
+.viewer { border: 1px solid var(--linie); border-radius: 12px; overflow: hidden; min-height: 360px; background: var(--karte); }
+.viewer canvas { display: block; width: 100% !important; touch-action: none; }
+.viewer-info { margin-top: 10px; font-size: 14px; }
+.viewer-info dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 6px 0; }
+.viewer-info dt { color: var(--leise); }
+.viewer-info dd { margin: 0; overflow-wrap: anywhere; }

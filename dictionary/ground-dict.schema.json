@@ -2,32 +2,86 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/martinpazmino/GroundTunnel/dictionary/ground-dict.schema.json",
   "title": "Ground Family Data Dictionary (ground-dict)",
-  "description": "Aufbau des gemeinsamen Datenwörterbuchs der Ground Family (docs/03_data_dictionary.md).",
+  "description": "Aufbau des gemeinsamen Datenwörterbuchs der Ground Family (docs/03_data_dictionary.md): jede Größe mit Einheit, Klasse und Rolle, jedes Thema mit Quelle und Zeitbasis.",
   "type": "object",
-  "required": ["woerterbuch", "version", "stand", "schluessel", "koordinaten", "dimensionen", "themen", "groessen"],
+  "required": [
+    "woerterbuch",
+    "version",
+    "stand",
+    "schluessel",
+    "koordinaten",
+    "dimensionen",
+    "themen",
+    "groessen"
+  ],
   "additionalProperties": false,
   "properties": {
-    "$schema": {"type": "string"},
-    "woerterbuch": {"const": "ground-dict"},
-    "version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"},
-    "stand": {"type": "string", "format": "date"},
-    "beschreibung": {"type": "string"},
-    "schluessel": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
+    "$schema": {
+      "type": "string"
+    },
+    "woerterbuch": {
+      "const": "ground-dict"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "stand": {
+      "type": "string",
+      "format": "date"
+    },
+    "beschreibung": {
+      "type": "string"
+    },
+    "schluessel": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
     "koordinaten": {
       "type": "object",
-      "required": ["lage", "hoehe", "station"],
+      "required": [
+        "lage",
+        "hoehe",
+        "station"
+      ],
       "additionalProperties": false,
-      "properties": {"lage": {"type": "string"}, "hoehe": {"type": "string"}, "station": {"type": "string"}}
+      "properties": {
+        "lage": {
+          "type": "string"
+        },
+        "hoehe": {
+          "type": "string"
+        },
+        "station": {
+          "type": "string"
+        }
+      }
     },
     "dimensionen": {
       "type": "object",
       "additionalProperties": {
         "type": "object",
-        "required": ["si", "einheiten"],
+        "required": [
+          "si",
+          "einheiten"
+        ],
         "additionalProperties": false,
         "properties": {
-          "si": {"type": "string"},
-          "einheiten": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "number", "exclusiveMinimum": 0}}
+          "si": {
+            "type": "string"
+          },
+          "einheiten": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
         }
       }
     },
@@ -36,21 +90,81 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["id", "name", "name_en", "beschreibung", "zeile", "formate", "pflicht", "reihenfolge"],
+        "required": [
+          "id",
+          "name",
+          "name_en",
+          "beschreibung",
+          "zeile",
+          "formate",
+          "pflicht",
+          "reihenfolge",
+          "quelle",
+          "zeitbasis"
+        ],
         "additionalProperties": false,
         "properties": {
-          "id": {"$ref": "#/$defs/id"},
-          "name": {"type": "string"},
-          "name_en": {"type": "string"},
-          "beschreibung": {"type": "string"},
-          "zeile": {"type": "string"},
-          "formate": {"type": "array", "items": {"enum": ["xlsx", "xlsm", "csv", "txt", "ground-package"]}, "minItems": 1, "uniqueItems": true},
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "name": {
+            "type": "string"
+          },
+          "name_en": {
+            "type": "string"
+          },
+          "beschreibung": {
+            "type": "string"
+          },
+          "zeile": {
+            "type": "string"
+          },
+          "formate": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "xlsx",
+                "xlsm",
+                "csv",
+                "txt",
+                "pdf",
+                "ground-package",
+                "formular",
+                "ergebnis"
+              ]
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
           "pflicht": {
             "description": "Eine der Gruppen muss vollständig zugeordnet sein (oder-verknüpft); leer = keine Tabelle.",
             "type": "array",
-            "items": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1}
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "minItems": 1
+            }
           },
-          "reihenfolge": {"type": "integer", "minimum": 1}
+          "reihenfolge": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "quelle": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Woher die Daten des Themas kommen (Quellsystem oder Dokument)."
+          },
+          "zeitbasis": {
+            "enum": [
+              "datensatz",
+              "ring",
+              "ereignis",
+              "statisch"
+            ],
+            "description": "Zeitbasis einer Zeile: ein Datensatz des Loggers, ein Ring, ein Ereignis mit Beginn und Ende, oder zeitlos."
+          }
         }
       }
     },
@@ -59,31 +173,194 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["id", "name", "name_en", "themen", "typ", "aliase", "beschreibung"],
+        "required": [
+          "id",
+          "name",
+          "name_en",
+          "themen",
+          "typ",
+          "aliase",
+          "beschreibung",
+          "klasse",
+          "rolle"
+        ],
         "additionalProperties": false,
         "properties": {
-          "id": {"$ref": "#/$defs/id"},
-          "name": {"type": "string"},
-          "name_en": {"type": "string"},
-          "themen": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
-          "typ": {"enum": ["zahl", "ganzzahl", "zeit", "datum", "text", "kategorie"]},
-          "dimension": {"type": "string"},
-          "einheit": {"type": "string"},
-          "bereich": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
-          "mehrfach": {"type": "boolean"},
-          "werte": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}, "minItems": 1}},
-          "aliase": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
-          "beschreibung": {"type": "string"}
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "name": {
+            "type": "string"
+          },
+          "name_en": {
+            "type": "string"
+          },
+          "themen": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "typ": {
+            "enum": [
+              "zahl",
+              "ganzzahl",
+              "zeit",
+              "datum",
+              "text",
+              "kategorie"
+            ]
+          },
+          "dimension": {
+            "type": "string"
+          },
+          "einheit": {
+            "type": "string"
+          },
+          "bereich": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "mehrfach": {
+            "type": "boolean"
+          },
+          "werte": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            }
+          },
+          "aliase": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "beschreibung": {
+            "type": "string"
+          },
+          "klasse": {
+            "enum": [
+              "beobachtung",
+              "interpretation",
+              "prognose",
+              "vorgabe"
+            ],
+            "description": "Erkenntnisklasse: beobachtung (gemessen), interpretation (abgeleitet oder klassifiziert), prognose (vor dem Vortrieb ausgesagt), vorgabe (Planung, Maschinendaten)."
+          },
+          "klasse_thema": {
+            "type": "object",
+            "description": "Abweichende Klasse in einzelnen Themen (z. B. Lage: in der Trasse vorgabe, in der Ringtabelle beobachtung).",
+            "additionalProperties": {
+              "enum": [
+                "beobachtung",
+                "interpretation",
+                "prognose",
+                "vorgabe"
+              ]
+            }
+          },
+          "rolle": {
+            "enum": [
+              "schluessel",
+              "sollwert",
+              "antwort",
+              "kontext",
+              "label",
+              "qualitaet"
+            ],
+            "description": "Rolle in der Auswertung: Schlüssel, Sollwert/Steuergröße des Fahrers, Antwort der Maschine, Kontext, Label/Ereignis, Datenqualität."
+          },
+          "soll_ist": {
+            "enum": [
+              "soll",
+              "ist"
+            ],
+            "description": "Soll- oder Istwert, wo die Maschine beides kennt."
+          }
         },
         "allOf": [
-          {"if": {"properties": {"typ": {"const": "zahl"}}}, "then": {"required": ["dimension", "einheit", "bereich"]}},
-          {"if": {"properties": {"typ": {"const": "kategorie"}}}, "then": {"required": ["werte"]}},
-          {"if": {"properties": {"typ": {"enum": ["ganzzahl", "zeit", "datum", "text", "kategorie"]}}}, "then": {"not": {"anyOf": [{"required": ["dimension"]}, {"required": ["einheit"]}]}}}
+          {
+            "if": {
+              "properties": {
+                "typ": {
+                  "const": "zahl"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "dimension",
+                "einheit",
+                "bereich"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "typ": {
+                  "const": "kategorie"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "werte"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "typ": {
+                  "enum": [
+                    "ganzzahl",
+                    "zeit",
+                    "datum",
+                    "text",
+                    "kategorie"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "dimension"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "einheit"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
         ]
       }
     }
   },
   "$defs": {
-    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    }
   }
 }

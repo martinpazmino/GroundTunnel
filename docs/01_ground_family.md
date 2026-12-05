@@ -51,7 +51,9 @@ GroundTunnel **does**:
 - read each kind of input in its own section (Thema) and map it to the predefined Größen (GT4);
 - convert units with the dictionary only (GT6) and mark what is doubtful (GT9);
 - join time series, rings and stations on the Trassenachse (GT5);
-- aggregate per ring and attach labels (E2).
+- aggregate per ring, compute the ground at the face and the borehole reference windows (E2, [07](07_ring_table_and_windows.md));
+- show the drive as a straightened 3D model with the layers (IFC 4.3, [06](06_project_section_and_model.md));
+- attach labels from shift logs and face mapping (E2, next).
 
 GroundTunnel **does not**:
 - change the Baugrundmodell (that is Ground Model's job; GroundTunnel reads its package);
@@ -78,7 +80,7 @@ windows of Vortrieb per ring link the sensor time series to the ring. Details in
 |---|---|---|
 | E0 | Base: Data Dictionary 0.1, ground-package/0.1 with checks, CLI, house rules, CI | built |
 | E1 | Inputs by Thema: upload Excel/CSV, mapping proposal to the predefined Größen, confirm on a click, normalise, mapping profiles; a page with one section per Thema ([02](02_inputs_by_thema.md)) | built |
-| E2 | Ringdatensatz: per ring the window of Vortrieb, aggregated sensor values, Stillstände, labels from shift logs and face mapping | next |
-| E3 | Baugrundmodell along the axis: take over the Ground Model package, the unit at the face per ring (prior and comparison) | planned |
+| E2 | Ringdatensatz: per ring the window of Vortrieb, aggregated sensor values and indices, the ground at the face, borehole windows ([07](07_ring_table_and_windows.md)) | built; Stillstände and labels from shift logs and face mapping next |
+| E3 | Baugrundmodell along the axis: Projekt und TBM, the Längsschnitt as table or vectorised PDF, the unit at the face per ring, the straightened IFC 4.3 model ([06](06_project_section_and_model.md)) | built; reading the Ground Model package into the section next |
 | E4 | Handoff: write the package for Ground ML, open with `?pkg=` | planned |
 | E5 | Data Dictionary to its own repository when Ground ML reads it | planned |

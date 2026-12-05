@@ -76,8 +76,10 @@ class Arbeitsplatz:
     def eingabe_speichern(self, thema: str, name: str, daten: bytes) -> str:
         self._thema(thema)
         endung = Path(name).suffix.lower()
-        if endung not in ENDUNGEN_EXCEL | ENDUNGEN_TEXT:
-            raise ArbeitsplatzFehler(f"Format {endung or '(ohne Endung)'} wird nicht gelesen (xlsx, xlsm, csv, txt)")
+        erlaubt = ENDUNGEN_EXCEL | ENDUNGEN_TEXT | ({".pdf"} if "pdf" in self.w.thema(thema).formate else set())
+        if endung not in erlaubt:
+            raise ArbeitsplatzFehler(f"Format {endung or '(ohne Endung)'} wird nicht gelesen "
+                                     f"({', '.join(sorted(e.lstrip('.') for e in erlaubt))})")
         if len(daten) > max_bytes():
             raise ArbeitsplatzFehler(f"Datei größer als {max_bytes() // (1024 * 1024)} MB (GROUNDTUNNEL_MAX_MB)")
         id = sha256_bytes(daten)
@@ -98,11 +100,17 @@ class Arbeitsplatz:
         meta = self.eingabe_meta(thema, id)
         return (self.wurzel / "eingaben" / thema / f"{id}{meta['endung']}").read_bytes(), meta
 
+    def zwischenablage(self, thema: str, id: str, name: str) -> Path:
+        """Ablage fuer Abgeleitetes einer Eingabe (Analyse und Bild eines PDF); wird mit ihr entfernt."""
+        self.eingabe_meta(thema, id)
+        return self.wurzel / "eingaben" / thema / f"{id}.{name}"
+
     def entfernen(self, thema: str, id: str) -> None:
         """Entfernt eine Eingabe mit ihrem Ergebnis (eine falsche Datei soll man loswerden koennen)."""
         meta = self.eingabe_meta(thema, id)
         for p in (self.wurzel / "eingaben" / thema / f"{id}{meta['endung']}",
                   self.wurzel / "eingaben" / thema / f"{id}.json",
+                  *(self.wurzel / "eingaben" / thema).glob(f"{id}.*.*"),
                   *self.ergebnis_pfade(thema, id).values()):
             p.unlink(missing_ok=True)
 
@@ -119,6 +127,17 @@ class Arbeitsplatz:
     def bericht(self, thema: str, id: str) -> dict | None:
         p = self.ergebnis_pfade(thema, id)["bericht"]
         return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+
+    def ergebnisse(self, thema: str) -> list[tuple[str, dict, Path]]:
+        """Uebernommene Eingaben eines Themas, aelteste zuerst: (Id, Bericht, Pfad der Parquet-Datei)."""
+        o = self.wurzel / "ergebnisse" / self._thema(thema)
+        out = []
+        for b in sorted(o.glob("*.bericht.json")) if o.is_dir() else []:
+            id = b.name.split(".")[0]
+            pq = o / f"{id}.parquet"
+            if ID.match(id) and pq.is_file():
+                out.append((id, json.loads(b.read_text(encoding="utf-8")), pq))
+        return sorted(out, key=lambda e: (e[1].get("erstellt") or "", e[2].stat().st_mtime))
 
     # --- Zuordnungsprofile ------------------------------------------------------------------------------------
     def profil_speichern(self, thema: str, tabelle: Rohtabelle, zuordnungen: list[Zuordnung]) -> Path:

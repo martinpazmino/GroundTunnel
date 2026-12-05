@@ -38,5 +38,17 @@ the Gutachten (Bohrung, Schicht, GOK …).
 | Größe | variable, quantity | an entry of the Data Dictionary |
 | Thema | topic, input section | a kind of input with its own Größen |
 | Zuordnung | (column) mapping | file column → Größe |
+| Längsschnitt | longitudinal section | geotechnical section along the Trasse with layers and tunnel |
+| Firste, Sohle | crown, invert | top and bottom of the tunnel |
+| Gelände, GOK | ground surface | GOK = Geländeoberkante |
+| Überhöhung | vertical exaggeration | heights drawn larger than stations |
+| Bohrung, Bohrprofil | borehole, borehole log | |
+| Ansatzhöhe, Endteufe | ground level at the borehole, final depth | |
+| Versatz | lateral offset | of a borehole from the axis |
+| Bohrungsfenster | borehole (reference) window | rings within ±w of a borehole |
+| Flächengewichtung | face-area weighting | share of each layer in the circular face |
+| Anlaufphase | learning phase (start-up) | first rings of a drive |
+| Maschinen-Deckblatt | machine cover sheet | the TBM's data from its specification |
+| Ausbruchdurchmesser | excavation diameter | |
 | Zuordnungsprofil | mapping profile | a saved mapping, reused for the next export |
 | Ringdatensatz | per-ring dataset | the output for Ground ML |

@@ -15,7 +15,7 @@ Trassenachse in one coordinate system, and hands a per-ring dataset with ground-
 
 More in [docs/01 Ground Family](docs/01_ground_family.md).
 
-## State (0.2)
+## State (0.3)
 
 - **Data Dictionary 0.1**: 6 Themen (input sections) and 55 predefined Größen with type, unit, plausibility range and
   aliases; checked against its schema and its rules ([docs/03](docs/03_data_dictionary.md)).
@@ -26,7 +26,14 @@ More in [docs/01 Ground Family](docs/01_ground_family.md).
   click; the file is normalised into the units of the dictionary as Parquet and CSV with a report, every doubtful
   value marked; the confirmed mapping is kept as a Zuordnungsprofil for the next export
   ([docs/02](docs/02_inputs_by_thema.md)). The Baugrundmodell section takes a package of Ground Model and checks it.
-- Next: the per-ring dataset (E2), roadmap in [docs/01 §5](docs/01_ground_family.md).
+- **Projekt, Längsschnitt, Ringtabelle, Bohrungsfenster, 3D-Modell** (0.3): the project and TBM as a form; the
+  Längsschnitt as a table or from a vectorised PDF (calibrated from its labels, lines and layer names proposed, taken
+  over on a click); rings placed from ring coordinates, the ring table or the TBM data; per ring the medians in boring,
+  FPI, TPI, specific energy and the ground at the face; borehole reference windows (±5 m, ±2 m and ±10 m as checks);
+  a straightened 3D model of the drive as IFC 4.3 with the layers, the rings and the boreholes
+  ([docs/06](docs/06_project_section_and_model.md), [docs/07](docs/07_ring_table_and_windows.md)).
+- Next: stop classes and labels from shift logs and face mapping (E2), the package for Ground ML (E4), roadmap in
+  [docs/01 §5](docs/01_ground_family.md).
 
 ## Quick start
 
@@ -37,6 +44,8 @@ python -m groundtunnel woerterbuch                      # Themen and Größen of
 python -m groundtunnel paket-pruefen <folder>           # check a ground-package.json
 python -m groundtunnel server                           # the page of the inputs, http://127.0.0.1:8600
 python -m groundtunnel vorschlag tbm_sensoren export.xlsx   # the mapping proposal on the console
+python -m groundtunnel demo --arbeit p00 --rechnen      # synthetic drive P00 with all inputs, computed
+python -m groundtunnel server --arbeit p00              # … and shown on the page
 python -m pytest
 ```
 
@@ -46,6 +55,11 @@ GroundTunnel follows the working rules of GroundModel ([CONTRIBUTING](CONTRIBUTI
 with the German technical terms ([glossary](docs/glossary.md)), code and UI in German, rules as checks
 (`tests/test_hausregeln.py`), doubtful values marked, never hidden, and **no project data in the repository**: the
 workspace (`GROUNDTUNNEL_ARBEIT`, default `./arbeit`) stays on your machine.
+
+## Third parties
+
+PyMuPDF (AGPL-3.0), IfcOpenShell (LGPL-3.0), three.js (MIT, in `groundtunnel/web/vendor/`) and the Python packages in
+`requirements.txt`: [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES.md).
 
 ## License
 

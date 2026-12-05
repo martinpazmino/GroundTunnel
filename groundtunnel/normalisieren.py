@@ -23,7 +23,10 @@ from .woerterbuch import Groesse, Woerterbuch
 
 BERICHT = "groundtunnel-eingabe/0.1"
 # Reihenfolge je Thema (eine Regel fuer die Art der Daten, nicht fuer eine Datei): Groesse, eindeutig?
-REIHENFOLGE = {"trasse": ("station", True), "tbm_sensoren": ("zeit", False), "ringbau": ("ring", True)}
+# Schluessel je Thema: (Groesse, eindeutig, vorwaerts). Eine Bohrung ist eindeutig, hat aber keine Reihenfolge.
+REIHENFOLGE = {"trasse": ("station", True, True), "laengsschnitt": ("station", True, True),
+               "tbm_sensoren": ("zeit", False, True), "ringbau": ("ring", True, True),
+               "bohrungen": ("bohrung_id", True, False)}
 
 
 @dataclass
@@ -103,7 +106,8 @@ def anwenden(tabelle: Rohtabelle, thema: str, zuordnungen: list[zo.Zuordnung], w
                 hinweise["ueber_mitternacht"] += 1
             else:
                 marken.append("ende_vor_beginn")
-        if not any(all(satz.get(gid) is not None for gid in gruppe) for gruppe in t.pflicht):
+        vorhanden = {z.groesse for z in zuordnungen if satz.get(z.ziel) is not None}   # auch Instanzen: schichtbasis[Sand]
+        if not any(set(gruppe) <= vorhanden for gruppe in t.pflicht):
             marken.append("ohne_schluessel")
         satz["_pruefung"] = marken
         zeilen.append(satz)
@@ -117,7 +121,7 @@ def _reihenfolge(thema: str, zeilen: list[dict]) -> None:
     """Der Schluessel eines Themas laeuft vorwaerts (Ring, Station, Zeit); doppelt oder ruecklaeufig wird markiert."""
     if thema not in REIHENFOLGE:
         return
-    gid, eindeutig = REIHENFOLGE[thema]
+    gid, eindeutig, vorwaerts = REIHENFOLGE[thema]
     vorher = None
     zaehlung = Counter(s[gid] for s in zeilen if s.get(gid) is not None)
     for s in zeilen:
@@ -126,7 +130,7 @@ def _reihenfolge(thema: str, zeilen: list[dict]) -> None:
             continue
         if eindeutig and zaehlung[v] > 1:
             s["_pruefung"].append(f"doppelt:{gid}")
-        if vorher is not None and v < vorher:
+        if vorwaerts and vorher is not None and v < vorher:
             s["_pruefung"].append(f"ruecklaeufig:{gid}")
         vorher = v if vorher is None or v > vorher else vorher
 

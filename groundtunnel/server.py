@@ -17,7 +17,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import __version__
+from . import ablauf
 from . import einlesen as el
+from . import laengsschnitt_pdf as lp
+from . import projekt as pj
 from . import normalisieren as nz
 from . import zuordnung as zo
 from .arbeitsplatz import Arbeitsplatz, ArbeitsplatzFehler, standard_wurzel
@@ -34,6 +37,18 @@ class ZuordnungEin(BaseModel):
     groesse: str
     einheit: str | None = None
     instanz: str | None = Field(default=None, max_length=60)
+
+
+class ProjektEin(BaseModel):
+    werte: dict = Field(default_factory=dict)
+    auswertung: dict = Field(default_factory=dict)
+
+
+class PdfUebernahme(BaseModel):
+    seite: int = Field(default=0, ge=0)
+    rollen: dict[str, dict]
+    unterste: str | None = Field(default=None, max_length=120)
+    kalibrierung: dict | None = None
 
 
 class Uebernahme(BaseModel):
@@ -76,6 +91,15 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
             raise _fehler(e, 422) from e
 
     def vorschau(thema: str, id: str, blatt: str | None = None, kopfzeile: int | None = None) -> dict:
+        try:
+            meta = ap.eingabe_meta(thema, id)
+        except ArbeitsplatzFehler as e:
+            raise _fehler(e) from e
+        except FileNotFoundError as e:
+            raise _fehler(f"keine Datei {id}", 404) from e
+        if meta["endung"] == ".pdf":
+            return {"thema": thema, "datei": {"id": id, "name": meta["name"]}, "pdf": True,
+                    "bericht": ap.bericht(thema, id)}
         t = tabelle(thema, id, blatt, kopfzeile)
         profil = ap.profil_finden(thema, t)
         vorschlag = zo.vorschlagen(t, thema, w, profil)
@@ -111,17 +135,119 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
             "version": w.version, "kennung": w.kennung, "schluessel": list(w.schluessel),
             "themen": [{"id": t.id, "name": t.name, "name_en": t.name_en, "beschreibung": t.beschreibung,
                         "zeile": t.zeile, "formate": list(t.formate), "pflicht": [list(p) for p in t.pflicht],
-                        "ist_tabelle": t.ist_tabelle, "reihenfolge": t.reihenfolge} for t in w.themen],
+                        "ist_tabelle": t.ist_tabelle, "ist_formular": t.ist_formular, "ist_ergebnis": t.ist_ergebnis,
+                        "quelle": t.quelle, "zeitbasis": t.zeitbasis, "reihenfolge": t.reihenfolge} for t in w.themen],
             "groessen": [{"id": g.id, "name": g.name, "name_en": g.name_en, "themen": list(g.themen), "typ": g.typ,
                           "dimension": g.dimension, "einheit": g.einheit,
                           "einheiten": list(w.dimensionen[g.dimension]["einheiten"]) if g.dimension else [],
                           "bereich": list(g.bereich) if g.bereich else None, "mehrfach": g.mehrfach,
-                          "werte": list(g.werte), "beschreibung": g.beschreibung} for g in w.groessen()],
+                          "werte": list(g.werte), "beschreibung": g.beschreibung, "klasse": g.klasse,
+                          "klasse_thema": g.klasse_thema, "rolle": g.rolle, "soll_ist": g.soll_ist} for g in w.groessen()],
         }
 
     @app.get("/api/stand")
     def stand() -> dict:
-        return ap.stand()
+        s = ap.stand()
+        p = pj.laden(ap.wurzel, w)
+        s["projekt"] = {"fehlt": pj.vollstaendig(p, w), "gespeichert": p.geaendert}
+        b = ablauf.bericht(ap)
+        s["auswertung"] = {k: b.get(k) for k in ("erstellt", "ringe", "fenster", "ringe_im_fenster")} if b else None
+        return s
+
+    @app.get("/api/woerterbuch/katalog.csv")
+    def katalog() -> Response:
+        import csv
+        import io
+        zeilen = w.katalog()
+        puffer = io.StringIO()
+        schreiber = csv.DictWriter(puffer, fieldnames=list(zeilen[0]))
+        schreiber.writeheader()
+        schreiber.writerows(zeilen)
+        return Response(puffer.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"content-disposition": f'attachment; filename="{w.kennung.replace("@", "-")}-katalog.csv"'})
+
+    # --- Projekt und TBM --------------------------------------------------------------------------------------
+    def projekt_antwort() -> dict:
+        p = pj.laden(ap.wurzel, w)
+        return p.als_dict(w) | {"fehlt": pj.vollstaendig(p, w),
+                                "gruppen": [{"id": g, "name": n, "felder": list(f)} for g, n, f in pj.GRUPPEN],
+                                "parameter": {k: {"standard": v[0], "min": v[1], "max": v[2], "text": v[3]}
+                                              for k, v in pj.AUSWERTUNG.items()}}
+
+    @app.get("/api/projekt")
+    def projekt_lesen() -> dict:
+        return projekt_antwort()
+
+    @app.put("/api/projekt")
+    def projekt_schreiben(ein: ProjektEin) -> JSONResponse:
+        try:
+            p = pj.pruefen(ein.werte, ein.auswertung, w)
+        except pj.ProjektFehler as e:
+            return JSONResponse({"befunde": e.befunde}, status_code=422)
+        pj.speichern(ap.wurzel, p, w)
+        return JSONResponse(projekt_antwort())
+
+    # --- Laengsschnitt aus PDF --------------------------------------------------------------------------------
+    def pdf_pruefen(id: str) -> None:
+        try:
+            meta = ap.eingabe_meta("laengsschnitt", id)
+        except ArbeitsplatzFehler as e:
+            raise _fehler(e) from e
+        except FileNotFoundError as e:
+            raise _fehler(f"keine Datei {id}", 404) from e
+        if meta["endung"] != ".pdf":
+            raise _fehler("keine PDF-Datei", 400)
+
+    @app.get("/api/laengsschnitt/pdf/{id}")
+    def pdf_analyse(id: str, seite: int = 0) -> dict:
+        pdf_pruefen(id)
+        try:
+            return ablauf.pdf_ansicht(ap, id, seite) | {"bild": f"/api/laengsschnitt/pdf/{id}/bild?seite={seite}",
+                                                       "datei": {"id": id, "name": ap.eingabe_meta("laengsschnitt", id)["name"]}}
+        except lp.PdfFehler as e:
+            raise _fehler(e, 422) from e
+
+    @app.get("/api/laengsschnitt/pdf/{id}/bild")
+    def pdf_bild(id: str, seite: int = 0) -> Response:
+        pdf_pruefen(id)
+        try:
+            png, zoom = ablauf.pdf_bild(ap, id, seite)
+        except (lp.PdfFehler, IndexError, ValueError) as e:
+            raise _fehler(e, 422) from e
+        return Response(png, media_type="image/png", headers={"x-zoom": str(zoom)})
+
+    @app.post("/api/laengsschnitt/pdf/{id}/uebernehmen")
+    def pdf_uebernehmen(id: str, ein: PdfUebernahme) -> JSONResponse:
+        pdf_pruefen(id)
+        try:
+            b = ablauf.pdf_uebernehmen(ap, id, ein.seite, ein.rollen, ein.unterste, ein.kalibrierung)
+        except (lp.PdfFehler, zo.ZuordnungFehler) as e:
+            return JSONResponse({"befunde": getattr(e, "befunde", None) or [str(e)]}, status_code=422)
+        basis = f"/api/thema/laengsschnitt/datei/{id}/ergebnis"
+        return JSONResponse({"bericht": b, "downloads": {art: f"{basis}/{art}" for art in ARTEN}})
+
+    # --- Auswertung und Modell --------------------------------------------------------------------------------
+    @app.post("/api/auswertung")
+    def auswertung_rechnen() -> JSONResponse:
+        try:
+            b = ablauf.auswerten(ap)
+        except ValueError as e:
+            return JSONResponse({"befunde": [str(e)]}, status_code=422)
+        return JSONResponse({"bericht": b})
+
+    @app.get("/api/auswertung")
+    def auswertung_lesen() -> dict:
+        return {"bericht": ablauf.bericht(ap), "ansicht": ablauf.gespeicherte_ansicht(ap),
+                "dateien": {n: f"/api/auswertung/datei/{n}" for n in ablauf.DATEIEN}}
+
+    @app.get("/api/auswertung/datei/{name}")
+    def auswertung_datei(name: str) -> FileResponse:
+        try:
+            p = ablauf.datei(ap, name)
+        except FileNotFoundError as e:
+            raise _fehler(f"{name} gibt es nicht (erst auswerten)", 404) from e
+        code = pj.laden(ap.wurzel, w).wert("projekt_code", "projekt")
+        return FileResponse(p, media_type=ablauf.DATEIEN[name], filename=f"{code}_{name}")
 
     @app.post("/api/thema/{thema}/datei")
     async def hochladen(thema: str, datei: UploadFile = File(...)) -> dict:

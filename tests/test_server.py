@@ -35,9 +35,9 @@ def test_seite_und_info(client):
     assert r.status_code == 200 and "GroundTunnel" in r.text and "/static/app.js" in r.text
     assert client.get("/static/app.js").status_code == 200 and client.get("/static/stil.css").status_code == 200
     info = client.get("/api/info").json()
-    assert info["kennung"] == "ground-dict@0.1" and info["quellcode"].startswith("https://github.com/")
+    assert info["kennung"] == "ground-dict@0.2" and info["quellcode"].startswith("https://github.com/")
     wb = client.get("/api/woerterbuch").json()
-    assert [t["id"] for t in wb["themen"]][:2] == ["trasse", "tbm_sensoren"]
+    assert [t["id"] for t in wb["themen"]][:3] == ["projekt", "trasse", "laengsschnitt"]
     stuetz = next(g for g in wb["groessen"] if g["id"] == "stuetzdruck")
     assert stuetz["mehrfach"] and "kPa" in stuetz["einheiten"]
 
@@ -118,7 +118,7 @@ def _zip(dateien: dict[str, bytes]) -> bytes:
 
 def _modellpaket(ifc: bytes = b"ISO-10303-21;") -> bytes:
     m = {"package": pk.PAKET, "project": "demo-tunnel", "from": "ground-model", "next": "ground-tunnel",
-         "dictionary": "ground-dict@0.1", "crs": "EPSG:25832", "created": "2026-12-01T10:00:00Z",
+         "dictionary": "ground-dict@0.2", "crs": "EPSG:25832", "created": "2026-12-01T10:00:00Z",
          "files": [{"path": "model.ifc", "type": "IFC4X3", "sha256": pk.hashlib.sha256(b"ISO-10303-21;").hexdigest()}],
          "inherits": []}
     return _zip({"paket/ground-package.json": json.dumps(m).encode(), "paket/model.ifc": ifc})
@@ -159,11 +159,83 @@ def test_passwort(tmp_path, monkeypatch):
     assert c.get("/api/info", auth=("groundtunnel", "falsch")).status_code == 401
 
 
-def test_jede_route_steht_in_docs_02():
-    """Wie die feature_map in GroundModel: jede API-Route ist in docs/02 §7 beschrieben."""
-    text = (WURZEL / "docs" / "02_inputs_by_thema.md").read_text(encoding="utf-8")
+def test_jede_route_steht_in_der_doku():
+    """Wie die feature_map in GroundModel: jede API-Route steht in einer Routentabelle (docs/02 §7, 06, 07)."""
+    text = "\n".join((WURZEL / "docs" / n).read_text(encoding="utf-8")
+                     for n in ("02_inputs_by_thema.md", "06_project_section_and_model.md", "07_ring_table_and_windows.md"))
     routen = {(m, r.path) for r in app_bauen(WURZEL / "arbeit_test_nicht_angelegt").routes
               for m in getattr(r, "methods", None) or [] if r.path.startswith("/api") and m != "HEAD"}
     fehlen = sorted(f"{m} {p}" for m, p in routen if f"`{m} {p}`" not in text)
     assert fehlen == []
     assert re.search(r"`GET /gesund`", text)
+
+
+# --- Projekt, Laengsschnitt aus PDF, Auswertung (docs/06, 07) ---------------------------------------------------
+def test_projekt_lesen_und_schreiben(client):
+    p = client.get("/api/projekt").json()
+    assert p["werte"] == {} and "TBM-Typ" in p["fehlt"] and p["parameter"]["fenster_halbbreite"]["standard"] == 5.0
+    assert [g["id"] for g in p["gruppen"]][:3] == ["projekt", "baugrund", "tbm"]
+    r = client.put("/api/projekt", json={"werte": {"tbm_typ": "Bagger"}, "auswertung": {}})
+    assert r.status_code == 422 and "Bagger" in r.json()["befunde"][0]
+    r = client.put("/api/projekt", json={"werte": {"projekt_code": "P00", "baugrund_art": "fels", "tbm_typ": "EPB",
+                                                   "ausbruchdurchmesser": "30", "ringbreite": 1.5},
+                                         "auswertung": {"fenster_halbbreite": 3}})
+    assert r.status_code == 200 and r.json()["fehlt"] == [] and "außerhalb" in r.json()["hinweise"][0]
+    assert client.get("/api/stand").json()["projekt"]["fehlt"] == []
+
+
+def test_katalog_csv(client):
+    r = client.get("/api/woerterbuch/katalog.csv")
+    assert r.status_code == 200 and r.text.startswith("thema,feld,name") and "laengsschnitt,schichtbasis" in r.text
+
+
+def test_laengsschnitt_pdf_ablauf(client):
+    from groundtunnel import p00
+    r = _hoch(client, "laengsschnitt", "schnitt.pdf", p00.laengsschnitt_pdf())
+    assert r.status_code == 200 and r.json()["pdf"] is True
+    id = r.json()["datei"]["id"]
+    assert client.get(f"/api/thema/laengsschnitt/datei/{id}/vorschau").json()["pdf"] is True
+    a = client.get(f"/api/laengsschnitt/pdf/{id}").json()
+    assert a["kalibrierung"]["station"] and len(a["kandidaten"]) >= 8 and a["unterste"] == "Tertiärer Ton"
+    bild = client.get(a["bild"])
+    assert bild.status_code == 200 and bild.content[:4] == b"\x89PNG"
+    rollen = {k["id"]: {"rolle": k["vorschlag"]["rolle"], "name": k["vorschlag"].get("name")} for k in a["kandidaten"]}
+    r = client.post(f"/api/laengsschnitt/pdf/{id}/uebernehmen", json={"rollen": rollen, "unterste": a["unterste"]})
+    assert r.status_code == 200, r.text
+    b = r.json()["bericht"]
+    assert b["zeilen"]["markiert"] == 0 and b["quelle_pdf"]["unterste"] == "Tertiärer Ton"
+    assert any(z["ziel"] == "schichtbasis[Geschiebemergel]" for z in b["zuordnung"])
+    r = client.post(f"/api/laengsschnitt/pdf/{id}/uebernehmen", json={"rollen": {"K1": {"rolle": "fluss"}}})
+    assert r.status_code == 422
+    tabelle = _hoch(client, "laengsschnitt", "ls.csv", p00.laengsschnitt_csv()).json()["datei"]["id"]
+    assert client.get(f"/api/laengsschnitt/pdf/{tabelle}").status_code == 400
+
+
+def test_pdf_nur_im_laengsschnitt(client):
+    r = _hoch(client, "tbm_sensoren", "x.pdf", b"%PDF-1.7")
+    assert r.status_code == 400 and "pdf" not in r.json()["detail"].split("(")[1]
+
+
+def test_auswertung_ablauf(tmp_path):
+    from groundtunnel import demo
+    ap = demo.anlegen(tmp_path / "a", tbm_je_ring=3, pdf=False)
+    c = TestClient(app_bauen(ap.wurzel))
+    assert c.get("/api/auswertung").json()["bericht"] is None
+    assert c.get("/api/auswertung/datei/modell.ifc").status_code == 404
+    r = c.post("/api/auswertung")
+    assert r.status_code == 200, r.text
+    assert r.json()["bericht"]["fenster"]["±5"]["referenz"] == 8
+    a = c.get("/api/auswertung").json()
+    assert a["ansicht"]["schichten"] and a["ansicht"]["ringe"]["tpi_median"]
+    for name in ("ringtabelle.csv", "fenster.csv", "bohrungen.csv", "bericht.json", "modell.ifc", "vorschau.json",
+                 "ringtabelle.parquet"):
+        d = c.get(a["dateien"][name])
+        assert d.status_code == 200 and len(d.content) > 100, name
+    assert "P00_modell.ifc" in c.get(a["dateien"]["modell.ifc"]).headers["content-disposition"]
+    assert c.get("/api/auswertung/datei/..%2Fprojekt.json").status_code == 404
+    assert c.get("/api/stand").json()["auswertung"]["ringe"] == 500
+
+
+def test_auswertung_ohne_projekt_422(client):
+    r = client.post("/api/auswertung")
+    assert r.status_code == 422 and "Ausbruchdurchmesser" in r.json()["befunde"][0]

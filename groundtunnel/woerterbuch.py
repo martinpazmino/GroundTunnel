@@ -39,6 +39,11 @@ def einheit_schluessel(text: object) -> str:
     return re.sub(r"[\s·*^⋅]", "", t).lower()
 
 
+TABELLEN = frozenset({"xlsx", "xlsm", "csv", "txt"})
+KLASSEN = ("beobachtung", "interpretation", "prognose", "vorgabe")
+ROLLEN = ("schluessel", "sollwert", "antwort", "kontext", "label", "qualitaet")
+
+
 @dataclass(frozen=True)
 class Thema:
     id: str
@@ -49,11 +54,22 @@ class Thema:
     formate: tuple[str, ...]
     pflicht: tuple[tuple[str, ...], ...]
     reihenfolge: int
+    quelle: str = ""
+    zeitbasis: str = "statisch"
 
     @property
     def ist_tabelle(self) -> bool:
-        """Ein Thema mit Tabellen wird zugeordnet; ein Paket (Baugrundmodell) wird nur geprueft und uebernommen."""
-        return "ground-package" not in self.formate
+        """Ein Thema mit Tabellen wird hochgeladen und zugeordnet (Paket, Formular und Ergebnis nicht)."""
+        return bool(TABELLEN & set(self.formate))
+
+    @property
+    def ist_ergebnis(self) -> bool:
+        """Eine Tabelle, die GroundTunnel berechnet (Ringtabelle, Bohrungsfenster); ihre Spalten stehen im Woerterbuch."""
+        return "ergebnis" in self.formate
+
+    @property
+    def ist_formular(self) -> bool:
+        return "formular" in self.formate
 
 
 @dataclass(frozen=True)
@@ -70,6 +86,14 @@ class Groesse:
     bereich: tuple[float, float] | None = None
     mehrfach: bool = False
     werte: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    klasse: str = "beobachtung"
+    rolle: str = "kontext"
+    klasse_thema: dict[str, str] = field(default_factory=dict)
+    soll_ist: str | None = None
+
+    def klasse_in(self, thema: str) -> str:
+        """Erkenntnisklasse in einem Thema (die Lage ist in der Trasse Vorgabe, in der Ringtabelle Beobachtung)."""
+        return self.klasse_thema.get(thema, self.klasse)
 
     @property
     def namen(self) -> tuple[str, ...]:
@@ -150,10 +174,28 @@ class Woerterbuch:
         tabelle = self.dimensionen[g.dimension]["einheiten"]
         return tabelle[e[1]] / tabelle[g.einheit]
 
+    def katalog(self) -> list[dict]:
+        """Datenkatalog: eine Zeile je Thema und Groesse mit Einheit, Quelle, Zeitbasis, Klasse und Rolle.
+
+        Die Felder folgen dem Data Dictionary der Datenanforderung (field_canonical, unit, source_system,
+        epistemic_class …), damit eine Lieferung eines weiteren Vortriebs in derselben Form angefragt werden kann.
+        """
+        zeilen = []
+        for t in self.themen:
+            for g in self.groessen(t.id):
+                zeilen.append({
+                    "thema": t.id, "feld": g.id, "name": g.name, "name_en": g.name_en, "typ": g.typ,
+                    "einheit": g.einheit or "", "bereich": f"{g.bereich[0]:g} … {g.bereich[1]:g}" if g.bereich else "",
+                    "werte": ", ".join(g.werte), "mehrfach": "ja" if g.mehrfach else "",
+                    "quelle": t.quelle, "zeitbasis": t.zeitbasis, "klasse": g.klasse_in(t.id), "rolle": g.rolle,
+                    "soll_ist": g.soll_ist or "", "beschreibung": g.beschreibung,
+                })
+        return zeilen
+
 
 def _thema(t: dict) -> Thema:
     return Thema(t["id"], t["name"], t["name_en"], t["beschreibung"], t["zeile"], tuple(t["formate"]),
-                 tuple(tuple(p) for p in t["pflicht"]), t["reihenfolge"])
+                 tuple(tuple(p) for p in t["pflicht"]), t["reihenfolge"], t["quelle"], t["zeitbasis"])
 
 
 def _groesse(g: dict) -> Groesse:
@@ -163,6 +205,7 @@ def _groesse(g: dict) -> Groesse:
         einheit=g.get("einheit"), bereich=tuple(g["bereich"]) if "bereich" in g else None,
         mehrfach=bool(g.get("mehrfach", False)),
         werte={k: tuple(v) for k, v in g.get("werte", {}).items()},
+        klasse=g["klasse"], rolle=g["rolle"], klasse_thema=dict(g.get("klasse_thema", {})), soll_ist=g.get("soll_ist"),
     )
 
 
@@ -206,6 +249,11 @@ def pruefen(daten: dict) -> list[str]:
                 befunde.append(f"Groesse {g['id']}: unbekannte Dimension {g['dimension']!r}")
             elif g["einheit"] not in d["einheiten"]:
                 befunde.append(f"Groesse {g['id']}: Einheit {g['einheit']!r} fehlt in der Dimension {g['dimension']}")
+        for t in g.get("klasse_thema", {}):
+            if t not in g["themen"]:
+                befunde.append(f"Groesse {g['id']}: klasse_thema nennt {t!r}, das nicht zu ihren Themen gehoert")
+        if "soll_ist" in g and g["typ"] != "zahl":
+            befunde.append(f"Groesse {g['id']}: soll_ist nur fuer Zahlen")
         if "bereich" in g and not g["bereich"][0] < g["bereich"][1]:
             befunde.append(f"Groesse {g['id']}: Bereich {g['bereich']} ist leer")
         # Ein Name eines Werts (Schluessel oder Alias) fuehrt zu genau einem Wert.
@@ -221,7 +269,7 @@ def pruefen(daten: dict) -> list[str]:
             for gid in gruppe:
                 if gid not in eigene:
                     befunde.append(f"Thema {t['id']}: Pflichtgroesse {gid!r} gehoert nicht zum Thema")
-        if "ground-package" not in t["formate"] and not eigene:
+        if set(t["formate"]) - {"ground-package"} and not eigene:
             befunde.append(f"Thema {t['id']}: keine Groessen")
         # Ein Name fuehrt innerhalb eines Themas zu genau einer Groesse, sonst waere der Vorschlag geraten.
         namen: dict[str, str] = {}

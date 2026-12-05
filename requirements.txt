@@ -8,3 +8,5 @@ fastapi>=0.110
 uvicorn>=0.29
 python-multipart>=0.0.9
 httpx>=0.27
+pymupdf>=2.0          # Längsschnitt aus vektorisiertem PDF (AGPL-3.0, wie GroundTunnel)
+ifcopenshell>=0.8     # gestrecktes Modell als IFC 4.3 (LGPL-3.0)

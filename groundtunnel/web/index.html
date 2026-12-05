@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GroundTunnel · Eingaben</title>
+<title>GroundTunnel</title>
 <link rel="stylesheet" href="/static/stil.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
   <div class="kopf-innen">
     <div>
       <h1>GroundTunnel</h1>
-      <p class="unter">Eingaben nach Thema: Datei hochladen, Spalten den vordefinierten Größen zuordnen, übernehmen.</p>
+      <p class="unter">Projekt und TBM festlegen, Eingaben nach Thema übernehmen (Längsschnitt auch als PDF), Ringtabelle und Bohrungsfenster rechnen, das gestreckte 3D-Modell ansehen.</p>
     </div>
     <div class="kopf-info" id="info"></div>
   </div>
@@ -22,9 +22,11 @@
   <main id="inhalt" tabindex="-1"><p class="leise">Lädt …</p></main>
 </div>
 <footer class="fuss">
-  <span>Ground Family · Data Dictionary <span id="wb"></span></span>
+  <span>Ground Family · Data Dictionary <span id="wb"></span> · <a id="katalog" href="#">Datenkatalog (CSV)</a></span>
   <a id="quellcode" href="#">Quellcode (AGPL-3.0)</a>
 </footer>
+<script type="importmap">{"imports": {"three": "/static/vendor/three.module.min.js"}}</script>
 <script src="/static/app.js"></script>
+<script src="/static/ansichten.js"></script>
 </body>
 </html>

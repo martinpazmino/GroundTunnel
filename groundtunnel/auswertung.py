@@ -1,0 +1,278 @@
+"""Ringtabelle und Bohrungsfenster (docs/07): eine Zeile je Ring, eine Zeile je Bohrung und Fensterbreite.
+
+Ringtabelle: Lage (Ring, Station des Rings, Station des Schneidrads), Maschinenwerte nur aus dem Vortrieb (Median und
+Interquartilsabstand je Ring), Kennzahlen je Datensatz und dann je Ring (Penetration, FPI, TPI, spezifische Energie),
+der Boden an der Ortsbrust aus dem Laengsschnitt (Flaechenanteile, vorherrschende Schicht), Abstand zur naechsten
+Schichtgrenze und Bohrung, das Bohrungsfenster des Rings.
+
+Bohrungsfenster (Vorgehensplan der Bachelorarbeit, D3.2 und D4.1–D4.4): alle Ringe, deren Schneidradstation hoechstens
+±w von der Bohrung liegt; nicht zur Referenz gehoeren Fenster mit einer Bohrung weiter als der erlaubte Versatz von
+der Achse, Fenster, in denen der Laengsschnitt eine Schichtgrenze an der Ortsbrust zeigt, und Fenster mit zu wenigen
+gueltigen Ringen (Ringe der Anlaufphase und Ringe ohne Maschinendaten zaehlen nicht). Kennwerte eines Fensters sind
+Median und IQR der Ring-Mediane (jeder Ring zaehlt gleich). Ausschluesse werden genannt, nie still angewandt.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+
+from . import bohrungen as bh
+from .achse import Achse, achse_bauen, ringlage
+from .laengsschnitt import Laengsschnitt, vorherrschend
+from .projekt import Projekt
+
+P_MIN = 1.0           # mm/U: darunter keine Kennzahlen je Penetration (Division durch fast null)
+
+
+@dataclass
+class Daten:
+    """Die uebernommenen Eingaben eines Projekts (je Thema die zusammengefuehrten Tabellen)."""
+    laengsschnitt: Laengsschnitt | None = None
+    trasse: pd.DataFrame | None = None
+    ringbau: pd.DataFrame | None = None
+    tbm: pd.DataFrame | None = None
+    bohrungen: pd.DataFrame | None = None
+    bohrprofile: pd.DataFrame | None = None
+
+
+def daten_laden(ap) -> Daten:
+    """Die uebernommenen Eingaben des Arbeitsplatzes; mehrere Dateien eines Themas werden aneinandergehaengt,
+    vom Laengsschnitt und von der Trasse gilt die zuletzt uebernommene."""
+    from .laengsschnitt import aus_tabelle
+
+    def alle(thema: str) -> pd.DataFrame | None:
+        teile = [pd.read_parquet(p) for _, _, p in ap.ergebnisse(thema)]
+        return pd.concat(teile, ignore_index=True) if teile else None
+
+    def letzte(thema: str) -> tuple[pd.DataFrame, dict] | None:
+        e = ap.ergebnisse(thema)
+        return (pd.read_parquet(e[-1][2]), e[-1][1]) if e else None
+
+    d = Daten(trasse=(letzte("trasse") or (None,))[0], ringbau=alle("ringbau"), tbm=alle("tbm_sensoren"),
+              bohrungen=alle("bohrungen"), bohrprofile=alle("bohrprofile"))
+    ls = letzte("laengsschnitt")
+    if ls is not None:
+        df, bericht = ls
+        d.laengsschnitt = aus_tabelle(df, bericht.get("quelle_pdf") or {"art": "tabelle", "datei": bericht.get("datei")})
+        unterste = d.laengsschnitt.quelle.get("unterste")
+        if unterste and unterste not in d.laengsschnitt.namen:          # PDF: die Schicht unter der tiefsten Grenze
+            from .laengsschnitt import Schicht
+            d.laengsschnitt.schichten.append(Schicht(unterste, None))
+    return d
+
+
+@dataclass
+class Auswertung:
+    ringe: pd.DataFrame
+    fenster: pd.DataFrame
+    bohrungen: pd.DataFrame
+    achse: Achse
+    laengsschnitt: Laengsschnitt | None
+    unterkante: float | None
+    bericht: dict = field(default_factory=dict)
+    bohr: list = field(default_factory=list)          # die Bohrungen mit Schichten (fuer das Modell)
+
+
+def _iqr(x: pd.Series) -> float:
+    x = x.dropna()
+    return float(x.quantile(0.75) - x.quantile(0.25)) if len(x) else math.nan
+
+
+def _vortrieb(tbm: pd.DataFrame) -> tuple[pd.DataFrame, str]:
+    """Nur die Datensaetze im Vortrieb (Regel genannt im Bericht)."""
+    if "betriebsart" in tbm.columns and tbm["betriebsart"].notna().any():
+        return tbm[tbm["betriebsart"] == "vortrieb"], "Betriebsart = vortrieb"
+    if "vortriebsgeschwindigkeit" in tbm.columns:
+        return tbm[pd.to_numeric(tbm["vortriebsgeschwindigkeit"], errors="coerce") > 0], "Vortriebsgeschwindigkeit > 0"
+    return tbm, "alle Datensätze (weder Betriebsart noch Vortriebsgeschwindigkeit)"
+
+
+def kennzahlen(d: pd.DataFrame, flaeche: float | None) -> pd.DataFrame:
+    """Kennzahlen je Datensatz: Penetration/Drehzahl abgeleitet, FPI, TPI, spezifische Energie der Rotation."""
+    d = d.copy()
+    v = pd.to_numeric(d.get("vortriebsgeschwindigkeit"), errors="coerce") if "vortriebsgeschwindigkeit" in d else None
+    n = pd.to_numeric(d.get("schneidraddrehzahl"), errors="coerce") if "schneidraddrehzahl" in d else None
+    p = pd.to_numeric(d.get("penetration"), errors="coerce") if "penetration" in d else None
+    if p is None and v is not None and n is not None:
+        p = (v / n.where(n > 0)).rename("penetration_abgeleitet")
+        d["penetration_abgeleitet"] = p
+    if n is None and v is not None and p is not None:
+        d["drehzahl_abgeleitet"] = v / p.where(p > 0)
+    if p is not None:
+        pg = p.where(p >= P_MIN)
+        if "vorschubkraft" in d:
+            d["fpi"] = pd.to_numeric(d["vorschubkraft"], errors="coerce") / pg
+        if "schneidraddrehmoment" in d:
+            t = pd.to_numeric(d["schneidraddrehmoment"], errors="coerce")            # MNm
+            d["tpi"] = t * 1000.0 / pg                                               # kNm/(mm/U)
+            if flaeche:
+                d["se_rot"] = 2 * math.pi * t / (flaeche * pg / 1000.0)               # MJ/m³
+    return d
+
+
+def _ring_zuordnen(tbm: pd.DataFrame, ringe: pd.DataFrame) -> pd.Series:
+    """Ring je Datensatz: die Spalte Ring, sonst ueber die Station (Schneidrad im Bereich des Rings)."""
+    if "ring" in tbm.columns and tbm["ring"].notna().any():
+        return pd.to_numeric(tbm["ring"], errors="coerce")
+    s = pd.to_numeric(tbm.get("station"), errors="coerce").to_numpy()
+    r = ringe.sort_values("station_schneidrad")
+    grenzen = r["station_schneidrad"].to_numpy()
+    idx = np.clip(np.searchsorted(grenzen, s) , 0, len(r) - 1)
+    return pd.Series(r["ring"].to_numpy()[idx], index=tbm.index).where(np.isfinite(s))
+
+
+def _wechsel(ls: Laengsschnitt, achse: Achse, radius: float, unterkante: float, schwelle: float,
+             von: float, bis: float) -> tuple[np.ndarray, np.ndarray]:
+    """Stationen, an denen die vorherrschende Schicht an der Ortsbrust wechselt (Raster 0,5 m)."""
+    s = np.arange(von, bis + 0.5, 0.5)
+    z = achse.hoehe(s)
+    einheiten = np.array([vorherrschend(ls.ortsbrust(si, zi, radius, unterkante), schwelle) if np.isfinite(zi) else ""
+                          for si, zi in zip(s, z)])
+    wechsel = s[1:][einheiten[1:] != einheiten[:-1]] - 0.25
+    return wechsel, einheiten
+
+
+def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
+    hinweise: list[str] = []
+    radius = projekt.radius
+    if not radius:
+        raise ValueError("im Projekt fehlt der Ausbruchdurchmesser")
+    schwelle = float(projekt.param("dominanz")) / 100
+    # --- Lage der Ringe und Achse ---------------------------------------------------------------------------------
+    from .achse import grundriss_aus_trasse
+    ringe, ringquelle, h = ringlage(projekt, d.ringbau, d.tbm, grundriss_aus_trasse(d.trasse))
+    hinweise += h
+    achse = achse_bauen(projekt, d.laengsschnitt, d.trasse, ringe, ringquelle)
+    hinweise += achse.hinweise
+    ringe = ringe.copy()
+    ringe["ring"] = ringe["ring"].astype(int)
+    b = float(projekt.wert("ringbreite", 0.0) or 0.0)
+    ab = float(projekt.wert("abstand_schneidrad_ringbau", 0.0) or 0.0)
+    ringe["station_von"] = ringe["station_ring"] - b / 2
+    ringe["station_bis"] = ringe["station_ring"] + b / 2
+    ringe["station_schneidrad"] = ringe["station_ring"] + projekt.richtung * ab
+    if not ab:
+        hinweise.append("Abstand Schneidrad–Ringbau nicht angegeben: Boden an der Station des Rings bestimmt")
+    erster = int(ringe["ring"].min())
+    anlauf = int(projekt.param("anlaufphase_ringe"))
+    ringe["anlaufphase"] = np.where(ringe["ring"] < erster + anlauf, "ja", "nein")
+    # --- Maschinenwerte -------------------------------------------------------------------------------------------
+    regel = "keine TBM-Daten"
+    werte_spalten: list[str] = []
+    if d.tbm is not None and len(d.tbm) and not {"ring", "station"} & set(d.tbm.columns):
+        hinweise.append("TBM-Daten ohne Ring und ohne Station: keinem Ring zuzuordnen")
+    elif d.tbm is not None and len(d.tbm):
+        vt, regel = _vortrieb(d.tbm)
+        vt = kennzahlen(vt, projekt.ortsbrustflaeche)
+        vt = vt.assign(_ring=_ring_zuordnen(vt, ringe)).dropna(subset=["_ring"])
+        zahlen = [c for c in vt.columns if not c.startswith("_") and c not in ("ring", "station", "zeit")
+                  and pd.api.types.is_numeric_dtype(vt[c])]
+        g = vt.groupby(vt["_ring"].astype(int))
+        agg = pd.DataFrame({"datensaetze_vortrieb": g.size()})
+        for c in zahlen:
+            agg[f"{c}_median"] = g[c].median()
+            agg[f"{c}_iqr"] = g[c].agg(_iqr)
+            werte_spalten.append(c)
+        if "zeit" in vt.columns:
+            agg["vortrieb_beginn"] = g["zeit"].min()
+            agg["vortrieb_ende"] = g["zeit"].max()
+        ringe = ringe.merge(agg, left_on="ring", right_index=True, how="left")
+        ohne = sorted(set(agg.index) - set(ringe["ring"]))
+        if ohne:
+            hinweise.append(f"{len(ohne)} Ringe nur in den TBM-Daten (nicht in der Lage der Ringe): {ohne[:5]}…")
+    if "datensaetze_vortrieb" not in ringe:
+        ringe["datensaetze_vortrieb"] = 0
+    ringe["datensaetze_vortrieb"] = ringe["datensaetze_vortrieb"].fillna(0).astype(int)
+    # --- Boden an der Ortsbrust -----------------------------------------------------------------------------------
+    ls = d.laengsschnitt
+    bohr = bh.lesen(d.bohrungen, d.bohrprofile, achse)
+    if ls is None and bohr:
+        s_min = float(ringe["station_schneidrad"].min()) - 50
+        s_max = float(ringe["station_schneidrad"].max()) + 50
+        ls = bh.laengsschnitt_aus_bohrungen(bohr, (s_min, s_max))
+        if ls is not None:
+            hinweise += ls.hinweise
+    unterkante = ls.unterkante_vorschlag(radius) if ls is not None else None
+    s_c = ringe["station_schneidrad"].to_numpy()
+    z_c = achse.hoehe(s_c)
+    ringe["achse_hoehe"] = np.round(z_c, 3)
+    wechsel = np.array([])
+    if ls is not None:
+        anteile = [ls.ortsbrust(s, z, radius, unterkante) if np.isfinite(z) else {} for s, z in zip(s_c, z_c)]
+        namen = list(dict.fromkeys(n for a in anteile for n in a))
+        for n in namen:
+            ringe[f"ortsbrust_anteil[{n}]"] = [round(100 * a.get(n, 0.0), 2) for a in anteile]
+        ringe["ortsbrust_einheit"] = [vorherrschend(a, schwelle) for a in anteile]
+        wechsel, _ = _wechsel(ls, achse, radius, unterkante, schwelle, float(s_c.min()) - 20, float(s_c.max()) + 20)
+        ringe["abstand_grenze"] = [round(float(np.min(np.abs(wechsel - s))), 2) if len(wechsel) else math.nan
+                                   for s in s_c]
+        ringe["geo_quelle"] = ls.klasse
+    else:
+        hinweise.append("kein Längsschnitt und keine Bohrprofile: kein Boden an der Ortsbrust")
+    # --- Bohrungen und Fenster ------------------------------------------------------------------------------------
+    bh.ortsbrust(bohr, achse, radius, schwelle, ls, unterkante)
+    mit_station = [x for x in bohr if x.station is not None]
+    if mit_station:
+        st = np.array([x.station for x in mit_station])
+        idx = np.argmin(np.abs(s_c[:, None] - st[None, :]), axis=1)
+        ringe["naechste_bohrung"] = [mit_station[i].id for i in idx]
+        ringe["abstand_bohrung"] = np.round(np.abs(s_c - st[idx]), 2)
+    fenster_zeilen = []
+    breiten = [float(projekt.param("fenster_halbbreite"))] + [float(x) for x in projekt.param("fenster_kontrolle")]
+    haupt = breiten[0]
+    ringe["fenster_id"] = ""
+    max_versatz = float(projekt.param("max_versatz"))
+    min_ringe = int(projekt.param("min_ringe"))
+    for x in mit_station:
+        for w in dict.fromkeys(breiten):
+            fid = f"{x.id}±{w:g}"
+            drin = ringe[np.abs(ringe["station_schneidrad"] - x.station) <= w + 1e-9]
+            gueltig = drin[(drin["anlaufphase"] == "nein") & (drin["datensaetze_vortrieb"] > 0)]
+            gruende = []
+            if x.versatz is not None and abs(x.versatz) > max_versatz:
+                gruende.append(f"Versatz {abs(x.versatz):.1f} m > {max_versatz:g} m")
+            if len(wechsel) and np.any(np.abs(wechsel - x.station) <= w):
+                gruende.append("Schichtgrenze im Fenster")
+            if not x.anteile:
+                gruende.append("kein Boden an der Ortsbrust der Bohrung")
+            if len(drin) and (drin["anlaufphase"] == "ja").all():
+                gruende.append("Anlaufphase")
+            if len(gueltig) < min_ringe:
+                gruende.append(f"{len(gueltig)} gültige Ringe < {min_ringe}")
+            zeile = {"fenster_id": fid, "bohrung_id": x.id, "station": x.station, "versatz": x.versatz,
+                     "halbbreite": w, "ringe": ", ".join(str(r) for r in drin["ring"]),
+                     "ringe_gueltig": len(gueltig), "ausschluss": "; ".join(gruende),
+                     "versatz_bekannt": "ja" if x.versatz is not None else "nein",
+                     "ortsbrust_einheit": x.einheit, "laengsschnitt_einheit": x.laengsschnitt_einheit,
+                     **{f"ortsbrust_anteil[{k}]": round(100 * v, 2) for k, v in x.anteile.items()}}
+            for c in werte_spalten:
+                m = gueltig[f"{c}_median"].dropna() if f"{c}_median" in gueltig else pd.Series(dtype=float)
+                zeile[f"{c}_median"] = float(m.median()) if len(m) else math.nan
+                zeile[f"{c}_iqr"] = _iqr(m)
+            fenster_zeilen.append(zeile)
+            if w == haupt and not gruende:
+                ringe.loc[gueltig.index, "fenster_id"] = fid
+    if "geo_quelle" in ringe:
+        ringe.loc[ringe["fenster_id"] != "", "geo_quelle"] = "beobachtung"
+    fenster = pd.DataFrame(fenster_zeilen)
+    if not mit_station:
+        hinweise.append("keine Bohrung mit Station: keine Bohrungsfenster")
+    ringe = ringe.sort_values("ring").reset_index(drop=True)
+    bericht = {
+        "profil": "groundtunnel-auswertung/0.1",
+        "ringe": int(len(ringe)), "lage_der_ringe": ringquelle, "achshoehe": achse.quelle_hoehe,
+        "vortrieb_regel": regel, "boden": (ls.quelle.get("art", "tabelle") if ls else None),
+        "boden_klasse": ls.klasse if ls else None, "schichten": ls.namen if ls else [],
+        "unterkante": unterkante, "bohrungen": len(bohr), "bohrungen_mit_station": len(mit_station),
+        "fenster": {f"±{w:g}": {"gesamt": int((fenster["halbbreite"] == w).sum()) if len(fenster) else 0,
+                                "referenz": int(((fenster["halbbreite"] == w) & (fenster["ausschluss"] == "")).sum())
+                                if len(fenster) else 0} for w in dict.fromkeys(breiten)},
+        "ringe_im_fenster": int((ringe["fenster_id"] != "").sum()),
+        "parameter": {k: projekt.param(k) for k in ("fenster_halbbreite", "fenster_kontrolle", "max_versatz",
+                                                    "min_ringe", "dominanz", "anlaufphase_ringe")},
+        "hinweise": hinweise,
+    }
+    return Auswertung(ringe, fenster, bh.tabelle(bohr), achse, ls, unterkante, bericht, bohr)

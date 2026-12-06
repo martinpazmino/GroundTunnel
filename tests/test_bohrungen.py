@@ -66,7 +66,29 @@ def test_angaben_aus_zwei_quellen_ergaenzen_sich():
     assert b["B 1/20"].station == 120.0 and b["B 1/20"].gok == 2.0 and b["B 1/20"].station_unsicher == 12.5
     assert b["B 1/20"].quelle_station.startswith("ungefähr (±12.5 m)")
     assert b["B 2/20"].station == 50.0 and b["B 2/20"].station_unsicher is None
-    assert any("Station 90.0 m nicht verwendet" in h for h in b["B 2/20"].hinweise)
+    assert any("Station 90.0 m (ungefähr" in h and "nicht verwendet" in h for h in b["B 2/20"].hinweise)
+
+
+def test_genauere_station_gilt():
+    """Station aus der Beschriftung im Laengsschnitt (±26 m), dann aus dem Lageplan (±4 m): die genauere gilt, die
+    andere wird vermerkt, wenn sie ausserhalb beider Unsicherheiten liegt; eine Station ohne Unsicherheit (Tabelle)
+    bleibt vor beiden."""
+    ls = "unsicher:station=±26.5 m (Mitte der Beschriftung im Längsschnitt)"
+    plan = "unsicher:station=±4.4 m (Symbol im Lageplan)"
+    kopf = pd.DataFrame([
+        {"bohrung_id": "B 1/20", "station": 140.0, "_pruefung": ls},
+        {"bohrung_id": "B 1/20", "station": 101.0, "versatz": 12.0, "_pruefung": plan},
+        {"bohrung_id": "B 2/20", "station": 200.0, "_pruefung": ls},
+        {"bohrung_id": "B 2/20", "station": 210.0, "_pruefung": plan},
+        {"bohrung_id": "B 3/20", "station": 300.0, "_pruefung": ""},
+        {"bohrung_id": "B 3/20", "station": 302.0, "_pruefung": plan},
+    ])
+    b = {x.id: x for x in bh.lesen(kopf, None, Achse())}
+    assert b["B 1/20"].station == 101.0 and b["B 1/20"].station_unsicher == 4.4 and b["B 1/20"].versatz == 12.0
+    assert b["B 1/20"].quelle_station.startswith("ungefähr (±4.4 m): Symbol im Lageplan")
+    assert any("Station 140.0 m" in h for h in b["B 1/20"].hinweise)
+    assert b["B 2/20"].station == 210.0 and not b["B 2/20"].hinweise          # innerhalb der Unsicherheiten
+    assert b["B 3/20"].station == 300.0 and b["B 3/20"].station_unsicher is None
 
 
 def test_kopftabelle_nur_mit_ansatzhoehe(tmp_path):

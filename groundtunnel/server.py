@@ -63,6 +63,12 @@ class BohrungenUebernahme(BaseModel):
     auswahl: list[str] | None = None
 
 
+class LageplanUebernahme(BaseModel):
+    seite: int = Field(default=0, ge=0)
+    reihe: str = Field(min_length=1, max_length=20)
+    auswahl: list[str] | None = None
+
+
 class Uebernahme(BaseModel):
     blatt: str | None = None
     kopfzeile: int | None = Field(default=None, ge=1)
@@ -202,9 +208,9 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
         return JSONResponse(projekt_antwort())
 
     # --- Laengsschnitt aus PDF --------------------------------------------------------------------------------
-    def pdf_pruefen(id: str) -> None:
+    def pdf_pruefen(id: str, thema: str = "laengsschnitt") -> None:
         try:
-            meta = ap.eingabe_meta("laengsschnitt", id)
+            meta = ap.eingabe_meta(thema, id)
         except ArbeitsplatzFehler as e:
             raise _fehler(e) from e
         except FileNotFoundError as e:
@@ -259,6 +265,48 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
         pdf_pruefen(id)
         try:
             b = ablauf.bohrungen_uebernehmen(ap, id, ein.seite, ein.auswahl)
+        except (lp.PdfFehler, zo.ZuordnungFehler) as e:
+            return JSONResponse({"befunde": getattr(e, "befunde", None) or [str(e)]}, status_code=422)
+        basis = f"/api/thema/bohrungen/datei/{id}/ergebnis"
+        return JSONResponse({"bericht": b, "downloads": {art: f"{basis}/{art}" for art in ARTEN}})
+
+    # --- Lageplan aus PDF (Thema bohrungen) -------------------------------------------------------------------
+    @app.get("/api/lageplan/pdf/{id}")
+    def lageplan_analyse(id: str, seite: int = 0) -> dict:
+        pdf_pruefen(id, "bohrungen")
+        try:
+            return ablauf.lageplan_ansicht(ap, id, seite) | {
+                "bild": f"/api/lageplan/pdf/{id}/bild?seite={seite}",
+                "datei": {"id": id, "name": ap.eingabe_meta("bohrungen", id)["name"]}}
+        except lp.PdfFehler as e:
+            raise _fehler(e, 422) from e
+
+    @app.get("/api/lageplan/pdf/{id}/bild")
+    def lageplan_bild(id: str, seite: int = 0) -> Response:
+        pdf_pruefen(id, "bohrungen")
+        try:
+            png, zoom = ablauf.pdf_bild(ap, id, seite, "bohrungen")
+        except (lp.PdfFehler, IndexError, ValueError) as e:
+            raise _fehler(e, 422) from e
+        return Response(png, media_type="image/png", headers={"x-zoom": str(zoom)})
+
+    @app.get("/api/lageplan/pdf/{id}/ausschnitt")
+    def lageplan_ausschnitt(id: str, x0: float, y0: float, x1: float, y1: float, seite: int = 0) -> Response:
+        pdf_pruefen(id, "bohrungen")
+        if not (x1 > x0 and y1 > y0) or max(x1 - x0, y1 - y0) > 2000:
+            raise _fehler("Ausschnitt: x0 < x1, y0 < y1, hoechstens 2000 pt", 400)
+        daten, _ = ap.eingabe("bohrungen", id)
+        try:
+            png = lp.ausschnitt_png(daten, seite, (x0, y0, x1, y1))
+        except (lp.PdfFehler, IndexError, ValueError) as e:
+            raise _fehler(e, 422) from e
+        return Response(png, media_type="image/png")
+
+    @app.post("/api/lageplan/pdf/{id}/uebernehmen")
+    def lageplan_uebernehmen(id: str, ein: LageplanUebernahme) -> JSONResponse:
+        pdf_pruefen(id, "bohrungen")
+        try:
+            b = ablauf.lageplan_uebernehmen(ap, id, ein.seite, ein.reihe, ein.auswahl)
         except (lp.PdfFehler, zo.ZuordnungFehler) as e:
             return JSONResponse({"befunde": getattr(e, "befunde", None) or [str(e)]}, status_code=422)
         basis = f"/api/thema/bohrungen/datei/{id}/ergebnis"

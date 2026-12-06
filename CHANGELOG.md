@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0 – 2026-12-06
+
+- **Lageplan as PDF** ([docs/06 §2.5](docs/06_project_section_and_model.md), GT21): uploaded to the Thema
+  `bohrungen`; station series by CAD layer and font size (several stationings and a band of the height plan shown, the
+  one fitting the Längsschnitt proposed, labels that do not fit named); the axis as the line crossing the ticks at a
+  fixed distance (the tick on the label's layer when two stationings overlap, the line at the tick's inner end or
+  middle when the tube crosses as often), followed between the marks along the drawn line and continued by the scale
+  or the tangent where marked; borehole symbols by their reference line (with a bend, or drawn as a narrow area) or
+  beside the code, circles and triangles filled or outlined, the crosshair as the point; station, offset and
+  uncertainty per code, `(entfallen)` and far-away codes marked and not chosen by default. The page shows the plan with
+  the axis and the points, a high-resolution crop per point and the table; taken over on a click.
+- Bohrungen from several sources: the more precise station holds (Lageplan before a label in the Längsschnitt), the
+  other is noted when they disagree beyond both uncertainties.
+- Data Dictionary 0.2.2: Thema `bohrungen` also accepts `pdf` (Lageplan).
+- Synthetic `p00.lageplan_pdf()` for tests and the demo.
+
 ## 0.4.0 – 2026-12-05
 
 - Längsschnitt with **colour areas** ([docs/06 §2.3](docs/06_project_section_and_model.md), GT18): the layers drawn as

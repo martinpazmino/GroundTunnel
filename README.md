@@ -35,6 +35,10 @@ More in [docs/01 Ground Family](docs/01_ground_family.md).
 - **Farbflächen und Bohrungen aus dem Längsschnitt** (0.4): layers drawn as colour areas read as a raster with their
   names from the legend (a colour shared by several legend entries stays marked until named); boreholes labelled in
   the section with their station and its uncertainty ([docs/06 §2.3–2.4](docs/06_project_section_and_model.md)).
+- **Lageplan** (0.5): station and offset of every borehole and sounding from the stationing of the axis in a Lageplan
+  as PDF (series by layer, axis followed through curves, symbol by its reference line and crosshair), several
+  stationings shown and the fitting one proposed, every doubtful point marked; the more precise station holds
+  ([docs/06 §2.5](docs/06_project_section_and_model.md)).
 - Next: stop classes and labels from shift logs and face mapping (E2), the package for Ground ML (E4), roadmap in
   [docs/01 §5](docs/01_ground_family.md).
 

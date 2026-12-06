@@ -31,7 +31,7 @@ python -m groundtunnel vorschlag tbm_sensoren export.xlsx [--blatt Daten] [--kop
 | `projekt` | not a table: the form of the project and the TBM ([06 §1](06_project_section_and_model.md)) | Projektcode, Baugrund, TBM-Typ, Ausbruchdurchmesser, Ringbreite | — |
 | `trasse` | one point of the Trassenachse | Station + Rechtswert + Hochwert | Station unique, increasing |
 | `laengsschnitt` | one station of the section; also from a vectorised PDF ([06 §2](06_project_section_and_model.md)) | Station + a Schichtbasis, or Station + Achse, or Station + Firste + Sohle | Station unique, increasing |
-| `bohrungen` | one borehole | Bohrung + Station, or Bohrung + Rechtswert + Hochwert, or Bohrung + Ansatzhöhe (position from another entry) | Bohrung unique |
+| `bohrungen` | one borehole; also from a Lageplan as PDF ([06 §2.5](06_project_section_and_model.md)) | Bohrung + Station, or Bohrung + Rechtswert + Hochwert, or Bohrung + Ansatzhöhe (position from another entry) | Bohrung unique |
 | `bohrprofile` | one layer of a borehole | Bohrung + Tiefe bis | — |
 | `tbm_sensoren` | one time step of the TBM log | Zeit, or Ring, or Station | Zeit increasing |
 | `ringbau` | one built ring | Ring | Ring unique, increasing |
@@ -219,8 +219,8 @@ user sees why. GroundTunnel does not read the IFC yet (E3 places it on the Trass
 ## 10. Limits and next steps
 
 - `.xls`, PDF shift logs and photos of the Ortsbrust are not read (E1 reads tables); a PDF shift log needs an
-  extraction stage of its own, as in GroundModel. The Längsschnitt is the exception: a vectorised PDF is read
-  ([06 §2.2](06_project_section_and_model.md)).
+  extraction stage of its own, as in GroundModel. The Längsschnitt and the Lageplan are the exceptions: a vectorised
+  PDF is read ([06 §2.2](06_project_section_and_model.md), [§2.5](06_project_section_and_model.md)).
 - One file is one Thema; a workbook with sensor data and ring data on two sheets is uploaded twice.
 - The per-ring dataset and the borehole windows are [07](07_ring_table_and_windows.md); labels from shift logs and
   face mapping are the next part of E2 ([01](01_ground_family.md)).

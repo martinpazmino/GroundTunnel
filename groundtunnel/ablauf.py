@@ -18,6 +18,7 @@ from . import __version__
 from . import auswertung as aw
 from . import laengsschnitt as lsm
 from . import laengsschnitt_pdf as lp
+from . import lageplan as lpl
 from .laengsschnitt_flaechen import Flaechenschnitt, farbe_von
 from . import modell as md
 from . import normalisieren as nz
@@ -156,12 +157,12 @@ def bohrungen_uebernehmen(ap: Arbeitsplatz, id: str, seite: int, auswahl: list[s
     return e.bericht
 
 
-def pdf_bild(ap: Arbeitsplatz, id: str, seite: int = 0) -> tuple[bytes, float]:
-    cache = ap.zwischenablage("laengsschnitt", id, f"seite-{seite}.png")
-    zoom_datei = ap.zwischenablage("laengsschnitt", id, f"seite-{seite}.zoom")
+def pdf_bild(ap: Arbeitsplatz, id: str, seite: int = 0, thema: str = "laengsschnitt") -> tuple[bytes, float]:
+    cache = ap.zwischenablage(thema, id, f"seite-{seite}.png")
+    zoom_datei = ap.zwischenablage(thema, id, f"seite-{seite}.zoom")
     if cache.is_file() and zoom_datei.is_file():
         return cache.read_bytes(), float(zoom_datei.read_text())
-    daten, _ = ap.eingabe("laengsschnitt", id)
+    daten, _ = ap.eingabe(thema, id)
     png, zoom = lp.seite_png(daten, seite)
     cache.write_bytes(png)
     zoom_datei.write_text(str(zoom))
@@ -201,6 +202,73 @@ def pdf_uebernehmen(ap: Arbeitsplatz, id: str, seite: int, rollen: dict, unterst
     if ls.schichten and ls.schichten[-1].basis is None:
         e.bericht["quelle_pdf"]["unterste"] = ls.schichten[-1].name
     ap.ergebnis_speichern("laengsschnitt", id, e)
+    return e.bericht
+
+
+# --- Lageplan als PDF (Thema bohrungen) ---------------------------------------------------------------------------
+def _laengsschnitt_bereich(ap: Arbeitsplatz) -> tuple[float, float] | None:
+    """Stationsbereich des zuletzt uebernommenen Laengsschnitts (fuer den Vorschlag der Stationsreihe)."""
+    e = ap.ergebnisse("laengsschnitt")
+    if not e:
+        return None
+    st = pd.read_parquet(e[-1][2], columns=["station"])["station"].dropna()
+    return (float(st.min()), float(st.max())) if len(st) else None
+
+
+def lageplan_ansicht(ap: Arbeitsplatz, id: str, seite: int = 0) -> dict:
+    """Stationsreihen, Achse und Aufschluesse eines Lageplans (docs/06 §2.5); zwischengespeichert je Seite."""
+    daten, meta = ap.eingabe("bohrungen", id)
+    if meta["endung"] != ".pdf":
+        raise lp.PdfFehler("keine PDF-Datei")
+    bereich = _laengsschnitt_bereich(ap)
+    cache = ap.zwischenablage("bohrungen", id, f"lageplan-{seite}.json")
+    if cache.is_file():
+        gespeichert = json.loads(cache.read_text(encoding="utf-8"))
+        if gespeichert.get("_version") == __version__ and gespeichert.get("_bereich") == (list(bereich) if bereich else None):
+            return gespeichert
+    ansicht = lpl.analysieren(daten, seite, bereich).als_dict()
+    ansicht["laengsschnitt_bereich"] = list(bereich) if bereich else None
+    ansicht["_bereich"] = list(bereich) if bereich else None
+    ansicht["_version"] = __version__
+    _json(cache, ansicht)
+    return ansicht
+
+
+def lageplan_uebernehmen(ap: Arbeitsplatz, id: str, seite: int, reihe: str, auswahl: list[str] | None = None) -> dict:
+    """Die gewaehlten Aufschluesse einer Stationsreihe als Thema bohrungen (Kennung, Station, Versatz). Jede Station
+    ist mit ihrer Unsicherheit markiert; "entfallen", weit neben der Achse und fortgeschriebene Stationen ebenso.
+    Ohne Auswahl: alle ausser den entfallenen und den weit neben der Achse."""
+    ansicht = lageplan_ansicht(ap, id, seite)
+    if reihe not in ansicht["bohrungen"]:
+        raise lp.PdfFehler(f"keine Stationsreihe {reihe} im Plan")
+    liste = ansicht["bohrungen"][reihe]
+    if auswahl is not None:
+        fehlt = sorted(set(auswahl) - {b["bohrung_id"] for b in liste})
+        if fehlt:
+            raise lp.PdfFehler(f"nicht im Lageplan: {', '.join(fehlt)}")
+        liste = [b for b in liste if b["bohrung_id"] in set(auswahl)]
+    else:
+        liste = [b for b in liste if not b["entfallen"] and not b["weit"]]
+    if not liste:
+        raise lp.PdfFehler("keine Bohrung gewählt")
+    r = next(x for x in ansicht["reihen"] if x["id"] == reihe)
+    meta = ap.eingabe_meta("bohrungen", id)
+    t = Rohtabelle(meta["name"], id, [], None, 1, None, 2,
+                   [Spalte(0, "bohrung_id", "bohrung_id", None, []), Spalte(1, "station", "station", "m", []),
+                    Spalte(2, "versatz", "versatz", "m", [])],
+                   [[b["bohrung_id"], float(b["station"]), float(b["versatz"])] for b in liste])
+    e = nz.anwenden(t, "bohrungen", [zo.Zuordnung(0, "bohrung_id"), zo.Zuordnung(1, "station", "m"),
+                                     zo.Zuordnung(2, "versatz", "m")], ap.w)
+    for i, b in enumerate(liste):
+        _markieren(e, i, "unsicher", "station", f"±{b['unsicherheit']:g} m (Symbol im Lageplan, {b['symbol']})")
+        if b["entfallen"]:
+            _markieren(e, i, "entfallen", "bohrung_id", "im Lageplan als entfallen bezeichnet")
+        if b.get("hinweis"):
+            _markieren(e, i, "hinweis", "station", b["hinweis"])
+    e.bericht["quelle_pdf"] = {"art": "lageplan", "datei": meta["name"], "id": id, "seite": seite + 1,
+                               "reihe": reihe, "ebene": r["ebene"], "massstab_m_je_pt": r["massstab_m_je_pt"],
+                               "abweichung_m": r["abweichung_m"]}
+    ap.ergebnis_speichern("bohrungen", id, e)
     return e.bericht
 
 

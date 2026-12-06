@@ -168,6 +168,53 @@ at the outer ring diameter and the axis from the dashes within 15 cm, the ten bo
 uncertainty (`tests/test_laengsschnitt_flaechen.py`). Not read: hatching (it is what tells apart units that share a
 colour), text inside the areas as unit names.
 
+### 2.5 Lageplan: station and offset of the boreholes
+
+Without coordinates the most exact position of a borehole is its symbol in the **Lageplan**, measured against the
+stationing of the axis (GT21). A Lageplan as PDF is uploaded to the Thema `bohrungen` (format `pdf`,
+`groundtunnel/lageplan.py`) and read in three steps:
+
+1. **Station series**: labels such as `0+100.000`, grouped by CAD layer (when the PDF carries layers) and font size,
+   ordered by station, with the spacing of two labels fitting the station difference (one scale, ±10 %). A label
+   that does not fit is named, not dropped silently. A plan often carries several series (new and old stationing, a
+   band of the height plan); all are shown and the one whose range fits the Längsschnitt of the project is proposed.
+2. **Axis**: every label stands on its station tick, a straight line in the writing direction; when two series draw
+   their ticks almost at the same place, the tick on the label's layer counts, else the one closest to the label.
+   The axis is the line style (colour, width, layer) that crosses the ticks at a fixed distance from the labels;
+   when the tube or another line of the drawing crosses as often, the one at the inner end or the middle of the tick
+   counts (a station tick starts at the axis or stands centred on it). Each crossing is a point of the axis with a
+   known station; two lines of the axis style side by side are told apart by the straight line between the
+   unambiguous neighbours. Between two points the **drawn axis line is followed** (shortest way along lines of that
+   style, small gaps of a dashed line bridged), so the station runs with the arc length through a curve; a point that
+   does not fit the scale of the rest is named and not used. Where the line cannot be followed the chord counts and
+   this is marked (`sehnen`); before the first and after the last fitting mark the station is continued along the line
+   by the scale (`fortgeschrieben`, marked), beyond the end of the drawn line along its tangent (marked).
+3. **Exploration points**: the codes as in the Längsschnitt (§2.4). A label block is the code and the lines of the same
+   colour right below it (`+ GWM`, `(entfallen)`). The symbol is the end of a reference line (a polyline in the code's
+   colour, also drawn as a narrow filled area, starting at the block), else the nearest symbol beside it (in the code's
+   colour when it is coloured). A symbol is a circle, triangle or square, filled or only outlined; touching parts of
+   one colour are one symbol, white-only shapes (masks behind labels) and narrow filled areas are none. Its point is
+   the crossing of its **crosshair** when it has one, else its centre. Station and **offset** (right of increasing
+   station positive) are the projection of that point on the axis; the uncertainty is two points of the drawing in
+   metres plus the largest deviation of the axis points from the scale. A code found several times counts where it
+   is closest to the axis; `(entfallen)` is marked and not chosen by default; a point farther from the axis than three
+   times the label distance is marked *vermutlich eine andere Ansicht* and not chosen by default.
+
+The page shows the series to choose from, the plan with the axis as read and every point, a high-resolution crop
+around the chosen point, and the table. *Als Bohrungen übernehmen* writes Kennung, station and offset as the Thema
+`bohrungen`, every station marked `unsicher:station=±… m (Symbol im Lageplan, …)` and the notes kept. When a borehole
+also has a station from the Längsschnitt labels, the more precise one holds and the other is noted when they disagree
+beyond both uncertainties ([07 §2](07_ring_table_and_windows.md)).
+
+Measured on the synthetic P00 plan (`p00.lageplan_pdf`, scale 1:2500, an 800-m curve, an old stationing 6 m off on
+another layer with its own ticks, a band without axis, a misplaced label, the tube in the style of the axis, a
+second line 1.2 m beside the axis, circles and triangles with crosshairs, a reference line with a bend and one drawn as
+a filled area, a white mask, a black borehole next to a blue sounding, `(entfallen)`, a repeated and a far-away code):
+the new stationing proposed, axis deviation below 0.2 m, every station and offset within 0.3 m of the truth, the
+misplaced label, `(entfallen)` and the far-away code marked (`tests/test_lageplan.py`, with an ablation of each rule).
+A real CAD plan was checked against the labels of its own Längsschnitt outside the repository (project data and
+figures stay out, GT7); a large plan takes some seconds to read.
+
 ## 3. Axis and position of the rings
 
 `achse.py` (GT14). **Height of the axis** (Gradiente), first available of: surveyed ring coordinates (Thema
@@ -229,6 +276,10 @@ dictionary (CSV) is linked in the footer.
 | `POST /api/laengsschnitt/pdf/{id}/flaechen` | take over the colour areas of a page as the ground `{seite, namen: {colour: name}, ignorieren: [colour]}` (§2.3); 422 for a colour not on the page or when every colour is ignored |
 | `DELETE /api/laengsschnitt/pdf/{id}/flaechen` | discard the taken-over colour areas of that PDF |
 | `POST /api/laengsschnitt/pdf/{id}/bohrungen` | take over labelled boreholes `{seite, auswahl?}` as Thema `bohrungen`, stations marked uncertain (§2.4); 422 when none is chosen |
+| `GET /api/lageplan/pdf/{id}` | analysis of a Lageplan uploaded to `bohrungen` (`?seite=`): series with axis, proposal, exploration points per series (§2.5) |
+| `GET /api/lageplan/pdf/{id}/bild` | the page of the Lageplan as PNG (cached in the workspace) |
+| `GET /api/lageplan/pdf/{id}/ausschnitt` | a crop `?x0=&y0=&x1=&y1=` (PDF points, at most 2000) in high resolution, to check a symbol |
+| `POST /api/lageplan/pdf/{id}/uebernehmen` | take over `{seite, reihe, auswahl?}` as Thema `bohrungen` (station, offset, marks); without `auswahl` all but *entfallen* and far away; 422 for an unknown series or code |
 
 ## 6. P00 and the demo
 
@@ -247,6 +298,9 @@ The tests use the same drive.
 - Colour areas without CAD layers are read by colour only: units that share a colour and differ by hatching stay one
   ambiguous class until the user names them; a borehole station read from a label is only as good as half the label
   width.
+- The Lageplan reader needs a stationing with ticks and the axis drawn as lines; symbols without a code nearby and
+  codes written in another way than §2.4 are not found; a plan with a station equation (two stationings on one axis)
+  shows the marks that do not fit as named, not as a second scale. Scanned plans are not read.
 - The model is straightened and representative: it shows the order and thickness of the layers along the drive, not
   the ground beside a curve. Lateral variation is not modelled (each layer is the same across the width).
 - Ground Model's own package (IFC with boreholes) is checked and kept ([04](04_ground_package.md)) but not yet read

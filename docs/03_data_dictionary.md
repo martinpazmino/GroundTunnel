@@ -240,4 +240,7 @@ aliases that are unambiguous (rule 4), the Themen, its class and its role.
 |---|---|---|
 | 0.1.0 | 2026-12-05 | 6 Themen, 55 Größen |
 | 0.2.0 | 2026-12-05 | Class and role per Größe, source and time base per Thema, data catalogue (CSV); new Themen Projekt und TBM, Längsschnitt, Bohrungen, Bohrprofile and the result tables Ringtabelle and Bohrungsfenster; dimensions `leistung`, `kraftindex`, `momentindex`, unit MJ/m³ |
-| 0.2.1 | 2026-12-05 | Bohrungen: a head table with Ansatzhöhe but no position is accepted (`bohrung_id` + `gok_hoehe`); the station then comes from another entry of the same borehole, e.g. the Längsschnitt labels ([07 §2](07_ring_table_and_windows.md)) | Propose it in a pull request; the check and the tests must pass.
+| 0.2.1 | 2026-12-05 | Bohrungen: a head table with Ansatzhöhe but no position is accepted (`bohrung_id` + `gok_hoehe`); the station then comes from another entry of the same borehole, e.g. the Längsschnitt labels ([07 §2](07_ring_table_and_windows.md)) |
+| 0.2.2 | 2026-12-06 | Bohrungen also from a Lageplan as PDF (format `pdf`): station and offset of each borehole symbol from the stationing of the axis ([06 §2.5](06_project_section_and_model.md)) |
+
+Propose a change in a pull request; the check and the tests must pass.

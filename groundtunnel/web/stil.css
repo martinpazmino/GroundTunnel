@@ -114,3 +114,12 @@ legend { font-weight: 600; padding: 0 6px; }
 .viewer-info dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 6px 0; }
 .viewer-info dt { color: var(--leise); }
 .viewer-info dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Lageplan (docs/06 §2.5) */
+.reihen { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.reihen .chip { cursor: pointer; }
+.lp-detail { display: grid; grid-template-columns: minmax(0, 420px) 1fr; gap: 14px; align-items: start; margin-bottom: 12px; }
+.lp-ausschnitt { width: 100%; height: auto; border: 1px solid var(--linie); border-radius: 10px; background: #fff; }
+.lp-tabelle tbody tr { cursor: pointer; }
+.lp-tabelle tbody tr.gewaehlt { background: var(--karte); outline: 2px solid var(--linie); }
+@media (max-width: 700px) { .lp-detail { grid-template-columns: 1fr; } }

@@ -673,6 +673,19 @@ def seite_png(daten: bytes, seite: int = 0, max_pixel: int = 2400) -> tuple[byte
         return pix.tobytes("png"), zoom
 
 
+def ausschnitt_png(daten: bytes, seite: int, clip: tuple[float, float, float, float], max_pixel: int = 1200
+                   ) -> bytes:
+    """Ein Ausschnitt der Seite (PDF-Punkte x0, y0, x1, y1) in hoher Aufloesung, z. B. um ein Symbol zu pruefen."""
+    pymupdf = _pymupdf()
+    with pymupdf.open(stream=daten, filetype="pdf") as doc:
+        page = doc[seite]
+        r = pymupdf.Rect(*clip) & page.rect
+        if r.is_empty or r.width < 1 or r.height < 1:
+            raise PdfFehler("Ausschnitt ausserhalb der Seite")
+        zoom = min(8.0, max_pixel / max(r.width, r.height))
+        return page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=r, alpha=False).tobytes("png")
+
+
 def uebernehmen(analyse: Analyse, rollen: dict[str, dict], station: Gerade | None = None,
                 hoehe: Gerade | None = None, unterste: str | None = None) -> Laengsschnitt:
     """Laengsschnitt aus den bestaetigten Rollen {Kandidat: {rolle, name}}; gleiche Rolle/Name wird vereinigt."""

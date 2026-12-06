@@ -53,17 +53,25 @@ def _zahl(v) -> float | None:
 
 
 def _ergaenzen(b: Bohrung, z: pd.Series) -> None:
-    """Eine weitere Angabe derselben Bohrung (z. B. Kopfdaten aus dem Gutachten, Station aus dem Laengsschnitt-PDF):
-    sie fuellt, was fehlt; widerspricht sie, gilt die erste Angabe und der Widerspruch wird vermerkt."""
+    """Eine weitere Angabe derselben Bohrung (z. B. Kopfdaten aus dem Gutachten, Station aus dem Laengsschnitt-PDF
+    oder dem Lageplan): sie fuellt, was fehlt. Bei der Station gilt die genauere Angabe (eine Station ohne
+    Unsicherheit vor einer ungefaehren, ±4 m aus dem Lageplan vor ±26 m aus einer Beschriftung im Laengsschnitt); die
+    andere wird vermerkt, wenn sie ausserhalb der Unsicherheiten liegt. Sonst gilt die erste Angabe und ein
+    Widerspruch wird vermerkt."""
     st, v, gok = _zahl(z.get("station")), _zahl(z.get("versatz")), _zahl(z.get("gok_hoehe"))
     if st is not None:
         m = _UNSICHER.search(str(z.get("_pruefung") or ""))
+        u = float(m.group(1).replace(",", ".")) if m else None
+        quelle = f"ungefähr (±{u:g} m): {m.group(2).strip()}" if m else "Tabelle"
         if b.station is None:
-            b.station = st
-            b.station_unsicher = float(m.group(1).replace(",", ".")) if m else None
-            b.quelle_station = f"ungefähr (±{b.station_unsicher:g} m): {m.group(2).strip()}" if m else "Tabelle"
-        elif abs(st - b.station) > max(0.5, b.station_unsicher or 0.0, float(m.group(1).replace(",", ".")) if m else 0.0):
-            b.hinweise.append(f"weitere Angabe mit Station {st:.1f} m nicht verwendet")
+            b.station, b.station_unsicher, b.quelle_station = st, u, quelle
+        else:
+            genauer = (u or 0.0) < (b.station_unsicher or 0.0)
+            if abs(st - b.station) > max(0.5, (b.station_unsicher or 0.0) + (u or 0.0)):
+                verworfen = (b.station, b.quelle_station) if genauer else (st, quelle)
+                b.hinweise.append(f"weitere Angabe mit Station {verworfen[0]:.1f} m ({verworfen[1]}) nicht verwendet")
+            if genauer:
+                b.station, b.station_unsicher, b.quelle_station = st, u, quelle
     if v is not None:
         if b.versatz is None:
             b.versatz = v

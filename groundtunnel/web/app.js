@@ -2,7 +2,7 @@
 // Ohne Bibliotheken (das 3D-Modell laedt three.js aus /static/vendor); Texte immer ueber textContent.
 "use strict";
 
-const zustand = { wb: null, stand: null, thema: null, vorschau: null, ergebnis: null, pdf: null };
+const zustand = { wb: null, stand: null, thema: null, vorschau: null, ergebnis: null, pdf: null, lageplan: null };
 const MODELL = { id: "modell", name: "3D-Modell", name_en: "3D model" };
 const $ = (id) => document.getElementById(id);
 
@@ -94,6 +94,7 @@ function themaZeigen() {
   } else if (t.ist_tabelle) {
     kopf.append(dateiListe(t), ablage(t));
     if (zustand.pdf && t.id === "laengsschnitt") kopf.append(pdfBlock());
+    if (zustand.lageplan && t.id === "bohrungen") kopf.append(lageplanBlock());
     if (zustand.vorschau && zustand.vorschau.thema === t.id && !zustand.vorschau.pdf) kopf.append(zuordnungsBlock(t));
     if (zustand.ergebnis && zustand.ergebnis.thema === t.id) kopf.append(ergebnisBlock(zustand.ergebnis.bericht, zustand.ergebnis.downloads));
     kopf.append(groessenBlock(t));
@@ -117,7 +118,7 @@ function dateiListe(t) {
       el("div", { klasse: "aktionen" },
         d.abgeleitet ? null : d.name.toLowerCase().endsWith(".pdf")
           ? el("button", { klasse: "knopf zweit klein", type: "button", text: d.uebernommen ? "PDF erneut auswerten" : "PDF auswerten",
-            onclick: () => pdfLaden(d.id) })
+            onclick: () => (t.id === "bohrungen" ? lageplanLaden(d.id) : pdfLaden(d.id)) })
           : el("button", { klasse: "knopf zweit klein", type: "button", text: d.uebernommen ? "Zuordnung ansehen" : "Zuordnen",
             onclick: () => vorschauLaden(t.id, d.id) }),
         d.uebernommen ? el("a", { klasse: "knopf zweit klein", href: `${basis}/ergebnis/parquet`, text: "Parquet" }) : null,
@@ -355,7 +356,7 @@ async function hochladen(thema, datei) {
     zustand.vorschau = await api(`/api/thema/${thema}/datei`, { method: "POST", body: fd });
     zustand.ergebnis = null;
     await standLaden();
-    if (zustand.vorschau.pdf) return pdfLaden(zustand.vorschau.datei.id);
+    if (zustand.vorschau.pdf) return thema === "bohrungen" ? lageplanLaden(zustand.vorschau.datei.id) : pdfLaden(zustand.vorschau.datei.id);
     themaZeigen();
     $("zuordnung").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (e) { meldung(e.message, true); }
@@ -411,7 +412,7 @@ async function standLaden() {
 function route() {
   const h = location.hash.slice(1);
   const neu = h === "modell" || zustand.wb.themen.some((t) => t.id === h) ? h : zustand.wb.themen[0].id;
-  if (neu !== zustand.thema) { zustand.vorschau = null; zustand.ergebnis = null; zustand.pdf = null; }
+  if (neu !== zustand.thema) { zustand.vorschau = null; zustand.ergebnis = null; zustand.pdf = null; zustand.lageplan = null; }
   zustand.thema = neu;
   navigation();
   themaZeigen();

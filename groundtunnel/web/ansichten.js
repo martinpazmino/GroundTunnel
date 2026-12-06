@@ -280,6 +280,101 @@ function bohrungenBlock(a) {
     el("div", { klasse: "leiste" }, knopf), befunde);
 }
 
+// ---- Lageplan als PDF: Station und Versatz der Aufschlüsse (docs/06 §2.5) ----------------------------------
+async function lageplanLaden(id) {
+  try {
+    meldung("Lese den Lageplan … (ein großer Plan braucht einige Sekunden)");
+    zustand.lageplan = await api(`/api/lageplan/pdf/${id}`);
+    zustand.lageplan.reihe = zustand.lageplan.vorschlag;
+    zustand.lageplan.gewaehlt = null;
+    zustand.vorschau = null;
+    meldung("");
+    if (location.hash !== "#bohrungen") location.hash = "bohrungen";
+    themaZeigen();
+    $("lageplan").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) { meldung(e.message, true); }
+}
+
+function lageplanBlock() {
+  const a = zustand.lageplan;
+  const block = el("div", { klasse: "block", id: "lageplan" }, el("h3", { text: `Lageplan aus PDF: ${a.datei.name}` }));
+  for (const h of a.hinweise) block.append(el("p", { klasse: "hinweis", text: "⚑ " + h }));
+  if (!a.reihen.length) return block;
+  // Stationsreihen: eine wählen (vorgeschlagen: die zum Längsschnitt passt)
+  const reihenWahl = el("div", { klasse: "reihen" });
+  for (const r of a.reihen) {
+    const knopf = el("input", { type: "radio", name: "lp-reihe", value: r.id, checked: r.id === a.reihe,
+      onchange: () => { a.reihe = r.id; a.gewaehlt = null; themaZeigen(); } });
+    const achse = r.achsenpunkte >= 2 && !r.hinweise.some((h) => h.startsWith("Achse nicht gefunden"));
+    reihenWahl.append(el("label", { klasse: "chip" + (achse ? "" : " warn") }, knopf, " ",
+      el("b", { text: r.ebene || "ohne Ebene" }),
+      ` · ${r.anzahl} Stationen ${fmt(r.bereich[0], 0)}–${fmt(r.bereich[1], 0)} m · `
+      + (achse ? `Abweichung ≤ ${fmt(r.abweichung_m, 2)} m, ${fmt(r.massstab_m_je_pt, 3)} m/pt` : "keine Achse")
+      + (r.id === a.vorschlag ? " · vorgeschlagen" : "")));
+  }
+  block.append(el("p", { klasse: "leise", text: a.laengsschnitt_bereich
+    ? `Längsschnitt im Projekt: Station ${fmt(a.laengsschnitt_bereich[0], 0)}–${fmt(a.laengsschnitt_bereich[1], 0)} m. Vorgeschlagen ist die Reihe, die dazu passt.`
+    : "Noch kein Längsschnitt übernommen: vorgeschlagen ist die Reihe mit den meisten Achsenpunkten." }), reihenWahl);
+  const r = a.reihen.find((x) => x.id === a.reihe);
+  for (const h of r.hinweise) block.append(el("p", { klasse: "hinweis", text: "⚑ " + h }));
+  const liste = a.bohrungen[r.id] || [];
+  // Plan mit Achse und den gefundenen Punkten
+  const farbeVon = (b) => (b.entfallen ? "#9a948e" : b.weit ? "#a26b00" : "#b3261e");
+  const ganz = `0 0 ${a.breite} ${a.hoehe}`;
+  const plan = svg("svg", { viewBox: ganz, klasse: "pdf-bild lp-plan", role: "img", "aria-label": "Lageplan mit Achse und Aufschlüssen" });
+  plan.append(svg("image", { href: a.bild, x: 0, y: 0, width: a.breite, height: a.hoehe }));
+  if (r.achse_pdf.length >= 2) plan.append(svg("polyline", { points: r.achse_pdf.map((p) => p.join(",")).join(" "), fill: "none", stroke: "#1e63c9", "stroke-width": 2.5, "vector-effect": "non-scaling-stroke", "stroke-opacity": 0.8 }));
+  for (const b of liste) plan.append(svg("circle", { cx: b.pdf[0], cy: b.pdf[1], r: 6, fill: "none", stroke: farbeVon(b), "stroke-width": 2, "vector-effect": "non-scaling-stroke" }));
+  // Ausschnitt in hoher Auflösung um den gewählten Aufschluss
+  const detail = el("div", { klasse: "lp-detail" });
+  const zeigen = (b) => {
+    a.gewaehlt = b.bohrung_id;
+    for (const tr of tbody.children) tr.classList.toggle("gewaehlt", tr.dataset.id === b.bohrung_id);
+    const w = 160, h = 100, [x, y] = b.pdf;
+    const box = [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+    const bild = svg("svg", { viewBox: `${box[0]} ${box[1]} ${w} ${h}`, klasse: "lp-ausschnitt", role: "img", "aria-label": `Ausschnitt um ${b.bohrung_id}` });
+    bild.append(svg("image", { href: `/api/lageplan/pdf/${a.datei.id}/ausschnitt?seite=${a.seite}&x0=${box[0]}&y0=${box[1]}&x1=${box[2]}&y1=${box[3]}`, x: box[0], y: box[1], width: w, height: h }));
+    if (r.achse_pdf.length >= 2) bild.append(svg("polyline", { points: r.achse_pdf.map((p) => p.join(",")).join(" "), fill: "none", stroke: "#1e63c9", "stroke-width": 2, "vector-effect": "non-scaling-stroke", "stroke-opacity": 0.7 }));
+    bild.append(svg("circle", { cx: x, cy: y, r: 3.5, fill: "none", stroke: farbeVon(b), "stroke-width": 2.5, "vector-effect": "non-scaling-stroke" }));
+    detail.textContent = "";
+    detail.append(bild, el("div", {}, el("p", {}, el("b", { text: b.bohrung_id }), ` · Station ${fmt(b.station, 2)} m ± ${fmt(b.unsicherheit, 1)} m · Versatz ${fmt(b.versatz, 2)} m (rechts positiv)`),
+      el("p", { klasse: "leise", text: `Punkt: ${b.symbol}. Blau die Achse, wie sie gelesen wurde; der Kreis ist der Punkt, der auf sie projiziert wird.` }),
+      b.hinweis ? el("p", { klasse: "hinweis", text: "⚑ " + b.hinweis }) : null));
+  };
+  block.append(el("div", { klasse: "pdf-rahmen" }, plan), detail);
+  // Tabelle: gewählt sind alle außer den entfallenen und denen weit neben der Achse
+  const wahl = {};
+  const tbody = el("tbody");
+  for (const b of liste) {
+    const box = el("input", { type: "checkbox", checked: !b.entfallen && !b.weit, "aria-label": `${b.bohrung_id} übernehmen` });
+    wahl[b.bohrung_id] = box;
+    const tr = el("tr", { "data-id": b.bohrung_id, onclick: (e) => { if (e.target !== box) zeigen(b); } },
+      el("td", {}, box), el("td", { text: b.bohrung_id }), el("td", { text: `${fmt(b.station, 2)} m` }),
+      el("td", { text: `${fmt(b.versatz, 2)} m` }), el("td", { text: `± ${fmt(b.unsicherheit, 1)} m` }),
+      el("td", { text: b.symbol }), el("td", { text: [b.entfallen ? "entfallen" : "", b.hinweis].filter(Boolean).join("; ").replace(/^entfallen; im Plan als entfallen bezeichnet/, "entfallen") }));
+    tbody.append(tr);
+  }
+  const befunde = el("div", {});
+  const knopf = el("button", { klasse: "knopf", type: "button", id: "lageplan-uebernehmen", text: "Als Bohrungen übernehmen", onclick: async () => {
+    befunde.textContent = "";
+    try {
+      const auswahl = Object.entries(wahl).filter(([, b]) => b.checked).map(([k]) => k);
+      const res = await api(`/api/lageplan/pdf/${a.datei.id}/uebernehmen`, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ seite: a.seite, reihe: r.id, auswahl }) });
+      zustand.ergebnis = { thema: "bohrungen", bericht: res.bericht, downloads: res.downloads };
+      befunde.append(el("p", { klasse: "ok-text", text: `${res.bericht.zeilen.uebernommen} Aufschlüsse übernommen (Station und Versatz), jede Station mit ihrer Unsicherheit markiert. Kommt eine Bohrung auch aus dem Längsschnitt, gilt die genauere Station.` }));
+      await standLaden();
+    } catch (e) { befunde.append(el("ul", { klasse: "befunde" }, (e.befunde || [e.message]).map((x) => el("li", { text: x })))); }
+  } });
+  block.append(el("p", { klasse: "leise", text: "Station und Versatz sind die Projektion des Symbols (Schnitt des Fadenkreuzes, sonst die Mitte) auf die Achse der gewählten Reihe. Eine Zeile anklicken zeigt den Ausschnitt im Plan. Entfallene und weit neben der Achse liegende sind nicht gewählt." }),
+    el("div", { klasse: "tabelle-rahmen" }, el("table", { klasse: "lp-tabelle" },
+      el("thead", {}, el("tr", {}, ["", "Kennung", "Station", "Versatz", "Unsicherheit", "Punkt", "Hinweis"].map((h) => el("th", { text: h })))), tbody)),
+    el("div", { klasse: "leiste" }, knopf, el("button", { klasse: "knopf zweit", type: "button", text: "Schließen", onclick: () => { zustand.lageplan = null; themaZeigen(); } })), befunde);
+  const erst = liste.find((b) => b.bohrung_id === a.gewaehlt) || liste.find((b) => !b.entfallen && !b.weit);
+  if (erst) zeigen(erst);
+  return block;
+}
+
 // ---- Längsschnitt mit Tunnel, Bohrungen und Fenstern (SVG) -------------------------------------------------
 function laengsschnittSvg(an) {
   const B = 1000, H = 320, rand = { l: 48, r: 10, o: 10, u: 26 };

@@ -407,6 +407,169 @@ def laengsschnitt_flaechen_pdf(mehrdeutig: bool = False, ebenen: bool = False) -
     return puffer.getvalue()
 
 
+# --- Lageplan als PDF (docs/06 §2.5) -------------------------------------------------------------------------------
+LAGEPLAN_PT_JE_M = 1.134                     # M 1:2500
+LAGEPLAN_ALT = -6.0                          # alte Stationierung: 6 m gegen die neue verschoben
+LAGEPLAN_EXTRA = [("DS 1", 1452.0, -14.0)]   # blaue Sondierung neben einer schwarzen Bohrung
+LAGEPLAN_NUR_ANSICHT = "B 11"                # steht nur im Ausschnitt weit neben der Achse
+
+
+def _rechts(s: float) -> tuple[float, float]:
+    """Einheitsvektor rechts der Richtung steigender Station (im Grundriss, Hochwert nach Norden)."""
+    x, y = lage([s, s + 1.0])
+    dx, dy = float(x[1] - x[0]), float(y[1] - y[0])
+    n = math.hypot(dx, dy)
+    return dy / n, -dx / n
+
+
+def lageplan_wahr() -> dict[str, tuple[float, float]]:
+    """Station und Versatz jedes Aufschlusses im synthetischen Lageplan."""
+    return {bid: (s, v) for bid, s, v in BOHRUNGEN + LAGEPLAN_EXTRA}
+
+
+def lageplan_pdf() -> bytes:
+    """Ein Lageplan wie aus dem CAD (docs/06 §2.5): die Achse der Trasse mit Bogen (R = 800 m), daneben die Roehre;
+    ein Stueck einer zweiten Linie im Stil der Achse 1,2 m daneben; Stationsstriche je 100 m mit gedrehter
+    Beschriftung auf der Ebene `Stationierung` (eine davon, 1+050, 10 m falsch gesetzt) und eine alte Stationierung (6 m verschoben, bis 1+900) auf einer
+    anderen Ebene mit ihren eigenen Strichen fast an derselben Stelle; ein Band mit Stationen ohne Achse (wie im
+    Hoehenplan). Die Bohrungen als Kreis mit Fadenkreuz (halb gefuellt, violett), Kennung daneben; B4 mit einer
+    Bezugslinie mit Knick, B6 mit einer Bezugslinie als schmale Flaeche an der zweiten Zeile "+ GWM", B5 als Dreieck
+    nur im Umriss, B7 "(entfallen)", B8 als schwarzer Kreis neben der blauen Sondierung DS 1, eine weisse Maske hinter
+    einer Kennung, B9 ein zweites Mal und B 11 nur in einem Ausschnitt weit neben der Achse."""
+    import pymupdf
+    k = LAGEPLAN_PT_JE_M
+    sa, sb = S0 - RAND, S1 + RAND
+    ss = np.arange(sa, sb + 0.1, 5.0)
+    X, Y = lage(ss)
+    x_min, y_max = float(X.min()), float(Y.max())
+    breite = (float(X.max()) - x_min) * k + 300
+    hoehe = (y_max - float(Y.min())) * k + 700
+    doc = pymupdf.open()
+    page = doc.new_page(width=breite, height=hoehe)
+
+    def pdf(x, y) -> pymupdf.Point:
+        return pymupdf.Point(150 + (float(x) - x_min) * k, 150 + (y_max - float(y)) * k)
+
+    def punkt(s: float, v: float = 0.0) -> pymupdf.Point:
+        x, y = lage([s])
+        r = _rechts(s)
+        return pdf(float(x[0]) + v * r[0], float(y[0]) + v * r[1])
+
+    def links_pdf(s: float) -> tuple[float, float]:     # Einheitsvektor links der Achse in PDF-Koordinaten
+        a, b = punkt(s), punkt(s + 1.0)
+        t = (b.x - a.x, b.y - a.y)
+        n = math.hypot(*t)
+        return t[1] / n, -t[0] / n
+
+    ebene_achse, ebene_st, ebene_alt = doc.add_ocg("Achse"), doc.add_ocg("Stationierung"), doc.add_ocg("Stationierung 2019")
+    ebene_band, ebene_bohr = doc.add_ocg("Hoehenplan Band"), doc.add_ocg("Aufschluesse")
+    schwarz, violett, blau = (0, 0, 0), (0.75, 0.0, 1.0), (0.0, 0.0, 1.0)
+    page.draw_rect(pymupdf.Rect(20, 20, breite - 20, hoehe - 20), color=schwarz, width=1.0)
+    # Achse, Roehre (gleicher Stil und Ebene wie die Achse) und ein Stueck einer zweiten Linie 1,2 m daneben
+    page.draw_polyline([punkt(s) for s in ss], color=schwarz, width=0.72, oc=ebene_achse)
+    for v in (DURCHMESSER / 2, -DURCHMESSER / 2):
+        page.draw_polyline([punkt(s, v) for s in ss], color=schwarz, width=0.48, oc=ebene_achse)
+    page.draw_polyline([punkt(s, 1.2) for s in np.arange(1350.0, 1650.1, 5.0)], color=schwarz, width=0.72, oc=ebene_achse)
+
+    def stationsstrich(s: float, wert: float, oc, groesse: float = 8.0) -> None:
+        n = links_pdf(s)
+        p0 = punkt(s)
+        a = pymupdf.Point(p0.x - 4 * n[0], p0.y - 4 * n[1])
+        b = pymupdf.Point(p0.x + 40 * n[0], p0.y + 40 * n[1])
+        page.draw_line(a, b, color=schwarz, width=0.72, oc=oc)
+        text = f"{int(wert) // 1000}+{wert % 1000:07.3f}"
+        # Schrift laeuft vom Strich weg nach aussen, etwas neben seiner Verlaengerung
+        winkel = math.degrees(math.atan2(-n[1], n[0]))
+        q = pymupdf.Point(b.x + 4 * n[0] + 3 * -n[1] * -1, b.y + 4 * n[1] + 3 * n[0] * -1)
+        page.insert_text(q, text, fontsize=groesse, morph=(q, pymupdf.Matrix(winkel)), oc=oc)
+
+    for st in range(1000, 2001, 100):
+        stationsstrich(float(st), float(st), ebene_st)
+    stationsstrich(1040.0, 1050.0, ebene_st)             # falsch gesetzte Beschriftung: passt nicht zum Abstand
+    for st in range(1000, 1901, 100):                   # alte Stationierung: Wert st an der Stelle st + 6 m
+        stationsstrich(st + LAGEPLAN_ALT, float(st), ebene_alt)
+    # Band wie im Hoehenplan: Stationen auf einer Geraden im Massstab, ohne Striche
+    for st in range(1000, 2001, 100):
+        text = f"{st // 1000}+{st % 1000:03d}.000"
+        page.insert_text((150 + (st - sa) * k, hoehe - 260), text, fontsize=5, oc=ebene_band)
+
+    def kreis(c: pymupdf.Point, farbe, gefuellt: bool = True) -> None:
+        r = 6.0
+        page.draw_circle(c, r, color=farbe, width=0.72, oc=ebene_bohr)
+        if gefuellt:            # gefuellter Viertelkreis rechts oben, wie oft fuer Bohrungen
+            pts = [c] + [pymupdf.Point(c.x + r * math.cos(t), c.y - r * math.sin(t)) for t in np.linspace(0, math.pi / 2, 8)]
+            page.draw_polyline(pts + [c], color=None, fill=farbe, closePath=True, oc=ebene_bohr)
+        page.draw_line((c.x - 1.6 * r, c.y), (c.x + 1.6 * r, c.y), color=farbe, width=0.72, oc=ebene_bohr)
+        page.draw_line((c.x, c.y - 1.6 * r), (c.x, c.y + 1.6 * r), color=farbe, width=0.72, oc=ebene_bohr)
+
+    def dreieck(c: pymupdf.Point, farbe) -> None:
+        h = 11.0
+        ecken = [pymupdf.Point(c.x, c.y - 2 * h / 3), pymupdf.Point(c.x + h * 0.58, c.y + h / 3),
+                 pymupdf.Point(c.x - h * 0.58, c.y + h / 3)]
+        page.draw_polyline(ecken + [ecken[0]], color=farbe, width=0.72, oc=ebene_bohr)       # nur Umriss
+        page.draw_polyline([ecken[0], pymupdf.Point(c.x, c.y), pymupdf.Point(c.x, c.y + h / 3), ecken[2], ecken[0]][:3]
+                           + [ecken[0]], color=None, fill=farbe, closePath=True, oc=ebene_bohr)
+        page.draw_line((c.x - 9, c.y), (c.x + 9, c.y), color=farbe, width=0.72, oc=ebene_bohr)
+        page.draw_line((c.x, c.y - 10), (c.x, c.y + 8), color=farbe, width=0.72, oc=ebene_bohr)
+
+    def kennung(p_: pymupdf.Point, text: str, farbe, zeile2: str | None = None, maske: bool = False) -> pymupdf.Rect:
+        breite_t = pymupdf.get_text_length(text, fontsize=8)
+        if maske:
+            page.draw_rect(pymupdf.Rect(p_.x - 2, p_.y - 8, p_.x + breite_t + 2, p_.y + 3), color=None, fill=(1, 1, 1))
+        page.insert_text(p_, text, fontsize=8, color=farbe, oc=ebene_bohr)
+        if zeile2:
+            page.insert_text((p_.x, p_.y + 10), zeile2, fontsize=8, color=farbe, oc=ebene_bohr)
+        return pymupdf.Rect(p_.x, p_.y - 7, p_.x + breite_t, p_.y + (11 if zeile2 else 1))
+
+    for bid, s, v in BOHRUNGEN:
+        c = punkt(s, v)
+        if bid == "B4":                                 # Bezugslinie mit Knick zu einer entfernten Kennung
+            kreis(c, violett)
+            r = kennung(pymupdf.Point(c.x + 40, c.y - 40), bid, violett)
+            page.draw_polyline([pymupdf.Point(r.x1, r.y1 + 1.5), pymupdf.Point(r.x0, r.y1 + 1.5),
+                                pymupdf.Point(c.x + 5, c.y - 5)], color=violett, width=0.72, oc=ebene_bohr)
+        elif bid == "B5":
+            dreieck(c, violett)
+            kennung(pymupdf.Point(c.x + 12, c.y - 6), bid, violett)
+        elif bid == "B6":                               # Bezugslinie als schmale Flaeche an der zweiten Zeile
+            kreis(c, violett)
+            r = kennung(pymupdf.Point(c.x + 30, c.y + 34), bid, violett, zeile2="+ GWM")
+            a, b = pymupdf.Point(r.x0, r.y1 + 1.5), pymupdf.Point(c.x + 6, c.y + 6)
+            page.draw_polyline([a, b, pymupdf.Point(b.x + 0.5, b.y + 0.3), pymupdf.Point(a.x + 0.5, a.y + 0.3), a],
+                               color=None, fill=violett, closePath=True, oc=ebene_bohr)
+            page.draw_polyline([pymupdf.Point(r.x0, r.y1 + 1.5), pymupdf.Point(r.x1, r.y1 + 1.5),
+                                pymupdf.Point(r.x1, r.y1 + 2.0), pymupdf.Point(r.x0, r.y1 + 2.0)],
+                               color=None, fill=violett, closePath=True, oc=ebene_bohr)
+        elif bid == "B7":
+            kreis(c, violett)
+            kennung(pymupdf.Point(c.x + 12, c.y - 4), bid, violett, zeile2="(entfallen)")
+        elif bid == "B8":                               # schwarzer Kreis, links daneben die blaue Sondierung DS 1
+            kreis(c, schwarz)
+            kennung(pymupdf.Point(c.x + 11, c.y + 3), bid, schwarz)
+        elif bid == "B3":
+            kreis(c, violett)
+            kennung(pymupdf.Point(c.x + 12, c.y - 4), bid, violett, maske=True)
+        else:
+            kreis(c, violett)
+            kennung(pymupdf.Point(c.x + 12, c.y - 4), bid, violett)
+    for bid, s, v in LAGEPLAN_EXTRA:
+        c = punkt(s, v)
+        dreieck(c, blau)
+        kennung(pymupdf.Point(c.x - 40, c.y + 16), bid, blau)
+    # Ausschnitt weit neben der Achse (wie eine zweite Ansicht): B9 noch einmal und B 11 nur dort
+    y_aus = hoehe - 70
+    page.draw_rect(pymupdf.Rect(60, y_aus - 40, 360, y_aus + 30), color=schwarz, width=0.5)
+    for i, bid in enumerate(("B9", LAGEPLAN_NUR_ANSICHT)):
+        c = pymupdf.Point(110 + 120 * i, y_aus)
+        kreis(c, violett)
+        kennung(pymupdf.Point(c.x + 12, c.y - 4), bid, violett)
+    page.insert_text((breite - 420, hoehe - 30), "Lageplan P00 (synthetisch) – M 1:2500", fontsize=10)
+    puffer = io.BytesIO()
+    doc.save(puffer)
+    doc.close()
+    return puffer.getvalue()
+
+
 def dateien() -> dict[str, tuple[str, bytes]]:
     """Alle Eingaben von P00: Thema → (Dateiname, Inhalt)."""
     return {"laengsschnitt": ("P00_laengsschnitt.csv", laengsschnitt_csv()),

@@ -39,6 +39,8 @@ More in [docs/01 Ground Family](docs/01_ground_family.md).
   as PDF (series by layer, axis followed through curves, symbol by its reference line and crosshair), several
   stationings shown and the fitting one proposed, every doubtful point marked; the more precise station holds
   ([docs/06 §2.5](docs/06_project_section_and_model.md)).
+- **Export** (0.5): `python -m groundtunnel export --ziel <folder>` sorts the last run by kind (IFC, Fragments `.frag`,
+  JSON, CSV, Parquet) with a `LIESMICH.md` listing the sha256 of every file ([docs/06 §4.1](docs/06_project_section_and_model.md)).
 - Next: stop classes and labels from shift logs and face mapping (E2), the package for Ground ML (E4), roadmap in
   [docs/01 §5](docs/01_ground_family.md).
 

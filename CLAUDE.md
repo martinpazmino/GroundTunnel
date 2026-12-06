@@ -40,7 +40,9 @@ The Bachelorarbeit covers Ground Tunnel + Ground ML (GroundTwin as outlook).
 
 ## Commands
 - `python -m groundtunnel woerterbuch [--thema <id>]`, `python -m groundtunnel paket-pruefen <folder|manifest>`,
-  `python -m groundtunnel vorschlag <thema> <file>`, `python -m groundtunnel server [--port 8600 --arbeit <folder>]`.
+  `python -m groundtunnel vorschlag <thema> <file>`, `python -m groundtunnel server [--port 8600 --arbeit <folder>]`,
+  `python -m groundtunnel export --ziel <folder>` (ifc/, frag/, json/, csv/, parquet/; `.frag` via `werkzeuge/frag`,
+  once `npm ci` there).
 - Inputs by Thema (docs/02, GT11): `einlesen.py` (file → raw table), `werte.py` (values), `zuordnung.py` (proposal,
   never applied by itself), `normalisieren.py` (units of the dictionary, marks in `_pruefung`), `arbeitsplatz.py`
   (workspace `GROUNDTUNNEL_ARBEIT`, Zuordnungsprofile, Baugrundmodell ZIP), `server.py` + `web/` (page, API). Every

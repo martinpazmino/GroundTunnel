@@ -259,6 +259,29 @@ volume; the layer volumes add up exactly to width × ∫ (Gelände − model bas
 (front half away) so that the rings show, rings coloured by the layer at the face, vertical exaggeration 1–20×, a
 click shows the properties.
 
+### 4.1 Export set and Fragments (.frag)
+
+`python -m groundtunnel export --arbeit <workspace> --ziel <folder>` (`groundtunnel/export.py`) copies the last run of
+`auswerten`, sorted by kind of file; nothing is computed again:
+
+```text
+<ziel>/ifc/modell.ifc                    the straightened model (§4), borehole windows included
+<ziel>/frag/modell.frag                  the same as Fragments of That Open
+<ziel>/json/bericht.json, vorschau.json  report of the analysis (sources, rules, windows) and preview geometry
+<ziel>/csv/ringtabelle.csv, fenster.csv, bohrungen.csv
+<ziel>/parquet/ringtabelle.parquet, fenster.parquet     for Ground ML
+<ziel>/LIESMICH.md                       what lies where, with the sha256 of every file
+```
+
+The `.frag` is written by `werkzeuge/frag/ifc_zu_frag.mjs` with `@thatopen/fragments` 3.6.0 and web-ifc 0.0.77
+(exact versions in `werkzeuge/frag/package.json`, the same as the viewer of GroundModel); it adds the geotechnical
+classes the importer drops otherwise (`IfcBorehole`, `IfcGeomodel`, `IfcGeoslice`, `IfcGeotechnicalStratum`,
+`IfcGeographicElement`) and keeps the property sets. It needs Node and, once, `npm ci` in `werkzeuge/frag` (a
+development step, not part of the app: GT10). Without them only the `.frag` is missing, and `LIESMICH.md` says so.
+Measured on P00: IFC 4.5 MB → `.frag` 0.6 MB with 45 layer bodies, 10 boreholes, 510 rings, tube and windows and all
+property sets. Without a Längsschnitt the layers come from the boreholes (linear between them, class
+*interpretation*); from a colour PDF they come from its areas: the three sources give three exports of the same drive.
+
 ## 5. Page and API
 
 The page: *Projekt und TBM* first (form), the input Themen (the Längsschnitt with its PDF editor), the results

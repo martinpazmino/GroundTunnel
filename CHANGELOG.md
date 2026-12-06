@@ -17,6 +17,9 @@
 - Borehole windows: a borehole that ends above the invert and observes less of the face than the dominance
   threshold needs is no reference (`Bohrung erfasst nur … % der Ortsbrust`); its layer would not be an observation.
 - Synthetic `p00.lageplan_pdf()` for tests and the demo.
+- **Export set** by kind of file (`python -m groundtunnel export`, [docs/06 §4.1](docs/06_project_section_and_model.md)):
+  `ifc/`, `frag/`, `json/`, `csv/`, `parquet/` and `LIESMICH.md` with the sha256 of every file; the model also as
+  **Fragments (.frag)** of That Open (`werkzeuge/frag`, exact versions, geotechnical classes kept).
 
 ## 0.4.0 – 2026-12-05
 

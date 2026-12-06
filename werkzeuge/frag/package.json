@@ -1,0 +1,14 @@
+{
+  "name": "groundtunnel-frag",
+  "private": true,
+  "description": "IFC → Fragments (.frag) von That Open fuer den Export (docs/06 §4.1); nur fuer die Kommandozeile",
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "frag": "node ifc_zu_frag.mjs"
+  },
+  "dependencies": {
+    "@thatopen/fragments": "3.6.0",
+    "web-ifc": "0.0.77"
+  }
+}

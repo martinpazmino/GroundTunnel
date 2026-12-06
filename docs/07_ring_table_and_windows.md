@@ -104,27 +104,64 @@ The window is the unit of analysis (neighbouring rings are not independent), and
 On P00: 8 of 10 windows at ±5 m are references (B1 lies in the learning phase, B4 is 40 m off the axis); at ±2 m only
 2 are, because a 2 m ring leaves two rings in a 4 m window — a finding about the window size, not an error.
 
-## 5. Outputs
+## 5. Soundings (Sondierungen)
 
-`<arbeit>/auswertung/`: `ringtabelle.parquet|csv`, `fenster.parquet|csv`, `bohrungen.csv`, `bericht.json`
+Cone penetration tests (CPT) and dynamic probing (DPH, DPM, DPL) measure the ground, they do not describe layers
+(GT22). The Thema `sondierungen` holds one value per row: `bohrung_id`, `tiefe` (m below the Ansatzpunkt) and
+`spitzenwiderstand` q_c (MPa = MN/m²), `mantelreibung` f_s, `reibungsverhaeltnis` R_f (%) or `schlagzahl_n10`;
+`aufschlussart` when the table names it. Station, offset and Ansatzhöhe come from the Thema `bohrungen` under the
+same code (a table, or the Lageplan, [06 §2.5](06_project_section_and_model.md)); the more precise station holds
+(§2). `groundtunnel/sondierungen.py` evaluates each sounding:
+
+- **At the face**: the depths between GOK − (axis + r) and GOK − (axis − r) at the station of the sounding; per
+  quantity the median, the IQR and the number of values there; the **coverage** (share of the face height the
+  sounding reaches). A sounding that ends in the face or above the crown, has no station, no Ansatzhöhe or is not in
+  the Thema `bohrungen` is said so (`hinweise`), never filled in.
+- **No borehole window**: an entry with sounding values and no layers is not a borehole; it gets no window, so it
+  never becomes a reference (a reference layer must be observed in a borehole, D3). Without the sounding values the
+  same entry would still be a borehole entry with the exclusion *kein Boden an der Ortsbrust* (test).
+- **Context in the windows**: each borehole window lists the soundings inside it (station ± half-width, offset up to
+  the limit of the windows) in `sondierungen_kontext` and their median q_c at the face in
+  `spitzenwiderstand_ortsbrust`. The exclusion and the reference are unchanged.
+- **Context in the ring table**: `sondierung_naechste`, `abstand_sondierung` (station distance, offset within the
+  limit) and `spitzenwiderstand_ortsbrust` when the ring lies inside the primary window of that sounding (±5 m), else
+  empty: a measured value next to the TBM values, for comparison, never a label.
+
+`auswertung/sondierungen.csv`: per sounding `art` (CPT / DPH), station (with its uncertainty), offset, Ansatzhöhe,
+Endteufe, number of values, axis height, `ortsbrust_von` / `ortsbrust_bis` (depths), `abdeckung_prozent`, and median,
+IQR and count of q_c, f_s, R_f and N10 at the face, `hinweise`. In the model (06 §4) each sounding is a thin column
+from the Ansatzpunkt to the Endteufe, `IfcBorehole` with ObjectType `Sondierung CPT` (IFC 4.3 has no class or type for
+soundings), `CPset_Sondierung` with the values at the face, and the curves as `IfcPropertyTableValue`
+(`CPset_Sondierung_Werte`, depth → value, as read); they never enter the layers.
+
+Measured on P00 (four CPT: one beside B2 inside its ±5 m window, one beside B5 inside ±10 m, one 31 m off the axis,
+one ending above the crown): the median at the face equals the median of the values between crown and invert
+computed independently; no window for a sounding; `B2±5` lists `DS 2` and stays a reference; the sounding 31 m off is
+never context; the short one has no value and says why (`tests/test_sondierungen.py`).
+
+## 6. Outputs
+
+`<arbeit>/auswertung/`: `ringtabelle.parquet|csv`, `fenster.parquet|csv`, `bohrungen.csv`, `sondierungen.csv`, `bericht.json`
 (`groundtunnel-auswertung/0.1`: number of rings, source of the ring positions and of the axis height, the boring rule,
 source and class of the ground — `tabelle`, `pdf`, `pdf-flaechen` with `boden_legende`, or the boreholes —, layers,
-model base, windows per width (all / reference), parameters, hints, dictionary version, time) and `ansicht.json` for
+model base, windows per width (all / reference), soundings (all / with values at the face), parameters, hints,
+dictionary version, time) and `ansicht.json` for
 the page. **Source of the ground**: taken-over colour areas (06 §2.3) win over the layer lines of the Längsschnitt
 (the lines still give the axis); without either, the boreholes are interpolated (§2). Every run recomputes everything from the taken-over inputs
 (requirement R4 of the thesis: one command from the inputs to all tables).
 
 The page (*Ringtabelle*): the numbers, the sources, downloads, the Längsschnitt exaggerated with layers, tunnel,
 boreholes and windows, and the ring values (TPI, FPI, SE, penetration, advance rate) along the station coloured by the
-layer at the face, rings of reference windows drawn larger. *Bohrungsfenster*: the window table with the reasons.
+layer at the face, rings of reference windows drawn larger. *Bohrungsfenster*: the window table with the reasons and the
+soundings as context, and the table of the soundings (§5).
 
 | Route | Purpose |
 |---|---|
 | `POST /api/auswertung` | compute ring table, windows, boreholes and the model; 422 with `befunde` when the project lacks the diameter or the rings cannot be placed |
 | `GET /api/auswertung` | the last report, the view for the page and the download links |
-| `GET /api/auswertung/datei/{name}` | `ringtabelle.parquet`, `ringtabelle.csv`, `fenster.parquet`, `fenster.csv`, `bohrungen.csv`, `bericht.json`, `modell.ifc`, `vorschau.json` |
+| `GET /api/auswertung/datei/{name}` | `ringtabelle.parquet`, `ringtabelle.csv`, `fenster.parquet`, `fenster.csv`, `bohrungen.csv`, `sondierungen.csv`, `bericht.json`, `modell.ifc`, `vorschau.json` |
 
-## 6. Not built yet (thesis steps that follow)
+## 7. Not built yet (thesis steps that follow)
 
 Operating states from 1-s records beyond the boring flag, stop classes from the activity log (Annex B of the data
 requirements), set-point normalisation by within-zone residuals (D5.1 B), the RQ1 statistics (Cliff's delta,

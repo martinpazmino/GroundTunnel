@@ -17,6 +17,11 @@
 - Borehole windows: a borehole that ends above the invert and observes less of the face than the dominance
   threshold needs is no reference (`Bohrung erfasst nur … % der Ortsbrust`); its layer would not be an observation.
 - Synthetic `p00.lageplan_pdf()` for tests and the demo.
+- **Soundings** (Sondierungen, [docs/07 §5](docs/07_ring_table_and_windows.md), GT22): Data Dictionary 0.3.0 with the Thema
+  `sondierungen` (q_c, f_s, R_f, N10 per depth; position and Ansatzhöhe from `bohrungen`, e.g. the Lageplan); values at
+  the face (median, IQR, coverage) in `sondierungen.csv`; context in the ring table and the borehole windows, never a
+  reference and no window of their own; in the IFC as `IfcBorehole` *Sondierung CPT/DPH* with the curves as
+  `IfcPropertyTableValue`; in the 3D view and the export. P00 has four synthetic CPT.
 - **Export set** by kind of file (`python -m groundtunnel export`, [docs/06 §4.1](docs/06_project_section_and_model.md)):
   `ifc/`, `frag/`, `json/`, `csv/`, `parquet/` and `LIESMICH.md` with the sha256 of every file; the model also as
   **Fragments (.frag)** of That Open (`werkzeuge/frag`, exact versions, geotechnical classes kept).

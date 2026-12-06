@@ -30,7 +30,8 @@ from .einlesen import Rohtabelle, Spalte
 DATEIEN = {
     "ringtabelle.parquet": "application/vnd.apache.parquet", "ringtabelle.csv": "text/csv; charset=utf-8",
     "fenster.parquet": "application/vnd.apache.parquet", "fenster.csv": "text/csv; charset=utf-8",
-    "bohrungen.csv": "text/csv; charset=utf-8", "bericht.json": "application/json",
+    "bohrungen.csv": "text/csv; charset=utf-8", "sondierungen.csv": "text/csv; charset=utf-8",
+    "bericht.json": "application/json",
     "modell.ifc": "application/x-step", "vorschau.json": "application/json",
 }
 
@@ -287,8 +288,9 @@ def auswerten(ap: Arbeitsplatz) -> dict:
         df.to_parquet(o / f"{name}.parquet", index=False)
         df.to_csv(o / f"{name}.csv", index=False, encoding="utf-8")
     a.bohrungen.to_csv(o / "bohrungen.csv", index=False, encoding="utf-8")
+    a.sondierungen.to_csv(o / "sondierungen.csv", index=False, encoding="utf-8")
     bericht = a.bericht | {"woerterbuch": ap.w.kennung, "erstellt": _jetzt(), "projekt_fehlt": fehlend}
-    koerper, info = md.koerper(a, p, a.bohr)
+    koerper, info = md.koerper(a, p, a.bohr, a.sond)
     m = ap.wurzel / "modell"
     m.mkdir(parents=True, exist_ok=True)
     md.ifc_schreiben(koerper, info, p, m / "modell.ifc", bericht)

@@ -477,6 +477,7 @@ function auswertungBlock() {
       el("li", { text: `Lage der Ringe: ${b.lage_der_ringe}` }), el("li", { text: `Höhe der Achse: ${b.achshoehe || "–"}` }),
       el("li", { text: `Boden: ${b.boden || "–"} (${b.boden_klasse || "–"})` }), el("li", { text: `Vortrieb: ${b.vortrieb_regel}` }),
       el("li", { text: `Fenster: ${Object.entries(b.fenster).map(([w, f]) => `${w} m ${f.referenz}/${f.gesamt}`).join(" · ")}` }),
+      b.sondierungen ? el("li", { text: `Sondierungen: ${b.sondierungen}, davon ${b.sondierungen_an_der_ortsbrust} mit Werten an der Ortsbrust (Kontext in Ring und Fenster, nie Referenz)` }) : null,
       el("li", { text: `Gerechnet ${b.erstellt.replace("T", " ").replace("Z", " UTC")} · ${b.woerterbuch}` })));
     for (const h of b.hinweise) inhalt.append(el("p", { klasse: "hinweis", text: "⚑ " + h }));
     if (b.projekt_fehlt && b.projekt_fehlt.length) inhalt.append(el("p", { klasse: "hinweis", text: "⚑ Im Projekt fehlen: " + b.projekt_fehlt.join(", ") }));
@@ -484,6 +485,7 @@ function auswertungBlock() {
     inhalt.append(el("div", { klasse: "leiste" },
       el("a", { klasse: "knopf", href: d["ringtabelle.csv"], text: "Ringtabelle CSV" }), el("a", { klasse: "knopf zweit", href: d["ringtabelle.parquet"], text: "Parquet" }),
       el("a", { klasse: "knopf zweit", href: d["fenster.csv"], text: "Fenster CSV" }), el("a", { klasse: "knopf zweit", href: d["bohrungen.csv"], text: "Bohrungen CSV" }),
+      b.sondierungen ? el("a", { klasse: "knopf zweit", href: d["sondierungen.csv"], text: "Sondierungen CSV" }) : null,
       el("a", { klasse: "knopf zweit", href: d["bericht.json"], text: "Bericht" }), el("a", { klasse: "knopf zweit", href: d["modell.ifc"], text: "IFC 4.3" }),
       el("a", { klasse: "knopf zweit", href: "#modell", text: "3D-Modell ansehen" })));
     if (r.ansicht) {
@@ -514,7 +516,7 @@ async function fensterFuellen(block) {
   const tab = await fetch(r.dateien["fenster.csv"]).then((x) => x.text());
   const zeilen = tab.trim().split(/\r?\n/).map((z) => parseCsv(z));
   const kopf = zeilen[0];
-  const zeigen = ["fenster_id", "station", "versatz", "halbbreite", "ringe_gueltig", "ausschluss", "ortsbrust_einheit", "laengsschnitt_einheit", "tpi_median", "fpi_median", "se_rot_median"];
+  const zeigen = ["fenster_id", "station", "versatz", "halbbreite", "ringe_gueltig", "ausschluss", "ortsbrust_einheit", "laengsschnitt_einheit", "tpi_median", "fpi_median", "se_rot_median", "sondierungen_kontext", "spitzenwiderstand_ortsbrust"];
   const idx = zeigen.map((k) => kopf.indexOf(k)).filter((i) => i >= 0);
   const filter = el("select", {}, el("option", { value: "", text: "alle Breiten" }),
     [...new Set(zeilen.slice(1).map((z) => z[kopf.indexOf("halbbreite")]))].map((w) => el("option", { value: w, text: `±${w} m` })));
@@ -532,8 +534,26 @@ async function fensterFuellen(block) {
   };
   filter.addEventListener("change", fuellen);
   fuellen();
-  block.append(el("p", { klasse: "leise", text: "Ringe nahe einer Bohrung, wo der Boden am besten bekannt ist. Referenz sind Fenster ohne Ausschlussgrund; Kennwerte sind Median und IQR der Ring-Mediane." }),
+  block.append(el("p", { klasse: "leise", text: "Ringe nahe einer Bohrung, wo der Boden am besten bekannt ist. Referenz sind Fenster ohne Ausschlussgrund; Kennwerte sind Median und IQR der Ring-Mediane. Sondierungen im Fenster stehen als Kontext daneben (q_c an der Ortsbrust), sie ändern die Referenz nicht." }),
     el("div", { klasse: "leiste" }, el("label", {}, "Breite", filter), el("a", { klasse: "knopf zweit klein", href: r.dateien["fenster.csv"], text: "CSV" })),
+    el("div", { klasse: "tabelle-rahmen" }, el("table", {}, el("thead", {}, el("tr", {}, idx.map((i) => el("th", { text: kopf[i] })))), tbody)));
+  if (r.bericht.sondierungen) block.append(await sondierungenTabelle(r));
+}
+
+// Sondierungen: Werte an der Ortsbrust je Sondierung (docs/07 §5)
+async function sondierungenTabelle(r) {
+  const tab = await fetch(r.dateien["sondierungen.csv"]).then((x) => x.text());
+  const zeilen = tab.trim().split(/\r?\n/).map((z) => parseCsv(z));
+  const kopf = zeilen[0];
+  const zeigen = ["bohrung_id", "art", "station", "versatz", "gok_hoehe", "endteufe", "ortsbrust_von", "ortsbrust_bis", "abdeckung_prozent", "q_c_median", "q_c_iqr", "f_s_median", "R_f_median", "N10_median", "hinweise"];
+  const idx = zeigen.map((k) => kopf.indexOf(k)).filter((i) => i >= 0);
+  const tbody = el("tbody", {}, zeilen.slice(1).map((z) => el("tr", {}, idx.map((i) => {
+    const v = z[i]; const n = Number(v);
+    return el("td", { text: v === "" ? "–" : Number.isNaN(n) ? v : fmt(n, 2) });
+  }))));
+  return el("div", { klasse: "block", id: "sondierungen" }, el("h3", { text: `Sondierungen (${zeilen.length - 1})` }),
+    el("p", { klasse: "leise", text: "Messwerte, keine Schichten: Median und IQR zwischen Firste und Sohle (Tiefe unter GOK), die Abdeckung der Ortsbrust und was fehlt. Lage und Ansatzhöhe aus dem Thema Bohrungen (Tabelle oder Lageplan)." }),
+    el("div", { klasse: "leiste" }, el("a", { klasse: "knopf zweit klein", href: r.dateien["sondierungen.csv"], text: "CSV" })),
     el("div", { klasse: "tabelle-rahmen" }, el("table", {}, el("thead", {}, el("tr", {}, idx.map((i) => el("th", { text: kopf[i] })))), tbody)));
 }
 
@@ -611,9 +631,9 @@ async function modellZeigen() {
   steuerung.target.set(0, 0, 0); steuerung.update();
   const zeichnen = () => renderer.render(szene, kamera);
   steuerung.addEventListener("change", zeichnen);
-  const sichtbar = { schicht: true, ring: true, bohrung: true, fenster: true, roehre: true };
+  const sichtbar = { schicht: true, ring: true, bohrung: true, sondierung: true, fenster: true, roehre: true };
   const anwenden = () => { for (const m of meshes) m.visible = sichtbar[m.userData.art]; zeichnen(); };
-  for (const [art, text] of [["schicht", "Schichten"], ["ring", "Ringe"], ["bohrung", "Bohrungen"], ["fenster", "Fenster"]]) {
+  for (const [art, text] of [["schicht", "Schichten"], ["ring", "Ringe"], ["bohrung", "Bohrungen"], ["sondierung", "Sondierungen"], ["fenster", "Fenster"]]) {
     const c = el("input", { type: "checkbox", checked: true });
     c.addEventListener("change", () => { sichtbar[art] = c.checked; anwenden(); });
     schalter.append(el("label", {}, c, text));

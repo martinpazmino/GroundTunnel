@@ -35,6 +35,8 @@ More in [docs/01 Ground Family](docs/01_ground_family.md).
 - **Farbflächen und Bohrungen aus dem Längsschnitt** (0.4): layers drawn as colour areas read as a raster with their
   names from the legend (a colour shared by several legend entries stays marked until named); boreholes labelled in
   the section with their station and its uncertainty ([docs/06 §2.3–2.4](docs/06_project_section_and_model.md)).
+- **Sondierungen** (0.5): CPT/DPH values at the face per sounding, as context next to the rings and the borehole
+  windows, never a reference; in the IFC with their curves ([docs/07 §5](docs/07_ring_table_and_windows.md)).
 - **Lageplan** (0.5): station and offset of every borehole and sounding from the stationing of the axis in a Lageplan
   as PDF (series by layer, axis followed through curves, symbol by its reference line and crosshair), several
   stationings shown and the fitting one proposed, every doubtful point marked; the more precise station holds

@@ -33,6 +33,7 @@ python -m groundtunnel vorschlag tbm_sensoren export.xlsx [--blatt Daten] [--kop
 | `laengsschnitt` | one station of the section; also from a vectorised PDF ([06 §2](06_project_section_and_model.md)) | Station + a Schichtbasis, or Station + Achse, or Station + Firste + Sohle | Station unique, increasing |
 | `bohrungen` | one borehole; also from a Lageplan as PDF ([06 §2.5](06_project_section_and_model.md)) | Bohrung + Station, or Bohrung + Rechtswert + Hochwert, or Bohrung + Ansatzhöhe (position from another entry) | Bohrung unique |
 | `bohrprofile` | one layer of a borehole | Bohrung + Tiefe bis | — |
+| `sondierungen` | one value of a sounding at a depth (CPT, DPH); position and Ansatzhöhe from `bohrungen` ([07 §5](07_ring_table_and_windows.md)) | Bohrung + Tiefe + Spitzenwiderstand, or Bohrung + Tiefe + Schlagzahl N10 | — |
 | `tbm_sensoren` | one time step of the TBM log | Zeit, or Ring, or Station | Zeit increasing |
 | `ringbau` | one built ring | Ring | Ring unique, increasing |
 | `schichtberichte` | one activity of a shift | Datum, or Zeit von | — |

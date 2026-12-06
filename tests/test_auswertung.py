@@ -83,7 +83,7 @@ def test_bericht_nennt_quellen_und_regeln(p00):
     b = json.loads((p00.wurzel / "auswertung" / "bericht.json").read_text(encoding="utf-8"))
     assert b["lage_der_ringe"] == "Ringkoordinaten auf die Trasse projiziert" and b["vortrieb_regel"] == "Betriebsart = vortrieb"
     assert b["boden_klasse"] == "prognose" and b["fenster"]["±5"] == {"gesamt": 10, "referenz": 8}
-    assert b["parameter"]["max_versatz"] == 25.0 and b["woerterbuch"] == "ground-dict@0.2"
+    assert b["parameter"]["max_versatz"] == 25.0 and b["woerterbuch"] == "ground-dict@0.3"
 
 
 def test_tbm_ohne_ring_und_station_wird_genannt():

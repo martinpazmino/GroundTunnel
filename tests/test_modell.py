@@ -35,7 +35,8 @@ def test_p00_ifc(p00):
     f = ifcopenshell.open(str(p00.wurzel / "modell" / "modell.ifc"))
     assert f.schema == "IFC4X3"
     assert {u.Name for u in f.by_type("IfcSIUnit") if u.UnitType == "LENGTHUNIT"} == {"METRE"}
-    assert len(f.by_type("IfcGeomodel")) == 1 and len(f.by_type("IfcBorehole")) == 10
+    sond = [b for b in f.by_type("IfcBorehole") if (b.ObjectType or "").startswith("Sondierung")]
+    assert len(f.by_type("IfcGeomodel")) == 1 and len(f.by_type("IfcBorehole")) - len(sond) == 10 and len(sond) == 4
     assert len([e for e in f.by_type("IfcBuildingElementProxy") if e.ObjectType == "Tübbingring"]) == 500
     assert not f.by_type("IfcMapConversion")                                    # gestreckt: keine Georeferenz
     log = ifcopenshell.validate.json_logger()

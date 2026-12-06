@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 
 from . import bohrungen as bh
+from . import sondierungen as sd
 from .achse import Achse, achse_bauen, ringlage
 from .laengsschnitt import Laengsschnitt, vorherrschend
 from .laengsschnitt_flaechen import Flaechenschnitt
@@ -38,6 +39,7 @@ class Daten:
     tbm: pd.DataFrame | None = None
     bohrungen: pd.DataFrame | None = None
     bohrprofile: pd.DataFrame | None = None
+    sondierungen: pd.DataFrame | None = None
 
 
 def flaechen_laden(ap) -> Flaechenschnitt | None:
@@ -61,7 +63,7 @@ def daten_laden(ap) -> Daten:
         return (pd.read_parquet(e[-1][2]), e[-1][1]) if e else None
 
     d = Daten(trasse=(letzte("trasse") or (None,))[0], ringbau=alle("ringbau"), tbm=alle("tbm_sensoren"),
-              bohrungen=alle("bohrungen"), bohrprofile=alle("bohrprofile"))
+              bohrungen=alle("bohrungen"), bohrprofile=alle("bohrprofile"), sondierungen=alle("sondierungen"))
     d.flaechen = flaechen_laden(ap)
     ls = letzte("laengsschnitt")
     if ls is not None:
@@ -84,6 +86,8 @@ class Auswertung:
     unterkante: float | None
     bericht: dict = field(default_factory=dict)
     bohr: list = field(default_factory=list)          # die Bohrungen mit Schichten (fuer das Modell)
+    sondierungen: pd.DataFrame = field(default_factory=pd.DataFrame)   # je Sondierung die Werte an der Ortsbrust
+    sond: list = field(default_factory=list)          # die Sondierungen (fuer das Modell)
 
 
 def _iqr(x: pd.Series) -> float:
@@ -232,7 +236,13 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
         hinweise.append("kein Längsschnitt und keine Bohrprofile: kein Boden an der Ortsbrust")
     # --- Bohrungen und Fenster ------------------------------------------------------------------------------------
     bh.ortsbrust(bohr, achse, radius, schwelle, ls, unterkante)
-    mit_station = [x for x in bohr if x.station is not None]
+    # Sondierungen (docs/07 §5): Messwerte an der Ortsbrust; ohne Schichten keine Bohrung, also kein Fenster
+    sond = sd.lesen(d.sondierungen, bohr)
+    sd.ortsbrust(sond, achse, radius)
+    nur_sondierung = {s.id for s in sond} - {x.id for x in bohr if x.schichten}
+    if nur_sondierung:
+        hinweise.append(f"{len(nur_sondierung)} Sondierungen ohne Schichten: kein Bohrungsfenster, als Kontext ausgewertet")
+    mit_station = [x for x in bohr if x.station is not None and x.id not in nur_sondierung]
     if mit_station:
         st = np.array([x.station for x in mit_station])
         idx = np.argmin(np.abs(s_c[:, None] - st[None, :]), axis=1)
@@ -244,6 +254,16 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
     ringe["fenster_id"] = ""
     max_versatz = float(projekt.param("max_versatz"))
     min_ringe = int(projekt.param("min_ringe"))
+    # Ring: naechste Sondierung (Versatz in der Grenze) und ihr q_c an der Ortsbrust, wenn sie im Fenster liegt
+    nah = [x for x in sond if x.station is not None and (x.versatz is None or abs(x.versatz) <= max_versatz)]
+    if nah:
+        st_s = np.array([x.station for x in nah])
+        i_s = np.argmin(np.abs(s_c[:, None] - st_s[None, :]), axis=1)
+        ringe["sondierung_naechste"] = [nah[i].id for i in i_s]
+        ringe["abstand_sondierung"] = np.round(np.abs(s_c - st_s[i_s]), 2)
+        ringe["spitzenwiderstand_ortsbrust"] = [
+            nah[i].ortsbrust["spitzenwiderstand"][0] if abs(s - nah[i].station) <= haupt + 1e-9
+            and "spitzenwiderstand" in nah[i].ortsbrust else math.nan for s, i in zip(s_c, i_s)]
     for x in mit_station:
         for w in dict.fromkeys(breiten):
             fid = f"{x.id}±{w:g}"
@@ -273,6 +293,11 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
                      "versatz_bekannt": "ja" if x.versatz is not None else "nein",
                      "ortsbrust_einheit": x.einheit, "laengsschnitt_einheit": x.laengsschnitt_einheit,
                      **{f"ortsbrust_anteil[{k}]": round(100 * v, 2) for k, v in x.anteile.items()}}
+            if sond:                                  # Kontext: Sondierungen im Fenster, aendern die Referenz nicht
+                kontext = sd.im_bereich(sond, x.station, w, max_versatz)
+                qc = [k.ortsbrust["spitzenwiderstand"][0] for k in kontext if "spitzenwiderstand" in k.ortsbrust]
+                zeile["sondierungen_kontext"] = ", ".join(k.id for k in kontext)
+                zeile["spitzenwiderstand_ortsbrust"] = float(np.median(qc)) if qc else math.nan
             for c in werte_spalten:
                 m = gueltig[f"{c}_median"].dropna() if f"{c}_median" in gueltig else pd.Series(dtype=float)
                 zeile[f"{c}_median"] = float(m.median()) if len(m) else math.nan
@@ -292,7 +317,9 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
         "vortrieb_regel": regel, "boden": (ls.quelle.get("art", "tabelle") if ls else None),
         "boden_legende": ls.legende if isinstance(ls, Flaechenschnitt) else None,
         "boden_klasse": ls.klasse if ls else None, "schichten": ls.namen if ls else [],
-        "unterkante": unterkante, "bohrungen": len(bohr), "bohrungen_mit_station": len(mit_station),
+        "unterkante": unterkante, "bohrungen": len(bohr) - len(nur_sondierung), "bohrungen_mit_station": len(mit_station),
+        "sondierungen": len(sond),
+        "sondierungen_an_der_ortsbrust": sum(1 for x in sond if x.ortsbrust),
         "fenster": {f"±{w:g}": {"gesamt": int((fenster["halbbreite"] == w).sum()) if len(fenster) else 0,
                                 "referenz": int(((fenster["halbbreite"] == w) & (fenster["ausschluss"] == "")).sum())
                                 if len(fenster) else 0} for w in dict.fromkeys(breiten)},
@@ -301,4 +328,4 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
                                                     "min_ringe", "dominanz", "anlaufphase_ringe")},
         "hinweise": hinweise,
     }
-    return Auswertung(ringe, fenster, bh.tabelle(bohr), achse, ls, unterkante, bericht, bohr)
+    return Auswertung(ringe, fenster, bh.tabelle(bohr), achse, ls, unterkante, bericht, bohr, sd.tabelle(sond), sond)

@@ -3,7 +3,7 @@
     <ziel>/ifc/modell.ifc                 gestrecktes Modell IFC 4.3 (Schichten, Röhre, Ringe, Bohrungen, Bohrungsfenster)
     <ziel>/frag/modell.frag               dasselbe als Fragments von That Open (werkzeuge/frag, braucht Node)
     <ziel>/json/bericht.json, vorschau.json   Bericht der Auswertung, Geometrie der Vorschau
-    <ziel>/csv/ringtabelle.csv, fenster.csv, bohrungen.csv
+    <ziel>/csv/ringtabelle.csv, fenster.csv, bohrungen.csv, sondierungen.csv
     <ziel>/parquet/ringtabelle.parquet, fenster.parquet   fuer Ground ML
     <ziel>/LIESMICH.md                    was wo liegt, mit sha256 jeder Datei
 
@@ -22,7 +22,8 @@ from . import __version__
 
 WERKZEUG = Path(__file__).resolve().parents[1] / "werkzeuge" / "frag"
 ORDNER = {"ifc": ["modell.ifc"], "json": ["bericht.json", "vorschau.json"],
-          "csv": ["ringtabelle.csv", "fenster.csv", "bohrungen.csv"], "parquet": ["ringtabelle.parquet", "fenster.parquet"]}
+          "csv": ["ringtabelle.csv", "fenster.csv", "bohrungen.csv", "sondierungen.csv"],
+          "parquet": ["ringtabelle.parquet", "fenster.parquet"]}
 QUELLE = {"modell.ifc": "modell", "vorschau.json": "modell"}           # sonst auswertung/
 
 
@@ -71,7 +72,8 @@ def exportieren(wurzel: Path | str, ziel: Path | str, frag: bool = True, titel: 
               "`CPset_Bohrungsfenster`)",
               "- `frag/` dasselbe als Fragments von That Open (gleiche Eigenschaften)",
               "- `json/` Bericht der Auswertung (Quellen, Regeln, Fenster) und Geometrie der Vorschau",
-              "- `csv/`, `parquet/` Ringtabelle, Bohrungsfenster (alle Breiten, mit Ausschlussgrund), Bohrungen", ""]
+              "- `csv/`, `parquet/` Ringtabelle, Bohrungsfenster (alle Breiten, mit Ausschlussgrund), Bohrungen, "
+              "Sondierungen (Werte an der Ortsbrust)", ""]
     zeilen += [f"Hinweis: {h}" for h in hinweise] + ([""] if hinweise else [])
     zeilen += ["| Datei | Bytes | sha256 |", "|---|---|---|"]
     zeilen += [f"| `{p.relative_to(ziel).as_posix()}` | {p.stat().st_size} | "

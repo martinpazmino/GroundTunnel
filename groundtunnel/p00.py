@@ -78,6 +78,31 @@ BOHRUNGEN = [  # (Kennung, Station, Versatz in m)
 ]
 
 
+# Drucksondierungen (CPT): (Kennung, Station, Versatz in m, Endteufe in m). DS 1 neben B5 (im ±10-m-Fenster), DS 2
+# neben B2 (im ±5-m-Fenster), DS 3 mit 31 m Versatz (ausserhalb der Grenze), DS 4 endet ueber der Firste.
+SONDIERUNGEN = [("DS 1", 1452.0, -14.0, 32.0), ("DS 2", 1152.0, 6.0, 32.0), ("DS 3", 1700.0, 31.0, 32.0),
+                ("DS 4", 1600.0, 3.0, 6.0)]
+# q_c (MN/m²) und R_f (%) je Schicht, grobe Lehrbuchwerte (synthetisch)
+CPT_SCHICHT = {"Auffüllung": (3.0, 1.5), "Geschiebemergel": (6.0, 3.0), "Quartärer Sand": (15.0, 0.8),
+               "Tertiärer Ton": (2.5, 5.0)}
+
+
+def sondierung_werte(s: float, endteufe: float, schritt: float = 0.2) -> list[tuple[float, float, float, float]]:
+    """(Tiefe, q_c, f_s, R_f) einer Drucksondierung an der Station s im angetroffenen Boden (wahre_basen)."""
+    gok = float(gelaende(s))
+    b = [float(x) for x in wahre_basen(s)]
+    out = []
+    for k in range(1, int(round(endteufe / schritt)) + 1):
+        t = round(k * schritt, 2)
+        z = gok - t
+        name = next((n for (n, *_), uk in zip(SCHICHTEN, b) if z > uk), SCHICHTEN[-1][0])
+        qc0, rf0 = CPT_SCHICHT[name]
+        qc = round(qc0 * (1 + 0.1 * math.sin(5.0 * t + s)), 3)
+        rf = round(rf0 * (1 + 0.08 * math.cos(3.0 * t)), 3)
+        out.append((t, qc, round(qc * rf / 100, 4), rf))
+    return out
+
+
 def _abstand_bohrung(s):
     st = np.array([b[1] for b in BOHRUNGEN])
     return np.min(np.abs(np.asarray(s, dtype=float)[..., None] - st), axis=-1)
@@ -168,6 +193,13 @@ def ringbau_csv() -> bytes:
         "Ringbau Ende": [(b + timedelta(minutes=90)).strftime("%d.%m.%Y %H:%M") for b in beginn]}))
 
 
+def sondierungen_csv() -> bytes:
+    """Thema sondierungen: ein Messwert je Zeile (wie aus GroundModel gelesen)."""
+    zeilen = [{"Sondierung": sid, "Tiefe [m]": t, "qc [MN/m²]": qc, "fs [MN/m²]": fs, "Rf [%]": rf}
+              for sid, s, _, ende in SONDIERUNGEN for t, qc, fs, rf in sondierung_werte(s, ende)]
+    return _csv(pd.DataFrame(zeilen))
+
+
 def bohrungen_csv() -> bytes:
     zeilen = []
     for bid, s, v in BOHRUNGEN:
@@ -178,6 +210,14 @@ def bohrungen_csv() -> bytes:
         zeilen.append({"Bohrung": bid, "Rechtswert": round(float(x[0]) + v * dy, 2),
                        "Hochwert": round(float(y[0]) - v * dx, 2), "Ansatzhöhe [m NN]": round(float(gelaende(s)), 2),
                        "Endteufe [m]": 40.0, "Art": "Kernbohrung"})
+    for sid, st, v, ende in SONDIERUNGEN:
+        x, y = lage(st)
+        x2, y2 = lage(st + 1.0)
+        dx, dy = float(x2[0] - x[0]), float(y2[0] - y[0])
+        n = math.hypot(dx, dy)
+        zeilen.append({"Bohrung": sid, "Rechtswert": round(float(x[0]) + v * dy / n, 2),
+                       "Hochwert": round(float(y[0]) - v * dx / n, 2), "Ansatzhöhe [m NN]": round(float(gelaende(st)), 2),
+                       "Endteufe [m]": ende, "Art": "Drucksondierung"})
     return _csv(pd.DataFrame(zeilen))
 
 
@@ -410,7 +450,7 @@ def laengsschnitt_flaechen_pdf(mehrdeutig: bool = False, ebenen: bool = False) -
 # --- Lageplan als PDF (docs/06 §2.5) -------------------------------------------------------------------------------
 LAGEPLAN_PT_JE_M = 1.134                     # M 1:2500
 LAGEPLAN_ALT = -6.0                          # alte Stationierung: 6 m gegen die neue verschoben
-LAGEPLAN_EXTRA = [("DS 1", 1452.0, -14.0)]   # blaue Sondierung neben einer schwarzen Bohrung
+LAGEPLAN_EXTRA = [SONDIERUNGEN[0][:3]]       # blaue Sondierung DS 1 (dieselbe wie im Thema Sondierungen)
 LAGEPLAN_NUR_ANSICHT = "B 11"                # steht nur im Ausschnitt weit neben der Achse
 
 
@@ -576,5 +616,6 @@ def dateien() -> dict[str, tuple[str, bytes]]:
             "trasse": ("P00_trasse.csv", trasse_csv()),
             "bohrungen": ("P00_bohrungen.csv", bohrungen_csv()),
             "bohrprofile": ("P00_bohrprofile.csv", bohrprofile_csv()),
+            "sondierungen": ("P00_sondierungen.csv", sondierungen_csv()),
             "ringbau": ("P00_ringe.csv", ringbau_csv()),
             "tbm_sensoren": ("P00_tbm.csv", tbm_csv())}

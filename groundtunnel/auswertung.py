@@ -258,6 +258,10 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
                 gruende.append("Schichtgrenze im Fenster")
             if not x.anteile:
                 gruende.append("kein Boden an der Ortsbrust der Bohrung")
+            elif x.anteile.get("unter Endteufe", 0.0) > 1.0 - schwelle + 1e-9:
+                # endet die Bohrung ueber der Sohle, beobachtet sie nur einen Teil der Ortsbrust: reicht der Teil
+                # nicht fuer die Vorherrschaft, waere die Bezugseinheit kein Befund
+                gruende.append(f"Bohrung erfasst nur {100 * (1 - x.anteile['unter Endteufe']):.0f} % der Ortsbrust")
             if len(drin) and (drin["anlaufphase"] == "ja").all():
                 gruende.append("Anlaufphase")
             if len(gueltig) < min_ringe:

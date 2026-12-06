@@ -14,6 +14,8 @@
 - Bohrungen from several sources: the more precise station holds (Lageplan before a label in the Längsschnitt), the
   other is noted when they disagree beyond both uncertainties.
 - Data Dictionary 0.2.2: Thema `bohrungen` also accepts `pdf` (Lageplan).
+- Borehole windows: a borehole that ends above the invert and observes less of the face than the dominance
+  threshold needs is no reference (`Bohrung erfasst nur … % der Ortsbrust`); its layer would not be an observation.
 - Synthetic `p00.lageplan_pdf()` for tests and the demo.
 
 ## 0.4.0 – 2026-12-05

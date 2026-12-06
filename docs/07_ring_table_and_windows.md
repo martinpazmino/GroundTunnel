@@ -89,6 +89,8 @@ The method of the thesis in GroundTunnel (GT15):
    - the dominant layer of the Längsschnitt changes inside the window (D4.2 A: a reference window must not cross a
      predicted boundary);
    - no ground at the face of the borehole;
+   - the borehole ends above the invert so that it observes less of the face than the dominance threshold needs
+     (`Bohrung erfasst nur … % der Ortsbrust`): its reference layer would not be an observation;
    - all rings in the learning phase;
    - fewer valid rings than 3;
 5. **values of a window**: median and IQR of the ring medians of its valid rings, every ring weighted equally (D4.4).

@@ -93,3 +93,19 @@ def test_tbm_ohne_ring_und_station_wird_genannt():
     a = aw.auswerten(p, aw.Daten(tbm=pd.DataFrame({"zeit": pd.to_datetime(["2026-01-01"]), "vorschubkraft": [1.0]})))
     assert len(a.ringe) == 5 and (a.ringe["datensaetze_vortrieb"] == 0).all()
     assert any("ohne Ring und ohne Station" in h for h in a.bericht["hinweise"])
+
+
+def test_bohrung_ueber_der_sohle_ist_keine_referenz(p00):
+    """Endet die Bohrung ueber dem Tunnel, beobachtet sie die Ortsbrust nicht: ihr Fenster ist keine Referenz (eine
+    Bezugseinheit "unter Endteufe" waere kein Befund). B5 ist mit vollem Profil eine Referenz (test oben)."""
+    from groundtunnel import projekt as pj
+    d = aw.daten_laden(p00)
+    p = pj.laden(p00.wurzel, p00.w)
+    profile = d.bohrprofile.copy()
+    b5 = profile.index[profile["bohrung_id"] == "B5"]
+    profile = profile.drop(b5[1:])
+    profile.loc[b5[0], "tiefe_bis"] = 3.0
+    d.bohrprofile = profile
+    f = aw.auswerten(p, d).fenster.set_index("fenster_id")
+    assert "Bohrung erfasst nur 0 % der Ortsbrust" in f.loc["B5±5", "ausschluss"]
+    assert "Ortsbrust" not in f.loc["B8±5", "ausschluss"]                       # andere Bohrungen unberuehrt

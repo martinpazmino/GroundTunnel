@@ -379,8 +379,13 @@ def legende_lesen(zeichnungen: list[dict], woerter: list[tuple], plot: tuple[flo
         gruppe.sort(key=lambda k: k["y0"])
         for i, k in enumerate(gruppe):
             bis = gruppe[i + 1]["y0"] if i + 1 < len(gruppe) else k["y0"] + 4 * k["h"]
-            zusatz = [p[3].strip() for p in sorted(phrasen, key=lambda p: p[2])
-                      if abs(p[0] - k["tx"]) <= 3 and k["ty"] + 1 < p[2] < bis - 1][:3]
+            zusatz, letzte = [], k["ty"]
+            for p in sorted(phrasen, key=lambda p: p[2]):
+                if abs(p[0] - k["tx"]) <= 3 and letzte + 1 < p[2] < bis - 1:
+                    if p[2] - letzte > 1.2 * k["h"] or len(zusatz) == 3:
+                        break                              # Luecke: der Text gehoert zum naechsten Eintrag
+                    zusatz.append(p[3].strip())
+                    letzte = p[2]
             eintraege.append({"farbe": k["farbe"], "ebene": k["ebene"], "text": k["text"], "zusatz": zusatz})
     return eintraege
 

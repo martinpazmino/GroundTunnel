@@ -1,32 +1,36 @@
-"""Laengsschnitt mit farbigen Flaechen (docs/06 §2.3): Farben als Raster in Station und Hoehe, Namen aus der Legende.
+"""Laengsschnitt mit farbigen Flaechen (docs/06 §2.3): Klassen als Raster in Station und Hoehe, Namen aus der Legende.
 
 Viele Laengsschnitte zeichnen die Schichten nicht als Linien, sondern als gefuellte Flaechen, oft in tausenden
-Teilstuecken. Dann ist die Farbe die Schicht. Gelesen wird so:
+Teilstuecken. Eine Schicht ist dann eine **Klasse**: die Fuellfarbe und, wenn das PDF sie traegt, die **CAD-Ebene**
+des Pfads (aus dem CAD exportierte PDF nennen sie; zwei Einheiten gleicher Farbe liegen dort oft auf verschiedenen
+Ebenen). Gelesen wird so:
 
-1. Plot: der Bereich der Stations- und Hoehenbeschriftungen, erweitert um einen Beschriftungsabstand (die Zeichnung
-   reicht oft ueber die letzte Beschriftung hinaus).
+1. Plot: der Bereich der Stations- und Hoehenbeschriftungen, erweitert auf die Flaechen, die in ihn hineinreichen.
 2. Legende: kleine einfache Kaestchen ausserhalb des Plots, in einer Spalte (gleiche linke Kante, gleiche Groesse,
-   mindestens zwei), mit Text rechts daneben auf derselben Zeile. Kaestchen im Schriftfeld oder in Uebersichtsplaenen
-   stehen nicht in einer solchen Spalte und zaehlen nicht.
-3. Farben: Weiss ist Hintergrund oder Maske hinter Text, Schwarz ist Schrift, Symbol oder Schraffur; beide sind nie
-   eine Schicht. Farben ohne Legendeneintrag werden zuerst gezeichnet, darunter: Tunnel, Schrift und Symbole verdecken
-   so keine Schicht der Legende; wo nichts darueber liegt, bleiben sie und heissen *ohne Legende* (auch eine Schicht,
-   die die Legende vergisst). Eine Farbe, die keine Schicht ist (Tuebbing, Symbol), markiert die Nutzerin; ihre Zellen
-   bekommen dann die naechste Schichtfarbe derselben Station (hoechstens 1 m entfernt).
-4. Raster: die gezeichneten Flaechen auf einer eigenen Seite ohne Kantenglaettung: jedes Pixel hat genau eine Farbe;
-   ein Pixel ist eine Zelle in Station und Hoehe (die Kalibrierung gibt beide Achsen).
-5. Namen: bestaetigt (`benennung`) vor genau einem Legendeneintrag; hat eine Farbe mehrere Eintraege (die Zeichnung
-   unterscheidet sie durch Schraffuren), heisst sie `<Farbe> (mehrdeutig)` und bleibt markiert, nie geraten.
+   mindestens zwei), Text rechts daneben (erste Zeile = Name, die Zeilen darunter = Zusatz, z. B. Homogenbereich).
+   Ein Eintrag gehoert zu der Klasse mit derselben Ebene (die Legende hat oft eine leicht andere Farbe als der Plan),
+   ohne Ebenen zu der Klasse mit derselben Farbe (je Kanal ±2).
+3. Weiss ist Hintergrund oder Maske hinter Text, Schwarz ist Schrift, Symbol oder Schraffur: nie eine Schicht. Klassen
+   ohne Legendeneintrag werden zuerst gezeichnet, darunter (Tunnel, Schrift und Symbole verdecken so keine Schicht
+   der Legende); wo nichts darueber liegt, bleiben sie.
+4. Raster: jede Klasse wird in einer eigenen Kennfarbe ohne Kantenglaettung gezeichnet; jedes Pixel gehoert genau
+   einer Klasse und ist eine Zelle in Station und Hoehe (die Kalibrierung gibt beide Achsen).
+5. Namen: bestaetigt (`benennung`) vor einem eindeutigen Legendeneintrag; mehrere verschiedene Eintraege → `(mehrdeutig)`;
+   ohne Legende der Name der Ebene → `(Ebene)`; ohne beides `<Farbe> (ohne Legende)`. Markiert bleibt, was nicht
+   bestaetigt ist; geraten wird nie. Beschriftungen im Plan, die in einer Flaeche stehen (z. B. `qw`), werden je
+   Klasse gezaehlt und gezeigt.
+6. Eine Klasse, die keine Schicht ist (Tuebbing, Symbol), markiert die Nutzerin; ihre Zellen bekommen die naechste
+   Schichtklasse derselben Station (hoechstens 1 m entfernt).
 
-Der Boden an der Ortsbrust folgt aus der Farbabfolge an der Station (Flaechengewichtung wie im Schichtenkuchen); ein
-Teil ohne Farbe heisst *ohne Farbe*.
+Der Boden an der Ortsbrust folgt aus der Klassenabfolge an der Station (Flaechengewichtung wie im Schichtenkuchen); ein
+Teil ohne Klasse heisst *ohne Farbe*.
 """
 from __future__ import annotations
 
 import io
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -38,8 +42,9 @@ KAESTCHEN_MAX = (90.0, 45.0)        # pt: groesstes Legendenkaestchen (Breite, H
 KAESTCHEN_ELEMENTE = 8              # Rechteck = 1 Element, als Linienzug 4–6: Schrift und Muster haben mehr
 TEXT_ABSTAND = 40.0                 # pt: Text hoechstens so weit rechts vom Kaestchen
 MAX_PIXEL = (8000, 4000)            # Raster hoechstens so gross (Breite, Hoehe)
-LUECKE_MAX = 1.0                    # m: so weit sucht eine ignorierte Farbe die naechste Schichtfarbe
+LUECKE_MAX = 1.0                    # m: so weit sucht eine ignorierte Klasse die naechste Schichtklasse
 _KENNUNG = re.compile(r"\b(B|BK|KB|KRB|RKS|BS|GWM|SCH|DS|DPH|CPT)\s*(\d+[a-z]?)(/\d{2,4})?\b")
+_ABKUERZUNG = re.compile(r"^(?P<lang>[A-ZÄÖÜ][^()]{2,60}?)\s*\((?P<kurz>[a-zA-Z]{1,6})\)$")
 
 
 def _hex(rgb) -> str:
@@ -51,22 +56,54 @@ def keine_schichtfarbe(rgb) -> bool:
     return min(rgb[:3]) >= 0.97 or max(rgb[:3]) <= 0.15
 
 
+def schluessel(farbe: str, ebene: str | None) -> str:
+    """Kennung einer Klasse: die Farbe, mit Ebene `#rrggbb|Ebene`."""
+    return f"{farbe}|{ebene}" if ebene else farbe
+
+
+def farbe_von(k: str) -> str:
+    return k.split("|", 1)[0]
+
+
+def ebene_von(k: str) -> str:
+    return k.split("|", 1)[1] if "|" in k else ""
+
+
+def ebenenname(ebene: str) -> str:
+    """Lesbarer Name einer CAD-Ebene: fuehrende Nummern und Kuerzel weg (`0-boden-03-Sand` → `Sand`)."""
+    teile = [t for t in re.split(r"[-]", ebene.strip()) if t]
+    letzte_zahl = max((i for i, t in enumerate(teile) if t.isdigit()), default=-1)
+    rest = teile[letzte_zahl + 1:] if letzte_zahl + 1 < len(teile) else teile
+    return "-".join(rest).strip() or ebene
+
+
+def _gleiche_ebene(a: str, b: str) -> bool:
+    a, b = a.strip().lower(), b.strip().lower()
+    return bool(a) and bool(b) and (a == b or a.endswith(b) or b.endswith(a))
+
+
+def _nahe_farbe(a: str, b: str, toleranz: int = 2) -> bool:
+    return all(abs(int(a[i:i + 2], 16) - int(b[i:i + 2], 16)) <= toleranz for i in (1, 3, 5))
+
+
 @dataclass
 class Flaechenschnitt:
-    """Raster der Farben: Zeilen = Hoehe (oben nach unten), Spalten = Station (aufsteigend)."""
+    """Raster der Klassen: Zeilen = Hoehe (oben nach unten), Spalten = Station (aufsteigend)."""
     station: np.ndarray               # Mitte jeder Spalte, aufsteigend
     hoehe: np.ndarray                 # Mitte jeder Zeile, absteigend
-    raster: np.ndarray                # int16, Index in farben, -1 = keine Farbe
-    farben: list[str]
-    benennung: dict[str, str] = field(default_factory=dict)       # Farbe -> bestaetigter Name
-    legende: dict[str, list[str]] = field(default_factory=dict)   # Farbe -> alle Legendeneintraege dieser Farbe
+    raster: np.ndarray                # int16, Index in farben, -1 = keine Klasse
+    farben: list[str]                 # Klassen: `#rrggbb` oder `#rrggbb|Ebene`
+    benennung: dict[str, str] = field(default_factory=dict)       # Klasse -> bestaetigter Name
+    legende: dict[str, list[str]] = field(default_factory=dict)   # Klasse -> Legendeneintraege (erste Zeile)
     quelle: dict = field(default_factory=dict)
     hinweise: list[str] = field(default_factory=list)
     klasse: str = "prognose"
     linien: dict = field(default_factory=dict)                     # keine Linien (Schnittstelle wie Laengsschnitt)
-    ignoriert: list[str] = field(default_factory=list)             # Farben, die keine Schicht sind (Tuebbing, Symbol)
+    ignoriert: list[str] = field(default_factory=list)             # Klassen, die keine Schicht sind (Tuebbing, Symbol)
+    zusatz: dict[str, list[str]] = field(default_factory=dict)     # Klasse -> weitere Zeilen der Legende
+    beschriftungen: dict[str, list] = field(default_factory=dict)  # Klasse -> [[Text, Anzahl]] im Plan
+    abkuerzungen: dict[str, str] = field(default_factory=dict)     # z. B. qw -> Weichselzeitlich (aus dem Plan)
     _wirksam: tuple | None = field(default=None, repr=False, compare=False)
-
     def wirksam(self) -> np.ndarray:
         """Das Raster, in dem jede Zelle einer ignorierten Farbe die naechste Schichtfarbe derselben Station bekommt
         (oben oder unten, hoechstens LUECKE_MAX m entfernt): die Zeichnung verdeckt dort den Boden, z. B. mit dem
@@ -100,12 +137,40 @@ class Flaechenschnitt:
         return out
 
     def name_der_farbe(self, f: str) -> str:
+        """Name einer Klasse: bestaetigt, sonst der eindeutige Legendeneintrag, sonst markiert."""
         if self.benennung.get(f):
             return self.benennung[f]
-        eintraege = self.legende.get(f) or []
+        eintraege = list(dict.fromkeys(self.legende.get(f) or []))
         if len(eintraege) == 1:
             return eintraege[0]
-        return f"{f} (mehrdeutig)" if eintraege else f"{f} (ohne Legende)"
+        etikett = ebenenname(ebene_von(f)) if ebene_von(f) else farbe_von(f)
+        if eintraege:
+            return f"{etikett} (mehrdeutig)"
+        return f"{etikett} (Ebene)" if ebene_von(f) else f"{etikett} (ohne Legende)"
+
+    def zustand(self, f: str) -> str:
+        """bestaetigt | legende | mehrdeutig | ebene | ohne_legende | ignoriert"""
+        if f in self.ignoriert:
+            return "ignoriert"
+        if self.benennung.get(f):
+            return "bestaetigt"
+        n = len(set(self.legende.get(f) or []))
+        if n == 1:
+            return "legende"
+        if n > 1:
+            return "mehrdeutig"
+        return "ebene" if ebene_von(f) else "ohne_legende"
+
+    def offen(self) -> list[str]:
+        """Klassen, deren Name nicht aus der Legende oder einer Bestaetigung kommt."""
+        return [f for f in self.farben if self.zustand(f) in ("mehrdeutig", "ebene", "ohne_legende")]
+
+    def vorschlag(self, f: str) -> str:
+        """Vorschlag fuer das Namensfeld: bestaetigt, Legende (eindeutig), sonst der Name der Ebene, sonst leer."""
+        z = self.zustand(f)
+        if z in ("bestaetigt", "legende"):
+            return self.name_der_farbe(f)
+        return ebenenname(ebene_von(f)) if ebene_von(f) else ""
 
     def name(self, i: int) -> str:
         return OHNE if i < 0 else self.name_der_farbe(self.farben[i])
@@ -182,7 +247,8 @@ class Flaechenschnitt:
         out = []
         for z in fertig:
             ss = [max(s0, z["s"][0] - ds / 2)] + z["s"] + [min(s1, z["s"][-1] + ds / 2)]
-            out.append({"name": self.name(z["i"]), "farbe": self.farben[z["i"]], "s": ss,
+            out.append({"name": self.name(z["i"]), "farbe": farbe_von(self.farben[z["i"]]),
+                        "schluessel": self.farben[z["i"]], "s": ss,
                         "oben": [z["oben"][0]] + z["oben"] + [z["oben"][-1]],
                         "unten": [z["unten"][0]] + z["unten"] + [z["unten"][-1]]})
         return out
@@ -208,7 +274,7 @@ class Flaechenschnitt:
         return anteile
 
     def anteile_plot(self) -> dict[str, float]:
-        """Flaechenanteil jeder Farbe am Raster (fuer die Anzeige)."""
+        """Flaechenanteil jeder Klasse am Raster (fuer die Anzeige)."""
         n = self.raster.size
         return {f: round(float((self.raster == i).sum()) / n, 5) for i, f in enumerate(self.farben)}
 
@@ -218,18 +284,22 @@ class Flaechenschnitt:
         return {"bereich": [round(v, 2) for v in self.bereich],
                 "hoehen": [round(float(self.hoehe[-1]), 2), round(float(self.hoehe[0]), 2)],
                 "aufloesung": {"station": round(float(np.median(np.diff(self.station))), 3), "hoehe": round(self.dz, 3)},
-                "farben": [{"farbe": f, "name": self.name_der_farbe(f), "legende": self.legende.get(f, []),
+                "farben": [{"schluessel": f, "farbe": farbe_von(f), "ebene": ebene_von(f), "name": self.name_der_farbe(f),
+                            "vorschlag": self.vorschlag(f), "zustand": self.zustand(f),
+                            "legende": list(dict.fromkeys(self.legende.get(f, []))), "zusatz": self.zusatz.get(f, []),
+                            "beschriftungen": self.beschriftungen.get(f, []),
                             "bestaetigt": bool(self.benennung.get(f)), "anteil": anteile.get(f, 0.0),
-                            "mehrdeutig": len(self.legende.get(f, [])) > 1 and not self.benennung.get(f),
-                            "ohne_legende": not self.legende.get(f) and not self.benennung.get(f),
+                            "mehrdeutig": self.zustand(f) == "mehrdeutig", "ohne_legende": not self.legende.get(f),
                             "ignoriert": f in self.ignoriert}
                            for f in self.farben],
+                "abkuerzungen": self.abkuerzungen,
                 "hinweise": self.hinweise}
 
     def speichern(self) -> bytes:
         puffer = io.BytesIO()
         kopf = {"farben": self.farben, "benennung": self.benennung, "legende": self.legende, "quelle": self.quelle,
-                "hinweise": self.hinweise, "klasse": self.klasse, "ignoriert": self.ignoriert}
+                "hinweise": self.hinweise, "klasse": self.klasse, "ignoriert": self.ignoriert, "zusatz": self.zusatz,
+                "beschriftungen": self.beschriftungen, "abkuerzungen": self.abkuerzungen}
         np.savez_compressed(puffer, station=self.station, hoehe=self.hoehe, raster=self.raster,
                             kopf=np.array(json.dumps(kopf, ensure_ascii=False)))
         return puffer.getvalue()
@@ -240,7 +310,8 @@ class Flaechenschnitt:
         kopf = json.loads(str(z["kopf"]))
         return cls(z["station"], z["hoehe"], z["raster"], kopf["farben"], kopf.get("benennung", {}),
                    kopf.get("legende", {}), kopf.get("quelle", {}), kopf.get("hinweise", []),
-                   kopf.get("klasse", "prognose"), ignoriert=kopf.get("ignoriert", []))
+                   kopf.get("klasse", "prognose"), ignoriert=kopf.get("ignoriert", []), zusatz=kopf.get("zusatz", {}),
+                   beschriftungen=kopf.get("beschriftungen", {}), abkuerzungen=kopf.get("abkuerzungen", {}))
 
 
 # --- Lesen ----------------------------------------------------------------------------------------------------------
@@ -274,8 +345,9 @@ def _phrasen(woerter: list[tuple]) -> list[tuple[float, float, float, str]]:
 
 
 def legende_lesen(zeichnungen: list[dict], woerter: list[tuple], plot: tuple[float, float, float, float]
-                  ) -> dict[str, list[str]]:
-    """Legendeneintraege je Farbe: Kaestchen in einer Spalte ausserhalb des Plots, Text rechts daneben."""
+                  ) -> list[dict]:
+    """Legendeneintraege: Kaestchen in einer Spalte ausserhalb des Plots, Text rechts daneben. Je Eintrag Farbe, Ebene
+    (falls das PDF sie traegt), Name (erste Zeile) und Zusatz (die Zeilen darunter bis zum naechsten Kaestchen)."""
     x0, x1, y0, y1 = plot
     phrasen = [p for p in _phrasen(woerter) if any(c.isalpha() for c in p[3])]
     kaestchen = []
@@ -292,20 +364,51 @@ def legende_lesen(zeichnungen: list[dict], woerter: list[tuple], plot: tuple[flo
             continue                                                       # im Plot: keine Legende
         nah = [p for p in phrasen if abs(p[2] - ym) <= max(4.0, r.height / 2 + 2) and 0 <= p[0] - r.x1 <= TEXT_ABSTAND]
         if nah:
-            text = min(nah, key=lambda p: p[0] - r.x1)[3].strip()
-            kaestchen.append((r.x0, r.width, r.height, ym, _hex(z["fill"]), text))
+            # die Zeile, deren Mitte der Mitte des Kaestchens am naechsten ist (bei gleichem Abstand die obere)
+            erste = min(nah, key=lambda p: (round(abs(p[2] - ym)), p[2], p[0] - r.x1))
+            kaestchen.append({"x0": r.x0, "b": r.width, "h": r.height, "y0": r.y0, "ym": ym, "farbe": _hex(z["fill"]),
+                              "ebene": z.get("layer") or "", "text": erste[3].strip(), "tx": erste[0], "ty": erste[2]})
     # Spalten: gleiche linke Kante und gleiche Groesse (je 1 pt), mindestens zwei Kaestchen auf verschiedenen Zeilen
     spalten: dict[tuple, list] = defaultdict(list)
     for k in kaestchen:
-        spalten[(round(k[0]), round(k[1]), round(k[2]))].append(k)
-    eintraege: dict[str, list[str]] = defaultdict(list)
+        spalten[(round(k["x0"]), round(k["b"]), round(k["h"]))].append(k)
+    eintraege: list[dict] = []
     for gruppe in spalten.values():
-        if len({round(k[3]) for k in gruppe}) < 2:
+        if len({round(k["ym"]) for k in gruppe}) < 2:
             continue
-        for _, _, _, _, f, text in sorted(gruppe, key=lambda k: k[3]):
-            if text not in eintraege[f]:
-                eintraege[f].append(text)
-    return dict(eintraege)
+        gruppe.sort(key=lambda k: k["y0"])
+        for i, k in enumerate(gruppe):
+            bis = gruppe[i + 1]["y0"] if i + 1 < len(gruppe) else k["y0"] + 4 * k["h"]
+            zusatz = [p[3].strip() for p in sorted(phrasen, key=lambda p: p[2])
+                      if abs(p[0] - k["tx"]) <= 3 and k["ty"] + 1 < p[2] < bis - 1][:3]
+            eintraege.append({"farbe": k["farbe"], "ebene": k["ebene"], "text": k["text"], "zusatz": zusatz})
+    return eintraege
+
+
+def _beschriftungen(woerter: list[tuple], x0: float, y0: float, zoom: float, raster: np.ndarray, farben: list[str]
+                    ) -> dict[str, list]:
+    """Beschriftungen im Plan, die in einer Flaeche stehen, je Klasse gezaehlt (ohne Zahlen, Kennungen und einzelne
+    Buchstaben): sie zeigen, was die Zeichnung dort hinschreibt, z. B. die Stratigraphie."""
+    zaehler: dict[str, Counter] = defaultdict(Counter)
+    for xa, xb, ym, text in _phrasen(woerter):
+        t = text.strip()
+        if re.search(r"\d", t) or _KENNUNG.search(t) or len(re.sub(r"[^A-Za-zÄÖÜäöüß]", "", t)) < 2:
+            continue
+        i = int(((xa + xb) / 2 - x0) * zoom)
+        j = int((ym - y0) * zoom)
+        if 0 <= j < raster.shape[0] and 0 <= i < raster.shape[1] and raster[j, i] >= 0:
+            zaehler[farben[int(raster[j, i])]][t] += 1
+    return {f: [[t, n] for t, n in c.most_common(6)] for f, c in zaehler.items()}
+
+
+def abkuerzungen_lesen(woerter: list[tuple]) -> dict[str, str]:
+    """Erklaerte Kuerzel einer Zeichnung: `Weichselzeitlich (qw)` → qw = Weichselzeitlich."""
+    out = {}
+    for _, _, _, text in _phrasen(woerter):
+        m = _ABKUERZUNG.match(text.strip())
+        if m:
+            out.setdefault(m["kurz"], m["lang"].strip(" ,"))
+    return out
 
 
 def _zeichnen(shape, pfad: dict, dx: float, dy: float) -> bool:
@@ -341,34 +444,43 @@ def lesen(page, station, hoehe, aufloesung_m: float = 0.05, zeichnungen: list[di
              and z["rect"].x1 > x0 and z["rect"].x0 < x1 and z["rect"].y1 > y0 and z["rect"].y0 < y1]
     if not pfade:
         return None
-    legende = legende_lesen(zeichnungen, woerter, plot)
+    klasse_von = {id(z): schluessel(_hex(z["fill"]), z.get("layer") or "") for z in pfade}
+    klassen = list(dict.fromkeys(klasse_von.values()))
+    mit_ebenen = any(ebene_von(k) for k in klassen)
+    # Legende den Klassen zuordnen: ueber die Ebene, sonst ueber die Farbe
+    legende: dict[str, list[str]] = defaultdict(list)
+    zusatz: dict[str, list[str]] = {}
+    eintraege = legende_lesen(zeichnungen, woerter, plot)
+    for e in eintraege:
+        if mit_ebenen and e["ebene"]:
+            treffer = [k for k in klassen if _gleiche_ebene(ebene_von(k), e["ebene"])]
+        else:
+            treffer = [k for k in klassen if _nahe_farbe(farbe_von(k), e["farbe"])]
+        for k in treffer:
+            if e["text"] not in legende[k]:
+                legende[k].append(e["text"])
+                zusatz.setdefault(k, e["zusatz"])
     hinweise = []
-    if legende:
-        # Farben ohne Legendeneintrag zuerst (darunter): Tunnel, Schrift und Symbole verdecken keine Schicht mit
-        # Legende; wo nichts darueber liegt, bleiben sie sichtbar und als "ohne Legende" markiert
-        zaehler: dict[str, int] = defaultdict(int)
-        for z in pfade:
-            zaehler[_hex(z["fill"])] += 1
-        ohne = {f: n for f, n in zaehler.items() if f not in legende}
-        if ohne:
-            hinweise.append("ohne Legendeneintrag (unter den Farben der Legende gezeichnet): "
-                            + ", ".join(f"{f} ({n} Flächen)" for f, n in sorted(ohne.items(), key=lambda x: -x[1])))
-        pfade = [z for z in pfade if _hex(z["fill"]) not in legende] + [z for z in pfade if _hex(z["fill"]) in legende]
-    elif not legende:
-        hinweise.append("keine Legende gefunden: Farben ohne Namen (bitte benennen)")
+    if not eintraege:
+        hinweise.append("keine Legende gefunden: Flächen ohne Namen (bitte benennen)")
+    ohne = Counter(klasse_von[id(z)] for z in pfade if klasse_von[id(z)] not in legende)
+    if eintraege and ohne:
+        hinweise.append("ohne Legendeneintrag (unter den Flächen der Legende gezeichnet): "
+                        + ", ".join(f"{(ebenenname(ebene_von(k)) + ' ') if ebene_von(k) else ''}{farbe_von(k)} ({n} Flächen)"
+                                    for k, n in ohne.most_common()))
+    # Klassen ohne Legende zuerst (darunter), dann die der Legende, je in der Reihenfolge der Zeichnung
+    pfade = ([z for z in pfade if klasse_von[id(z)] not in legende] + [z for z in pfade if klasse_von[id(z)] in legende])
     zoom = abs(hoehe.a) / aufloesung_m                               # Pixel je Punkt
     zoom = max(0.25, min(zoom, MAX_PIXEL[0] / max(x1 - x0, 1.0), MAX_PIXEL[1] / max(y1 - y0, 1.0)))
     doc = pymupdf.open()
     seite = doc.new_page(width=x1 - x0, height=y1 - y0)
     shape = seite.new_shape()
-    farben: list[str] = []
+    index = {k: i for i, k in enumerate(klassen)}
     for z in pfade:
-        f = _hex(z["fill"])
+        n = index[klasse_von[id(z)]] + 1                               # Kennfarbe der Klasse: 1, 2, … als RGB
         if _zeichnen(shape, z, x0, y0):
-            shape.finish(fill=tuple(z["fill"][:3]), color=None, even_odd=bool(z.get("even_odd")), closePath=True,
-                         fill_opacity=1)
-            if f not in farben:
-                farben.append(f)
+            shape.finish(fill=((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255), color=None,
+                         even_odd=bool(z.get("even_odd")), closePath=True, fill_opacity=1)
     shape.commit()
     alt = pymupdf.TOOLS.show_aa_level()
     pymupdf.TOOLS.set_aa_level(0)
@@ -376,17 +488,16 @@ def lesen(page, station, hoehe, aufloesung_m: float = 0.05, zeichnungen: list[di
         pix = seite.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
     finally:
         pymupdf.TOOLS.set_aa_level(int(alt.get("graphics", 8)) if isinstance(alt, dict) else 8)
-    bild = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)[:, :, :3].astype(np.int16)
-    raster = np.full(bild.shape[:2], -1, dtype=np.int16)
-    for i, f in enumerate(farben):                  # je Kanal ±2: der Renderer rundet 0,5·255 mal auf, mal ab
-        r, g, b = (int(f[k:k + 2], 16) for k in (1, 3, 5))
-        raster[(np.abs(bild[:, :, 0] - r) <= 2) & (np.abs(bild[:, :, 1] - g) <= 2) & (np.abs(bild[:, :, 2] - b) <= 2)] = i
-    belegt = [i for i in range(len(farben)) if (raster == i).any()]       # ganz verdeckte Farben fallen weg
-    neu_index = np.full(len(farben) + 1, -1, dtype=np.int16)
+    bild = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)[:, :, :3].astype(np.int32)
+    code = (bild[:, :, 0] << 16) | (bild[:, :, 1] << 8) | bild[:, :, 2]
+    raster = np.where((code >= 1) & (code <= len(klassen)), code - 1, -1).astype(np.int16)
+    belegt = [i for i in range(len(klassen)) if (raster == i).any()]       # ganz verdeckte Klassen fallen weg
+    neu_index = np.full(len(klassen) + 1, -1, dtype=np.int16)
     for j, i in enumerate(belegt):
         neu_index[i] = j
     raster = neu_index[raster]                                          # -1 bleibt -1 (letzter Eintrag)
-    farben = [farben[i] for i in belegt]
+    farben = [klassen[i] for i in belegt]
+    beschriftungen = _beschriftungen(woerter, x0, y0, zoom, raster, farben)
     xs = x0 + (np.arange(raster.shape[1]) + 0.5) / zoom
     ys = y0 + (np.arange(raster.shape[0]) + 0.5) / zoom
     st = station.wert(xs)
@@ -395,13 +506,18 @@ def lesen(page, station, hoehe, aufloesung_m: float = 0.05, zeichnungen: list[di
         st, raster = st[::-1], raster[:, ::-1]
     if hz[0] < hz[-1]:
         hz, raster = hz[::-1], raster[::-1, :]
-    mehrdeutig = [f for f in farben if len(legende.get(f, [])) > 1]
+    mehrdeutig = [k for k in farben if len(set(legende.get(k, []))) > 1]
     if mehrdeutig:
-        hinweise.append("eine Farbe für mehrere Legendeneinträge (Schraffur unterscheidet sie): "
-                        + "; ".join(f"{f}: {' / '.join(legende[f])}" for f in mehrdeutig) + " – bitte benennen")
+        hinweise.append("eine Fläche für mehrere Legendeneinträge (Schraffur unterscheidet sie): "
+                        + "; ".join(f"{ebenenname(ebene_von(k)) if ebene_von(k) else k}: {' / '.join(legende[k])}"
+                                    for k in mehrdeutig) + " – bitte benennen")
+    if mit_ebenen:
+        hinweise.append("Flächen nach Farbe und CAD-Ebene unterschieden (das PDF trägt Ebenen)")
     return Flaechenschnitt(np.ascontiguousarray(st), np.ascontiguousarray(hz), np.ascontiguousarray(raster),
-                           farben, {}, {f: legende[f] for f in farben if f in legende},
-                           {"art": "pdf-flaechen", "aufloesung_m": aufloesung_m}, hinweise)
+                           farben, {}, {k: legende[k] for k in farben if k in legende},
+                           {"art": "pdf-flaechen", "aufloesung_m": aufloesung_m, "ebenen": mit_ebenen}, hinweise,
+                           zusatz={k: zusatz[k] for k in farben if k in zusatz}, beschriftungen=beschriftungen,
+                           abkuerzungen=abkuerzungen_lesen(woerter))
 
 
 def bohrungen_im_schnitt(woerter: list[tuple], station, plot: tuple[float, float, float, float] | None = None

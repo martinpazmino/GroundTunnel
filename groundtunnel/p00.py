@@ -297,12 +297,15 @@ FLAECHEN_FARBEN = {"Auffüllung": (0.8, 0.8, 0.6), "Geschiebemergel": (0.6, 0.8,
 TUEBBING_GRAU = (0.73, 0.73, 0.73)
 
 
-def laengsschnitt_flaechen_pdf(mehrdeutig: bool = False) -> bytes:
+def laengsschnitt_flaechen_pdf(mehrdeutig: bool = False, ebenen: bool = False) -> bytes:
     """Der Laengsschnitt mit den Schichten als farbigen Flaechen (docs/06 §2.3), so wie viele Gutachten zeichnen:
     jede Schicht in 20-m-Streifen zerstueckelt, Legende rechts als Spalte von Kaestchen, Tunnel als graue
     Tuebbingflaeche (Ring aussen/innen, ohne Legende) mit schwarzen Linien, Achse in einzelnen Strichen, Raster bis
     zum Gelaende, weisse Maske hinter einer Beschriftung, ein farbiges Kaestchen im Schriftfeld, Bohrungen beschriftet.
-    `mehrdeutig`: die Legende nennt eine zweite Einheit in der Farbe des Sands (die Schraffur unterschiede sie)."""
+    `mehrdeutig`: die Legende nennt eine zweite Einheit in der Farbe des Sands (die Schraffur unterschiede sie).
+    `ebenen`: wie ein aus dem CAD exportiertes PDF – jede Schicht und jedes Legendenkaestchen auf einer Ebene
+    (`0-boden-0n-<Name>`, in der Legende `PDF_0-boden-0n-<Name>`), der Ton in der Farbe des Sands, die Kaestchen in
+    leicht anderen Toenen als der Plan, und eine Flaeche nur mit Ebene (Kalkstein unter dem Ton, ohne Legende)."""
     import pymupdf
     doc = pymupdf.open()
     page = doc.new_page(width=1191, height=842)
@@ -315,10 +318,20 @@ def laengsschnitt_flaechen_pdf(mehrdeutig: bool = False) -> bytes:
     def y(z):
         return y_null - np.asarray(z, dtype=float) * m_hoehe
 
-    def flaeche(ss, oben, unten, farbe):
+    def flaeche(ss, oben, unten, farbe, oc=0):
         pts = [pymupdf.Point(float(a), float(b)) for a, b in zip(x(ss), y(oben))]
         pts += [pymupdf.Point(float(a), float(b)) for a, b in zip(x(ss[::-1]), y(unten[::-1]))]
-        page.draw_polyline(pts + [pts[0]], color=None, fill=farbe, closePath=True)
+        page.draw_polyline(pts + [pts[0]], color=None, fill=farbe, closePath=True, oc=oc)
+
+    namen = [n for n, *_ in SCHICHTEN]
+    farbe_von = dict(FLAECHEN_FARBEN)
+    ebene = {n: 0 for n in namen}
+    ebene_legende = {n: 0 for n in namen}
+    if ebenen:
+        farbe_von["Tertiärer Ton"] = FLAECHEN_FARBEN["Quartärer Sand"]
+        for i, n in enumerate(namen, 1):
+            ebene[n] = doc.add_ocg(f"0-boden-0{i}-{n}")
+            ebene_legende[n] = doc.add_ocg(f"PDF_0-boden-0{i}-{n}")
 
     page.draw_rect(pymupdf.Rect(20, 20, 1171, 822), color=(0, 0, 0), width=1.0)
     for z in range(0, 51, 10):
@@ -328,15 +341,17 @@ def laengsschnitt_flaechen_pdf(mehrdeutig: bool = False) -> bytes:
         text = f"{st // 1000}+{st % 1000:03d}"
         page.insert_text((float(x(st)) - pymupdf.get_text_length(text, fontsize=8) / 2, 760), text, fontsize=8)
     # Schichten als Flaechen, in Streifen
-    namen = [n for n, *_ in SCHICHTEN]
     for k in np.arange(sa, sb, 20.0):
         ss = np.linspace(k, min(k + 20.0, sb), 6)
         b = basen(ss)
         oben = gelaende(ss)
         for i, name in enumerate(namen):
             unten = b[i]
-            flaeche(ss, oben, np.minimum(unten, oben), FLAECHEN_FARBEN[name])
+            flaeche(ss, oben, np.minimum(unten, oben), farbe_von[name], ebene[name])
             oben = np.minimum(unten, oben)
+    if ebenen:                                      # nur Ebene, keine Legende: unter dem Ton, Station 1200–1300
+        ss = np.linspace(1200.0, 1300.0, 6)
+        flaeche(ss, np.full(6, 2.0), np.full(6, -0.5), (0.85, 0.55, 0.85), doc.add_ocg("0-boden-09-Kalkstein"))
     # Raster: waagrechte Linien alle 5 m, nur unter dem Gelaende (sie enden verschieden weit)
     sr = np.linspace(sa, sb, 400)
     for z in range(5, 46, 5):
@@ -365,14 +380,23 @@ def laengsschnitt_flaechen_pdf(mehrdeutig: bool = False) -> bytes:
                    color=None, fill=(1, 1, 1))
     page.insert_text((float(x(1300)), float(y(20))), "Hinweis", fontsize=8)
     # Legende: Kaestchen in einer Spalte, Text rechts daneben
-    eintraege = [(n, FLAECHEN_FARBEN[n]) for n in namen]
+    def getoent(farbe):                             # Legende in leicht anderem Ton als der Plan (wie oft im CAD-Export)
+        return tuple(max(0.0, c - 0.03) for c in farbe) if ebenen else farbe
+
+    eintraege = [(n, getoent(farbe_von[n]), ebene_legende[n]) for n in namen]
     if mehrdeutig:
-        eintraege.insert(3, ("Sand, kiesig", FLAECHEN_FARBEN["Quartärer Sand"]))
+        eintraege.insert(3, ("Sand, kiesig", getoent(farbe_von["Quartärer Sand"]),
+                             doc.add_ocg("PDF_0-boden-05-Sand kiesig") if ebenen else 0))
     page.insert_text((1030, 140), "Legende", fontsize=9)
-    for j, (name, farbe) in enumerate(eintraege):
+    for j, (name, farbe, oc) in enumerate(eintraege):
         yk = 160 + 22 * j
-        page.draw_rect(pymupdf.Rect(1030, yk, 1060, yk + 10), color=(0, 0, 0), fill=farbe, width=0.3)
+        page.draw_rect(pymupdf.Rect(1030, yk, 1060, yk + 10), color=(0, 0, 0), fill=farbe, width=0.3, oc=oc)
         page.insert_text((1066, yk + 8), name, fontsize=8)
+        if ebenen:                                  # zweite Zeile des Eintrags (wie der Homogenbereich in vielen Legenden)
+            page.insert_text((1066, yk + 17), f"Homogenbereich H{j + 1}", fontsize=7)
+    if ebenen:                                      # erklaertes Kuerzel und eine Beschriftung in der Flaeche
+        page.insert_text((1030, 160 + 22 * len(eintraege) + 14), "Quartär, pleistozän (qp)", fontsize=8)
+        page.insert_text((float(x(1450)), float(y(20.0))), "qp", fontsize=8)
     # Schriftfeld mit einem farbigen Kaestchen (keine Legende)
     page.draw_rect(pymupdf.Rect(1030, 770, 1070, 790), color=None, fill=(0.88, 1.0, 1.0))
     page.insert_text((1076, 783), "Freigabe", fontsize=8)

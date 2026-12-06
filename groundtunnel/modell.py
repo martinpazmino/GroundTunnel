@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .auswertung import Auswertung
-from .laengsschnitt_flaechen import Flaechenschnitt
+from .laengsschnitt_flaechen import Flaechenschnitt, farbe_von
 from .projekt import Projekt
 
 FARBEN_KLASSE = {"bindig": (0.55, 0.45, 0.30), "sand": (0.93, 0.80, 0.42), "kies_steine": (0.90, 0.55, 0.25),
@@ -191,7 +191,7 @@ def koerper(a: Auswertung, projekt: Projekt, bohr: list | None = None) -> tuple[
     unterkante = a.unterkante
     if isinstance(ls, Flaechenschnitt):
         # Farbflaechen: je zusammenhaengender Streifen ein Koerper in der Farbe der Zeichnung
-        farbe.update({ls.name_der_farbe(f): hex_rgb(f) for f in ls.farben})
+        farbe.update({ls.name_der_farbe(f): hex_rgb(farbe_von(f)) for f in ls.farben})
         teile: dict[str, int] = {}
         for z in ls.streifen(s_lo, s_hi, int(min(800, max(100, (s_hi - s_lo) / 0.5)))):
             netz = _band(np.array(z["s"]) - bezug, np.array(z["oben"]), np.array(z["unten"]), y0, y1)

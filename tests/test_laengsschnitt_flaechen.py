@@ -254,3 +254,50 @@ def test_keine_schicht_bekommt_die_naechste_farbe():
     assert a[lf.OHNE] == pytest.approx(kreisanteil(-0.5, 0.5, 1.2), abs=1e-6)
     fs.ignoriert = []                                       # zuruecknehmen wirkt sofort
     assert len(fs.profil(0.0)) == 3
+
+
+# --- CAD-Ebenen (docs/06 §2.3, GT20) -------------------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def mit_ebenen():
+    return lp.analysieren(p00.laengsschnitt_flaechen_pdf(ebenen=True, mehrdeutig=True)).flaechen
+
+
+def test_ebenen_trennen_gleiche_farbe(mit_ebenen):
+    """Ton und Sand in derselben Farbe, aber auf verschiedenen CAD-Ebenen: zwei Klassen mit ihren Legendennamen;
+    die Legende in leicht anderem Ton wird ueber die Ebene zugeordnet, nicht ueber die Farbe."""
+    fs = mit_ebenen
+    assert fs.namen == NAMEN + ["Kalkstein (Ebene)"]
+    sand, ton = (next(k for k in fs.farben if k.endswith(n)) for n in ("Quartärer Sand", "Tertiärer Ton"))
+    assert lf.farbe_von(sand) == lf.farbe_von(ton) and sand != ton
+    assert fs.zustand(sand) == "legende"                       # "Sand, kiesig" liegt auf einer eigenen Ebene
+    profil = fs.profil(1250.0)
+    assert [n for n, _, _ in profil] == NAMEN + ["Kalkstein (Ebene)"]
+    assert profil[-1][1] == pytest.approx(2.0, abs=0.1) and profil[-1][2] == pytest.approx(-0.5, abs=0.1)
+
+
+def test_ebene_ohne_legende_bleibt_offen(mit_ebenen):
+    fs = mit_ebenen
+    kalk = next(k for k in fs.farben if "Kalkstein" in k)
+    assert fs.zustand(kalk) == "ebene" and fs.offen() == [kalk] and fs.vorschlag(kalk) == "Kalkstein"
+    fs.benennung = {kalk: "Kalkstein"}
+    assert fs.zustand(kalk) == "bestaetigt" and fs.offen() == []
+    fs.benennung = {}
+
+
+def test_legende_zusatz_beschriftungen_kuerzel(mit_ebenen):
+    fs = mit_ebenen
+    sand = next(k for k in fs.farben if k.endswith("Quartärer Sand"))
+    assert fs.zusatz[sand] == ["Homogenbereich H3"]
+    assert fs.abkuerzungen.get("qp") == "Quartär, pleistozän"
+    assert ["qp", 1] in fs.beschriftungen[sand]
+    d = fs.als_dict()["farben"]
+    assert {f["ebene"] for f in d} >= {"0-boden-03-Quartärer Sand", "0-boden-09-Kalkstein"}
+
+
+@pytest.mark.parametrize("ebene, name", [("0-boden-03-Quartärer Sand", "Quartärer Sand"),
+                                         ("0-stein-06-Weichselz-Fluss-u-Schmelzwassersande",
+                                          "Weichselz-Fluss-u-Schmelzwassersande"),
+                                         ("Fillings_Schraffur_Muster", "Fillings_Schraffur_Muster"),
+                                         ("STANDARD", "STANDARD")])
+def test_ebenenname(ebene, name):
+    assert lf.ebenenname(ebene) == name

@@ -18,7 +18,7 @@ from . import __version__
 from . import auswertung as aw
 from . import laengsschnitt as lsm
 from . import laengsschnitt_pdf as lp
-from .laengsschnitt_flaechen import Flaechenschnitt
+from .laengsschnitt_flaechen import Flaechenschnitt, farbe_von
 from . import modell as md
 from . import normalisieren as nz
 from . import projekt as pj
@@ -106,7 +106,7 @@ def flaechen_uebernehmen(ap: Arbeitsplatz, id: str, seite: int, namen: dict[str,
     meta = ap.eingabe_meta("laengsschnitt", id)
     fs.quelle = fs.quelle | {"datei": meta["name"], "id": id, "seite": seite + 1, "uebernommen": _jetzt()}
     ap.zwischenablage("laengsschnitt", id, "boden.npz").write_bytes(fs.speichern())
-    offen = [f for f in fs.farben if f not in fs.ignoriert and fs.name_der_farbe(f).startswith(f)]
+    offen = fs.offen()
     return {"quelle": fs.quelle, "namen": fs.namen, "farben": fs.als_dict()["farben"], "hinweise": fs.hinweise,
             "offen": offen, "ignoriert": fs.ignoriert}
 
@@ -266,7 +266,7 @@ def ansicht(a: aw.Auswertung, p: pj.Projekt) -> dict:
     s = np.linspace(s_lo, s_hi, 500)
     farbe = md.farben(ls.namen if ls else [], {n: k for b in a.bohr for n, _, _, k in b.schichten})
     if isinstance(ls, Flaechenschnitt):
-        farbe.update({ls.name_der_farbe(f): md.hex_rgb(f) for f in ls.farben})
+        farbe.update({ls.name_der_farbe(f): md.hex_rgb(farbe_von(f)) for f in ls.farben})
         for z in ls.streifen(s_lo, s_hi, 300):
             out["schichten"].append({"name": z["name"], "s": _runde(z["s"]), "oben": _runde(z["oben"]),
                                      "unten": _runde(z["unten"]), "farbe": z["farbe"]})

@@ -209,20 +209,25 @@ function pdfBlock() {
 function flaechenBlock(a) {
   const f = a.flaechen;
   const namen = {}, ignorieren = {};
+  const ZUSTAND = { mehrdeutig: "⚑ mehrere Legendeneinträge: bitte benennen", ebene: "⚑ Name aus der CAD-Ebene: bitte prüfen",
+    ohne_legende: "⚑ ohne Legende: bitte benennen" };
   const tbody = el("tbody");
   for (const fa of f.farben) {
-    const eingabe = el("input", { type: "text", value: fa.legende.length === 1 ? fa.legende[0] : "", size: "28",
-      placeholder: fa.legende.length > 1 ? "mehrdeutig: bitte benennen" : "ohne Legende: bitte benennen", "aria-label": `Name der Farbe ${fa.farbe}` });
-    const keine = el("input", { type: "checkbox", checked: !!fa.ignoriert, "aria-label": `${fa.farbe} ist keine Schicht` });
+    const k = fa.schluessel || fa.farbe;
+    const eingabe = el("input", { type: "text", value: fa.vorschlag || "", size: "28", placeholder: "Name der Schicht",
+      "aria-label": `Name der Fläche ${fa.ebene || fa.farbe}` });
+    const keine = el("input", { type: "checkbox", checked: !!fa.ignoriert, "aria-label": `${fa.ebene || fa.farbe} ist keine Schicht` });
     keine.addEventListener("change", () => { eingabe.disabled = keine.checked; });
     eingabe.disabled = keine.checked;
-    namen[fa.farbe] = eingabe; ignorieren[fa.farbe] = keine;
+    namen[k] = eingabe; ignorieren[k] = keine;
+    const im_plan = (fa.beschriftungen || []).map(([t, n]) => `${t}${f.abkuerzungen && f.abkuerzungen[t] ? " = " + f.abkuerzungen[t] : ""} (${n}×)`).join(", ");
     tbody.append(el("tr", {},
-      el("td", {}, el("span", { klasse: "farbfeld", style: `background:${fa.farbe}` }), " ", fa.farbe),
-      el("td", { text: fa.legende.length ? fa.legende.join(" / ") : "–" }),
+      el("td", {}, el("span", { klasse: "farbfeld", style: `background:${fa.farbe}` }), " ", fa.farbe,
+        fa.ebene ? el("div", { klasse: "grund", text: `Ebene: ${fa.ebene}` }) : null),
+      el("td", {}, fa.legende.length ? fa.legende.join(" / ") : "–", (fa.zusatz || []).length ? el("div", { klasse: "grund", text: fa.zusatz.join(" · ") }) : null),
       el("td", { text: `${fmt(100 * fa.anteil, 1)} %` }),
-      el("td", {}, eingabe, fa.mehrdeutig ? el("div", { klasse: "grund warn", text: "⚑ eine Farbe für mehrere Legendeneinträge" })
-        : fa.ohne_legende ? el("div", { klasse: "grund warn", text: "⚑ ohne Legende" }) : null),
+      el("td", {}, eingabe, ZUSTAND[fa.zustand] ? el("div", { klasse: "grund warn", text: ZUSTAND[fa.zustand] }) : null,
+        im_plan ? el("div", { klasse: "grund", text: "im Plan beschriftet: " + im_plan }) : null),
       el("td", {}, el("label", {}, keine, " keine Schicht"))));
   }
   const befunde = el("div", {});
@@ -232,17 +237,17 @@ function flaechenBlock(a) {
       const r = await api(`/api/laengsschnitt/pdf/${a.datei.id}/flaechen`, { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ seite: a.seite, namen: Object.fromEntries(Object.entries(namen).map(([k, i]) => [k, i.value])),
           ignorieren: Object.entries(ignorieren).filter(([, b]) => b.checked).map(([k]) => k) }) });
-      befunde.append(el("p", { klasse: "ok-text", text: `Übernommen: ${r.namen.join(", ")}` + (r.offen.length ? ` – noch ohne eindeutigen Namen: ${r.offen.join(", ")}` : "") }));
+      befunde.append(el("p", { klasse: "ok-text", text: `Übernommen: ${r.namen.join(", ")}` + (r.offen.length ? ` – noch ohne bestätigten Namen: ${r.offen.length}` : "") }));
       for (const h of r.hinweise) befunde.append(el("p", { klasse: "hinweis", text: "⚑ " + h }));
       await standLaden();
     } catch (e) { befunde.append(el("ul", { klasse: "befunde" }, (e.befunde || [e.message]).map((b) => el("li", { text: b })))); }
   } });
   return el("div", { klasse: "block", id: "flaechen" },
     el("h3", { text: "Farbflächen (Schichten als Flächen)" }),
-    el("p", { klasse: "leise", text: `Station ${fmt(f.bereich[0], 0)} – ${fmt(f.bereich[1], 0)} m, Höhe ${fmt(f.hoehen[0], 1)} – ${fmt(f.hoehen[1], 1)} m, Zelle ${fmt(f.aufloesung.station, 2)} m × ${fmt(f.aufloesung.hoehe, 2)} m. Jede Farbe ist eine Schicht; der Name kommt aus der Legende. Eine Farbe mit mehreren Legendeneinträgen (die Schraffur unterscheidet sie) bleibt markiert, bis sie benannt ist. „keine Schicht“ (z. B. Tübbing, Symbol): dort gilt die nächste Schichtfarbe darüber oder darunter. Die Flächen geben den Boden an der Ortsbrust; die Achse kommt weiter aus den Linien, der Trasse oder den Ringen.` }),
+    el("p", { klasse: "leise", text: `Station ${fmt(f.bereich[0], 0)} – ${fmt(f.bereich[1], 0)} m, Höhe ${fmt(f.hoehen[0], 1)} – ${fmt(f.hoehen[1], 1)} m, Zelle ${fmt(f.aufloesung.station, 2)} m × ${fmt(f.aufloesung.hoehe, 2)} m. Eine Fläche ist eine Farbe und, wenn das PDF sie trägt, eine CAD-Ebene; der Name kommt aus der Legende. Was nicht eindeutig ist, bleibt markiert, bis es benannt ist; der Text im Namensfeld wird mit dem Klick übernommen. „keine Schicht“ (z. B. Tübbing, Symbol): dort gilt die nächste Schicht darüber oder darunter. Die Flächen geben den Boden an der Ortsbrust; die Achse kommt weiter aus den Linien, der Trasse oder den Ringen.` }),
     ...f.hinweise.map((h) => el("p", { klasse: "hinweis", text: "⚑ " + h })),
     el("div", { klasse: "tabelle-rahmen" }, el("table", {},
-      el("thead", {}, el("tr", {}, ["Farbe", "Legende", "Anteil am Plot", "Name", ""].map((h) => el("th", { text: h })))), tbody)),
+      el("thead", {}, el("tr", {}, ["Fläche", "Legende", "Anteil am Plot", "Name", ""].map((h) => el("th", { text: h })))), tbody)),
     el("div", { klasse: "leiste" }, knopf), befunde);
 }
 

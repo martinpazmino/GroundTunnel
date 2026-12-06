@@ -203,9 +203,9 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
         hinweise.append("Boden aus den farbigen Flächen des Längsschnitts" + (
             f" ({d.flaechen.quelle.get('datei')}, Seite {d.flaechen.quelle.get('seite')})"
             if d.flaechen.quelle.get("datei") else ""))
-        offen = [n for n in ls.namen if n.endswith("(mehrdeutig)") or n.endswith("(ohne Legende)")]
+        offen = [ls.name_der_farbe(k) for k in ls.offen()]
         if offen:
-            hinweise.append(f"Farben ohne eindeutigen Namen: {', '.join(offen)}")
+            hinweise.append(f"Flächen ohne bestätigten Namen aus der Legende: {', '.join(offen)}")
     bohr = bh.lesen(d.bohrungen, d.bohrprofile, achse)
     if ls is None and bohr:
         s_min = float(ringe["station_schneidrad"].min()) - 50

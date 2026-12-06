@@ -107,29 +107,35 @@ paths: the editor says so; use the table), rotated pages, labels drawn as paths 
 
 ### 2.3 Colour areas (Farbflächen) and the legend
 
-Many Längsschnitte draw the layers not as lines but as filled areas, often in thousands of pieces; then the colour is
-the layer (GT18). The same PDF analysis reads them (`laengsschnitt_flaechen.py`):
+Many Längsschnitte draw the layers not as lines but as filled areas, often in thousands of pieces (GT18). A layer is
+then a **class**: the fill colour and, when the PDF carries it, the **CAD layer** of the path (GT20). PDFs exported
+from CAD name the layer of every path; units that share a colour (and are told apart by hatching) usually lie on
+different layers. The same PDF analysis reads them (`laengsschnitt_flaechen.py`):
 
 1. **Plot**: the range of the station and height labels, extended to the fills that reach into it (drawings often go
    beyond the last label). Legend, title block and overview maps do not reach into it and stay outside.
 2. **Legend**: small simple boxes outside the plot that stand in a **column** (same left edge and size within 1 pt, at
-   least two on different lines) with text to their right on the same line. A coloured box in the title block or an
-   overview map is not in such a column and does not count; letters and hatching drawn as paths have too many
-   elements to be a box.
+   least two on different lines) with text to their right: the line next to the box is the name, the lines below it
+   up to the next box are the *Zusatz* (often the Homogenbereich). A coloured box in the title block or an overview map
+   is not in such a column; letters and hatching drawn as paths have too many elements to be a box. An entry belongs
+   to the class on the **same layer** (the legend box is often a slightly different shade than the plan); without
+   layers to the class of the same colour (±2 per channel).
 3. **Colours**: white is background or a mask behind text, black is text, symbol or hatching; neither is ever a layer.
-   Colours without a legend entry are drawn **first, underneath** the legend colours: a tunnel lining, text or a symbol
-   then hides no layer of the legend; where nothing lies above them they stay and are named *ohne Legende* — a layer
-   the legend forgets is still a layer, never dropped. A colour covered everywhere drops out (named in the hints). The
-   user can mark a colour as **keine Schicht** (Tübbing, symbol): its cells take the nearest layer colour of the same
-   station above or below, at most 1 m away; further away they stay *ohne Farbe*.
-4. **Raster**: the drawn fills on a page of their own, rendered without anti-aliasing at 5 cm height per pixel (at
-   most 8000 × 4000 pixels): every pixel has one colour (matched within ±2 per channel, renderers round 0.5·255
-   either way), every pixel is a cell in station and height through the calibration.
-5. **Names**: a confirmed name first, else the single legend entry of the colour. A colour with several legend entries
-   (the drawing tells them apart by hatching, which is not read) is named `<colour> (mehrdeutig)`, one without an entry
-   `<colour> (ohne Legende)`; both stay marked until the user names them, never guessed.
+   Classes without a legend entry are drawn **first, underneath**: a tunnel lining, text or a symbol then hides no
+   layer of the legend; where nothing lies above them they stay. A class covered everywhere drops out (named in the
+   hints). The user can mark a class as **keine Schicht** (Tübbing, symbol): its cells take the nearest layer class of
+   the same station above or below, at most 1 m away; further away they stay *ohne Farbe*.
+4. **Raster**: every class is drawn in its own code colour on a page of its own, without anti-aliasing, at 5 cm height
+   per pixel (at most 8000 × 4000 pixels): every pixel belongs to exactly one class and is a cell in station and height
+   through the calibration.
+5. **Names**: a confirmed name first, else the single legend entry of the class. Several different entries →
+   `<layer or colour> (mehrdeutig)`; no entry but a layer → `<layer name> (Ebene)` (the layer name without its leading
+   numbers); neither → `<colour> (ohne Legende)`. These stay marked until the user names them; never guessed. Labels
+   written inside an area (e.g. `qw`) are counted per class and shown with the abbreviations the drawing explains
+   (`Weichselzeitlich (qw)`).
 
-On the page the block *Farbflächen* lists each colour with its legend entries, its share of the plot, a name field and
+On the page the block *Farbflächen* lists each class with its colour, layer, legend entries and Zusatz, its share of
+the plot, the labels written inside it, a name field (pre-filled with the legend entry or the layer name) and
 *keine Schicht*;
 *Flächen als Boden übernehmen* stores the raster with the names in the workspace (`<id>.boden.npz` next to the PDF,
 removed with it). From then on the **ground** comes from the areas: the face of each ring is the circle-area share of
@@ -154,7 +160,10 @@ uncertainty is excluded (07 §4).
 Measured on the synthetic P00 drawing with colour areas (`p00.laengsschnitt_flaechen_pdf`, 20-m pieces, legend
 column, grey lining without legend, axis in single dashes, grid to the Gelände, a white mask, a coloured box in the
 title block): all four layer names from the legend, every base within 10 cm, the face shares within 1 percentage point
-of the circle-area weighting of the drawn layers, the ambiguous colour (`mehrdeutig=True`) marked, Firste/Sohle found
+of the circle-area weighting of the drawn layers, the ambiguous colour (`mehrdeutig=True`) marked; with CAD layers
+(`ebenen=True`: Ton drawn in the colour of the sand, legend boxes in another shade, an area with a layer but no legend)
+both units apart with their legend names, the extra line and the explained abbreviation read, the layer-only area named
+`Kalkstein (Ebene)` and left open; Firste/Sohle found
 at the outer ring diameter and the axis from the dashes within 15 cm, the ten borehole stations within their
 uncertainty (`tests/test_laengsschnitt_flaechen.py`). Not read: hatching (it is what tells apart units that share a
 colour), text inside the areas as unit names.
@@ -235,8 +244,9 @@ The tests use the same drive.
 ## 7. Limits
 
 - The PDF reader needs vectors and text; a scanned Längsschnitt goes in as a table.
-- Colour areas are read by colour only: units that share a colour and differ by hatching stay one ambiguous colour
-  until the user names them; a borehole station read from a label is only as good as half the label width.
+- Colour areas without CAD layers are read by colour only: units that share a colour and differ by hatching stay one
+  ambiguous class until the user names them; a borehole station read from a label is only as good as half the label
+  width.
 - The model is straightened and representative: it shows the order and thickness of the layers along the drive, not
   the ground beside a curve. Lateral variation is not modelled (each layer is the same across the width).
 - Ground Model's own package (IFC with boreholes) is checked and kept ([04](04_ground_package.md)) but not yet read

@@ -11,6 +11,9 @@
 - Data Dictionary 0.2.1: a Bohrungen head table with Ansatzhöhe but no position is accepted; entries of one borehole
   from several sources complement each other, contradictions are noted. The PDF analysis is read again after an
   update of the app.
+- Colour areas as classes of colour and **CAD layer** when the PDF carries layers (GT20): legend matched by layer, one
+  code colour per class in the raster, layer-only classes named `(Ebene)`, legend extra lines (Homogenbereich),
+  labels inside each area and the abbreviations the drawing explains.
 - **Boreholes labelled in the Längsschnitt** ([docs/06 §2.4](docs/06_project_section_and_model.md), GT19): Kennung and
   station with its uncertainty (half the label width), taken over as Thema `bohrungen` with every station marked; a
   window narrower than the uncertainty is excluded ([docs/07 §4](docs/07_ring_table_and_windows.md)).

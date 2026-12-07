@@ -14,6 +14,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import re
+
 from . import __version__
 from . import auswertung as aw
 from . import laengsschnitt as lsm
@@ -25,6 +27,7 @@ from . import normalisieren as nz
 from . import projekt as pj
 from . import zuordnung as zo
 from .arbeitsplatz import Arbeitsplatz
+from . import einlesen as el
 from .einlesen import Rohtabelle, Spalte
 
 DATEIEN = {
@@ -271,6 +274,99 @@ def lageplan_uebernehmen(ap: Arbeitsplatz, id: str, seite: int, reihe: str, ausw
                                "abweichung_m": r["abweichung_m"]}
     ap.ergebnis_speichern("bohrungen", id, e)
     return e.bericht
+
+
+# --- Paket aus Ground Model: Themen uebernehmen (docs/04 §4, GT23) --------------------------------------------------
+PAKET_THEMEN = ("bohrungen", "bohrprofile", "sondierungen")
+
+
+def _herkunft(basis: Path, manifest: dict) -> dict:
+    """herkunft.json des Pakets (Pruefstand je Kennung, Ruecklink); fehlt sie, gilt nichts als geprueft."""
+    f = next((f for f in manifest.get("files", []) if f.get("type") == "Herkunft"), None)
+    if f is None or not (basis / f["path"]).is_file():
+        return {}
+    try:
+        return json.loads((basis / f["path"]).read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {"hinweise": ["herkunft.json ist kein JSON"]}
+
+
+def _epsg(text: object) -> str | None:
+    m = re.search(r"(?:EPSG\s*:?\s*)?\b(\d{4,6})\b", str(text or ""))
+    return f"EPSG:{m.group(1)}" if m else None
+
+
+def paket_themen_uebernehmen(ap: Arbeitsplatz, pruefung: dict) -> dict:
+    """Die Tabellen eines gueltigen Pakets (files mit thema) als Eingaben ihrer Themen: Spalten nach der Kennung der
+    Groesse, in der Einheit des Woerterbuchs, ohne Zuordnung von Hand. Markiert, was die Herkunft als ungeprueft
+    nennt; Koordinaten in einem anderen EPSG als dem des Projekts werden nicht uebernommen. Fruehere Pakete desselben
+    Projekts aus derselben App ersetzt das neue (mit allem, was aus ihnen uebernommen war)."""
+    manifest = pruefung["manifest"]
+    basis = ap.wurzel / "baugrundmodell" / pruefung["id"] / pruefung["ordner"]
+    herkunft = _herkunft(basis, manifest)
+    projekt_crs = _epsg(pj.laden(ap.wurzel, ap.w).wert("koordinatensystem"))
+    paket_crs = manifest.get("crs")
+    ohne_koordinaten = bool(projekt_crs and paket_crs and projekt_crs != paket_crs)
+    quelle = {"paket": pruefung["id"], "von": manifest.get("from"), "projekt": manifest.get("project"),
+              "ruecklink": herkunft.get("ruecklink") or "", "crs": paket_crs}
+    ersetzt = ersetzte_pakete(ap, pruefung)
+    ungeprueft = {k for gruppe in ("bohrungen", "sondierungen")
+                  for k, h in (herkunft.get(gruppe) or {}).items() if not h.get("geprueft")}
+    out: dict = {"themen": {}, "ersetzt": ersetzt, "hinweise": list((herkunft.get("uebersicht") or {}).get("hinweise", []))}
+    if ohne_koordinaten:
+        out["hinweise"].append(f"Koordinaten des Pakets in {paket_crs}, das Projekt in {projekt_crs}: Rechts- und "
+                               "Hochwert nicht übernommen (Lage aus Lageplan oder Längsschnitt)")
+    for f in manifest.get("files", []):
+        thema = f.get("thema")
+        if thema not in PAKET_THEMEN:
+            continue
+        daten = (basis / f["path"]).read_bytes()
+        name = f"Ground Model {manifest.get('project')} · {Path(f['path']).name}"
+        id = ap.eingabe_speichern(thema, name + ("" if name.endswith(".csv") else ".csv"), daten)
+        t = el.lesen(daten, name, ap.w)
+        eigene = {g.id: g for g in ap.w.groessen(thema)}
+        weg = {"rechtswert", "hochwert"} if ohne_koordinaten else set()
+        zuordnungen = [zo.Zuordnung(s.index, s.name, eigene[s.name].einheit or None) for s in t.spalten
+                       if s.name in eigene and s.name not in weg]
+        e = nz.anwenden(t, thema, zuordnungen, ap.w)
+        for i, kennung in enumerate(e.daten["bohrung_id"].astype("string")):
+            if kennung in ungeprueft:
+                _markieren(e, i, "ungeprueft", "bohrung_id", "in Ground Model nicht geprüft")
+        e.bericht["quelle_paket"] = quelle
+        ap.ergebnis_speichern(thema, id, e)
+        out["themen"][thema] = {"id": id, "zeilen": e.bericht["zeilen"], "markierungen": e.bericht.get("markierungen", {})}
+    # erst jetzt die frueheren Pakete weg (scheitert die Uebernahme, bleibt das alte); eine Eingabe gleichen Inhalts
+    # traegt schon das neue Paket in ihrem Bericht und bleibt
+    for alt in ersetzt:
+        paket_entfernen(ap, alt)
+    pruefung["themen"] = out
+    _json(ap.wurzel / "baugrundmodell" / pruefung["id"] / "pruefung.json", pruefung)
+    return out
+
+
+def ersetzte_pakete(ap: Arbeitsplatz, pruefung: dict) -> list[str]:
+    """Fruehere Pakete desselben Projekts aus derselben App (das neue ersetzt sie)."""
+    m = pruefung.get("manifest") or {}
+    out = []
+    ordner = ap.wurzel / "baugrundmodell"
+    for p in sorted(ordner.glob("*/pruefung.json")) if ordner.is_dir() else []:
+        alt = json.loads(p.read_text(encoding="utf-8"))
+        am = alt.get("manifest") or {}
+        if alt["id"] != pruefung["id"] and am.get("from") == m.get("from") and am.get("project") == m.get("project"):
+            out.append(alt["id"])
+    return out
+
+
+def paket_entfernen(ap: Arbeitsplatz, id: str) -> list[tuple[str, str]]:
+    """Ein Paket mit den Eingaben, die aus ihm uebernommen sind (eine Datei entfernt alles, was aus ihr kommt)."""
+    weg = []
+    for thema in PAKET_THEMEN:
+        for eid, bericht, _ in ap.ergebnisse(thema):
+            if (bericht.get("quelle_paket") or {}).get("paket") == id:
+                ap.entfernen(thema, eid)
+                weg.append((thema, eid))
+    ap.paket_entfernen(id)
+    return weg
 
 
 # --- Auswertung und Modell ------------------------------------------------------------------------------------------

@@ -84,6 +84,18 @@ def _ergaenzen(b: Bohrung, z: pd.Series) -> None:
             b.hinweise.append(f"weitere Angabe mit Ansatzhöhe {gok:.2f} m nicht verwendet")
 
 
+def _eine_quelle(g: pd.DataFrame, b, was: str) -> pd.DataFrame:
+    """Kommen die Zeilen einer Kennung aus mehreren Eingaben (eine Tabelle und das Paket aus Ground Model), gilt die
+    zuerst uebernommene; die andere wird vermerkt (zwei Schichtfolgen uebereinander waeren falsch)."""
+    if "_quelle" not in g.columns:
+        return g
+    quellen = list(dict.fromkeys(g["_quelle"].astype("string").fillna("")))
+    if len(quellen) < 2:
+        return g
+    b.hinweise.append(f"{was} auch aus {', '.join(quellen[1:])}: nicht verwendet (es gilt {quellen[0]})")
+    return g[g["_quelle"].astype("string").fillna("") == quellen[0]]
+
+
 def lesen(kopf: pd.DataFrame | None, profile: pd.DataFrame | None, achse: Achse) -> list[Bohrung]:
     """Bohrungen aus den uebernommenen Tabellen der Themen bohrungen und bohrprofile."""
     bohrungen: dict[str, Bohrung] = {}
@@ -118,6 +130,7 @@ def lesen(kopf: pd.DataFrame | None, profile: pd.DataFrame | None, achse: Achse)
         p["bohrung_id"] = p["bohrung_id"].astype("string").str.strip()
         for bid, g in p.groupby("bohrung_id", sort=False):
             b = bohrungen.setdefault(str(bid), Bohrung(str(bid), None, None, None))
+            g = _eine_quelle(g, b, "Schichten")
             if b.gok is None:
                 b.hinweise.append("ohne Ansatzhöhe: Schichten nicht in Höhen umrechenbar")
                 continue

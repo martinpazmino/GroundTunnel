@@ -2,8 +2,60 @@
 // Ohne Bibliotheken (das 3D-Modell laedt three.js aus /static/vendor); Texte immer ueber textContent.
 "use strict";
 
-const zustand = { wb: null, stand: null, thema: null, vorschau: null, ergebnis: null, pdf: null, lageplan: null };
+const zustand = { wb: null, stand: null, thema: null, vorschau: null, ergebnis: null, pdf: null, lageplan: null, info: null };
 const MODELL = { id: "modell", name: "3D-Modell", name_en: "3D model" };
+
+// Fuenf Schritte wie in GroundModel; jedes Thema des Woerterbuchs steht in genau einem (ein neues, hier nicht genanntes
+// Thema kommt in "Vortrieb", ein neues Ergebnis in "Auswertung").
+const SCHRITTE = [
+  { id: "projekt", titel: "Projekt", text: "Projekt, TBM und Trasse: die Achse, an der alles hängt.", themen: ["projekt", "trasse"] },
+  { id: "baugrund", titel: "Baugrund", text: "Baugrundmodell aus GroundModel, Längsschnitt, Bohrungen und Sondierungen.",
+    themen: ["baugrundmodell", "laengsschnitt", "bohrungen", "bohrprofile", "sondierungen"] },
+  { id: "vortrieb", titel: "Vortrieb", text: "Maschinendaten, Ringbau, Schichtberichte und Ortsbrust.",
+    themen: ["tbm_sensoren", "ringbau", "schichtberichte", "ortsbrust"] },
+  { id: "auswertung", titel: "Auswertung", text: "Ringtabelle und Bohrungsfenster: gerechnet, nicht hochgeladen.", themen: ["ringtabelle", "bohrungsfenster"] },
+  { id: "modell", titel: "Modell", text: "Das gestreckte 3D-Modell entlang der Achse und das IFC 4.3.", themen: ["modell"] },
+];
+
+function schrittVon(themaId) {
+  const s = SCHRITTE.find((x) => x.themen.includes(themaId));
+  if (s) return s;
+  const t = themaVon(themaId);
+  return SCHRITTE.find((x) => x.id === (t && t.ist_ergebnis ? "auswertung" : "vortrieb"));
+}
+
+function themenDes(schritt) {
+  const alle = [...zustand.wb.themen, MODELL].filter((t) => schrittVon(t.id) === schritt);
+  const rang = (t) => { const i = schritt.themen.indexOf(t.id); return i < 0 ? 999 : i; };
+  return alle.sort((a, b) => rang(a) - rang(b));          // Reihenfolge des Schritts (das Paket zuerst), Neue hinten
+}
+
+/** Zustand eines Themas fuer die Marke: [Klasse, Text, Titel]. */
+function themaZustand(t) {
+  const liste = zustand.stand[t.id] || [];
+  if (t.id === "modell" || t.ist_ergebnis) {
+    const a = zustand.stand.auswertung;
+    return [a ? "ok" : "", a ? "✓" : "offen", a ? "gerechnet" : "noch nicht gerechnet"];
+  }
+  if (t.ist_formular) {
+    const p = zustand.stand.projekt || { fehlt: [] };
+    return [!p.fehlt.length ? "ok" : p.gespeichert ? "warn" : "", !p.fehlt.length ? "✓" : p.gespeichert ? `${p.fehlt.length} fehlen` : "leer", ""];
+  }
+  if (t.ist_tabelle) {
+    const fertig = liste.filter((d) => d.uebernommen).length;
+    return [fertig ? (fertig < liste.length ? "warn" : "ok") : liste.length ? "warn" : "",
+      fertig ? `✓ ${fertig}` : liste.length ? `${liste.length} offen` : "leer", ""];
+  }
+  const gut = liste.filter((p) => p.gueltig).length;
+  return [gut ? "ok" : liste.length ? "warn" : "", gut ? `✓ ${gut}` : liste.length ? "geprüft ✗" : "leer", ""];
+}
+
+/** Schritt: ok, wenn etwas da ist und nichts offen; warn, wenn etwas offen ist. */
+function schrittZustand(s) {
+  const z = themenDes(s).map(themaZustand);
+  if (z.some(([k]) => k === "warn")) return "warn";
+  return z.some(([k]) => k === "ok") ? "ok" : "";
+}
 const $ = (id) => document.getElementById(id);
 
 function el(tag, attr = {}, ...kinder) {
@@ -41,33 +93,46 @@ function pflichtText(t) {
   return t.pflicht.map((gr) => gr.map((id) => groesse(id).name).join(" + ")).join(" oder ");
 }
 
-// ---- Navigation --------------------------------------------------------------------------------------------
+// ---- Navigation: Kopf (Schritte, Familie) und Seitenleiste (Themen des Schritts) -------------------------------
 function navigation() {
+  const aktiv = schrittVon(zustand.thema || "projekt");
+  const kopf = $("schritte");
+  kopf.textContent = "";
+  SCHRITTE.forEach((s, i) => {
+    const zst = schrittZustand(s);
+    const ist = s === aktiv;
+    kopf.append(el("button", { klasse: `schritt-knopf ${ist ? "aktiv" : ""} ${zst}`, type: "button", title: s.text,
+      "aria-current": ist ? "step" : "false", onclick: () => { location.hash = zuletzt[s.id] || s.themen[0]; } },
+      el("span", { klasse: "nr", text: zst === "ok" && !ist ? "✓" : zst === "warn" ? "!" : String(i + 1) }),
+      el("span", { klasse: "titel", text: s.titel })));
+  });
+  const sk = $("schritt-kopf");
+  sk.textContent = "";
+  sk.append(el("h2", {}, el("span", { klasse: "marke", text: String(SCHRITTE.indexOf(aktiv) + 1) }), aktiv.titel),
+    el("p", { text: aktiv.text }));
   const nav = $("themen");
   nav.textContent = "";
-  for (const t of [...zustand.wb.themen, MODELL]) {
-    const liste = zustand.stand[t.id] || [];
-    let marke;
-    if (t.id === "modell" || t.ist_ergebnis) {
-      const a = zustand.stand.auswertung;
-      marke = el("span", { klasse: "marke" + (a ? " ok" : ""), text: a ? "✓" : "offen", title: a ? "gerechnet" : "noch nicht gerechnet" });
-    } else if (t.ist_formular) {
-      const p = zustand.stand.projekt || { fehlt: [] };
-      marke = el("span", { klasse: "marke" + (!p.fehlt.length ? " ok" : p.gespeichert ? " warn" : ""),
-        text: !p.fehlt.length ? "✓" : p.gespeichert ? `${p.fehlt.length} fehlen` : "leer" });
-    } else if (t.ist_tabelle) {
-      const fertig = liste.filter((d) => d.uebernommen).length;
-      marke = el("span", { klasse: "marke" + (fertig ? " ok" : liste.length ? " warn" : ""),
-        text: fertig ? `✓ ${fertig}` : liste.length ? `${liste.length} offen` : "leer" });
-    } else {
-      const gut = liste.filter((p) => p.gueltig).length;
-      marke = el("span", { klasse: "marke" + (gut ? " ok" : liste.length ? " warn" : ""),
-        text: gut ? `✓ ${gut}` : liste.length ? "geprüft ✗" : "leer" });
-    }
+  for (const t of themenDes(aktiv)) {
+    const [k, text, titel] = themaZustand(t);
     nav.append(el("button", { klasse: "thema-knopf", type: "button", "aria-current": t.id === zustand.thema ? "true" : "false",
       onclick: () => { location.hash = t.id; } },
-      el("span", {}, el("span", { klasse: "nr", text: t.reihenfolge ? String(t.reihenfolge) : "◆" }), t.name), marke));
+      el("span", {}, el("span", { klasse: "nr", text: t.reihenfolge ? String(t.reihenfolge) : "◆" }), t.name),
+      el("span", { klasse: "marke" + (k ? " " + k : ""), text, title: titel || null })));
   }
+  familie();
+}
+const zuletzt = {};   // je Schritt das zuletzt gezeigte Thema
+
+/** Wechsel zwischen den Apps der Familie; GroundModel ueber den Ruecklink des neuesten gueltigen Pakets. */
+function familie() {
+  const f = $("familie");
+  f.textContent = "";
+  const pakete = (zustand.stand.baugrundmodell || []).filter((p) => p.gueltig && p.ruecklink);
+  const ziel = pakete.length ? pakete[pakete.length - 1].ruecklink : (zustand.info && zustand.info.groundmodel) || "http://localhost:8500";
+  f.append(el("a", { klasse: "familie-app", href: ziel, target: "_blank", rel: "noopener",
+      title: pakete.length ? `Zurück zum Projekt ${pakete[pakete.length - 1].projekt} in GroundModel` : "GroundModel: Baugrundmodell aus dem Gutachten" },
+      "⛰ ", el("span", { klasse: "familie-name", text: "GroundModel" }), " ↗"),
+    el("span", { klasse: "familie-app aktiv", title: "Vortrieb entlang der Achse (diese App)" }, "⛏ ", el("span", { klasse: "familie-name", text: "GroundTunnel" })));
 }
 
 // ---- Thema -------------------------------------------------------------------------------------------------
@@ -114,7 +179,9 @@ function dateiListe(t) {
       ? `${zahlFmt(d.zeilen.uebernommen)} Zeilen übernommen, ${zahlFmt(d.zeilen.markiert)} markiert` + bereichText(d.bereich)
       : "noch nicht übernommen");
     dateien.append(el("div", { klasse: "datei" },
-      el("div", {}, el("div", { klasse: "name", text: d.name }), el("div", { klasse: "leise", text: info })),
+      el("div", {}, el("div", { klasse: "name" }, d.name, d.paket
+          ? el("span", { klasse: "chip familie-chip", title: "aus dem Paket von GroundModel, ohne Zuordnung von Hand", text: "⛰ aus GroundModel" }) : null),
+        el("div", { klasse: "leise", text: info })),
       el("div", { klasse: "aktionen" },
         d.abgeleitet ? null : d.name.toLowerCase().endsWith(".pdf")
           ? el("button", { klasse: "knopf zweit klein", type: "button", text: d.uebernommen ? "PDF erneut auswerten" : "PDF auswerten",
@@ -328,21 +395,39 @@ function groessenBlock(t) {
 function paketBlock() {
   const pakete = zustand.stand.baugrundmodell || [];
   const block = el("div", {});
-  const liste = el("div", { klasse: "block" }, el("h3", { text: "Pakete aus Ground Model" }));
-  if (!pakete.length) liste.append(el("p", { klasse: "leise", text: "Noch kein Paket. Ground Model schreibt sein Paket (ground-package.json mit IFC, JSON) ab dem Schritt E4 der Roadmap." }));
-  for (const p of pakete) liste.append(el("div", { klasse: "datei" },
-    el("div", {}, el("div", { klasse: "name", text: p.name }),
-      el("div", { klasse: p.gueltig ? "ok-text" : "fehler-text", text: p.gueltig ? `✓ gültig · ${p.projekt} von ${p.von}, ${p.dateien} Dateien` : "✗ " + p.befunde.join("; ") })),
-    el("button", { klasse: "knopf gefahr klein", type: "button", text: "Entfernen", onclick: async () => {
-      if (!confirm(`Paket „${p.name}“ entfernen?`)) return;
-      await api(`/api/baugrundmodell/${p.id}`, { method: "DELETE" }); await standLaden(); themaZeigen(); } })));
+  const ziel = (zustand.info && zustand.info.groundmodel) || "http://localhost:8500";
+  const liste = el("div", { klasse: "block familie-block" }, el("h3", { text: "Pakete aus GroundModel" }));
+  if (!pakete.length) liste.append(el("p", { klasse: "leise" },
+    "Noch kein Paket. In GroundModel im Schritt ", el("b", { text: "Modell" }), " auf ", el("b", { text: "In GroundTunnel öffnen →" }),
+    " klicken: das Paket kommt mit Bohrungen, Schichten (mit der Einheit des Modells) und Sondierungen hierher. ",
+    el("a", { href: ziel, target: "_blank", rel: "noopener", text: "GroundModel öffnen ↗" })));
+  const namen = { bohrungen: "Bohrungen", bohrprofile: "Schichten", sondierungen: "Sondierwerte" };
+  for (const p of pakete) {
+    const th = p.themen || {};
+    const teile = Object.entries(th).map(([id, x]) => `${zahlFmt(x.zeilen.uebernommen)} ${namen[id] || id}`);
+    const ungeprueft = Object.values(th).reduce((n, x) => n + (((x.markierungen || {}).ungeprueft || {}).bohrung_id || 0), 0);
+    liste.append(el("div", { klasse: "datei" },
+      el("div", {},
+        el("div", { klasse: "name", text: p.projekt ? `${p.projekt} · von ${p.von}` : p.name }),
+        el("div", { klasse: p.gueltig ? "ok-text" : "fehler-text", text: p.gueltig
+          ? `✓ gültig · ${p.dateien} Dateien · ${p.crs || "ohne Koordinaten (lokal)"} · übernommen ${p.uebernommen.slice(0, 16).replace("T", " ")}`
+          : "✗ " + p.befunde.join("; ") }),
+        teile.length ? el("div", { klasse: "leise", text: "Als Eingaben: " + teile.join(", ") + (ungeprueft ? ` · ${ungeprueft} Zeilen ungeprüft markiert` : "") }) : null,
+        (p.hinweise || []).length ? el("ul", { klasse: "hinweisliste" }, p.hinweise.map((h) => el("li", { text: h }))) : null),
+      el("div", { klasse: "aktionen" },
+        p.ruecklink ? el("a", { klasse: "knopf zweit klein", href: p.ruecklink, target: "_blank", rel: "noopener", text: "⛰ In GroundModel öffnen ↗" }) : null,
+        el("button", { klasse: "knopf gefahr klein", type: "button", text: "Entfernen", onclick: async () => {
+          if (!confirm(`Paket „${p.projekt || p.name}“ und die Eingaben aus ihm entfernen?`)) return;
+          await api(`/api/baugrundmodell/${p.id}`, { method: "DELETE" }); await standLaden(); themaZeigen(); } }))));
+  }
   const eingabe = el("input", { type: "file", accept: ".zip", hidden: true, onchange: async () => {
     const fd = new FormData(); fd.append("datei", eingabe.files[0]);
     try { await api("/api/baugrundmodell", { method: "POST", body: fd }); } catch (e) { alert(e.message); }
     await standLaden(); themaZeigen(); } });
-  block.append(liste, el("div", { klasse: "block" }, el("h3", { text: "Paket prüfen und übernehmen" }),
+  block.append(liste, el("div", { klasse: "block" }, el("h3", { text: "Paket als ZIP übernehmen" }),
     el("div", { klasse: "ablage" }, el("strong", { text: "ZIP mit ground-package.json" }),
-      el("span", { klasse: "leise", text: "Geprüft werden Schema, Version des Data Dictionary und sha256 jeder Datei (docs/04)." }),
+      el("span", { klasse: "leise", text: "Geprüft werden Schema, Version des Data Dictionary und sha256 jeder Datei (docs/04); "
+        + "die Tabellen werden Eingaben der Themen Bohrungen, Bohrprofile und Sondierungen. Ein neues Paket desselben Projekts ersetzt das alte." }),
       el("button", { klasse: "knopf", type: "button", text: "ZIP wählen", onclick: () => eingabe.click() }), eingabe)));
   return block;
 }
@@ -414,21 +499,87 @@ function route() {
   const neu = h === "modell" || zustand.wb.themen.some((t) => t.id === h) ? h : zustand.wb.themen[0].id;
   if (neu !== zustand.thema) { zustand.vorschau = null; zustand.ergebnis = null; zustand.pdf = null; zustand.lageplan = null; }
   zustand.thema = neu;
+  zuletzt[schrittVon(neu).id] = neu;
   navigation();
   themaZeigen();
 }
+
+// ---- Uebergabe aus GroundModel (?pkg=<Manifest>, docs/04 §4) -------------------------------------------------
+// Die Seite holt Manifest und Dateien bei GroundModel (CORS) und gibt sie dem eigenen Server; der Server selbst geht
+// nicht ins Netz (GT10). Danach steht die Adresse ohne ?pkg= in der Leiste: Neuladen holt nichts zweimal.
+function band(inhalt, fehler = false) {
+  const b = $("uebergabe");
+  b.hidden = false;
+  b.className = "band" + (fehler ? " fehler" : "");
+  b.textContent = "";
+  b.append(...inhalt);
+}
+
+async function uebergabeAbholen(pkg) {
+  band([el("span", { klasse: "kreisel" }), el("span", { text: "Baugrundmodell aus GroundModel wird übernommen …" })]);
+  try {
+    const url = new URL(pkg, location.href);
+    if (!/^https?:$/.test(url.protocol)) throw new Error("Adresse des Pakets ist kein http(s)");
+    const holen = async (u) => {
+      const r = await fetch(u, { credentials: "omit" });
+      if (!r.ok) throw new Error(`${u.pathname.split("/").pop()}: HTTP ${r.status}${r.status === 404 ? " (Adresse abgelaufen? Sie gilt eine Stunde)" : ""}`);
+      return r;
+    };
+    const manifest = await (await holen(url)).json();
+    const fd = new FormData();
+    const pfade = [];
+    for (const f of [{ path: url.pathname.split("/").pop() }, ...(manifest.files || [])]) {
+      const blob = await (await holen(new URL(f.path, url))).blob();
+      pfade.push(f.path);
+      fd.append("dateien", blob, f.path.split("/").pop());
+    }
+    fd.append("pfade", JSON.stringify(pfade));
+    fd.append("quelle", url.href);
+    const pr = await api("/api/baugrundmodell/dateien", { method: "POST", body: fd });
+    history.replaceState(null, "", location.pathname + (pr.gueltig ? "#bohrungen" : "#baugrundmodell"));
+    await standLaden();
+    route();
+    if (!pr.gueltig) {
+      band([el("strong", { text: "✗ Paket nicht gültig: " }), el("span", { text: pr.befunde.join("; ") })], true);
+      return;
+    }
+    const th = (pr.themen && pr.themen.themen) || {};
+    const zeilen = (id) => (th[id] ? th[id].zeilen.uebernommen : 0);
+    const ungeprueft = Object.values(th).reduce((n, x) => n + (((x.markierungen || {}).ungeprueft || {}).bohrung_id || 0), 0);
+    const rueck = (pr.themen && pr.themen.ruecklink) || ((zustand.stand.baugrundmodell || []).find((p) => p.id === pr.id) || {}).ruecklink;
+    band([el("strong", { klasse: "ok-text", text: "✓ Aus GroundModel übernommen" }),
+      el("span", { text: `${pr.manifest.project}: ${zeilen("bohrungen")} Bohrungen und Sondierungen, ${zeilen("bohrprofile")} Schichten, `
+        + `${zeilen("sondierungen")} Sondierwerte` + (ungeprueft ? ` · ${ungeprueft} Zeilen als ungeprüft markiert` : "")
+        + (pr.themen.ersetzt.length ? " · ersetzt das frühere Paket" : "") }),
+      el("span", { klasse: "fueller" }),
+      el("a", { klasse: "knopf zweit klein", href: "#baugrundmodell", text: "Paket ansehen" }),
+      rueck ? el("a", { klasse: "knopf zweit klein", href: rueck, target: "_blank", rel: "noopener", text: "⛰ Zurück zu GroundModel ↗" }) : null,
+      el("button", { klasse: "knopf zweit klein", type: "button", text: "✕", "aria-label": "Schließen", onclick: () => { $("uebergabe").hidden = true; } })]);
+  } catch (e) {
+    history.replaceState(null, "", location.pathname + "#baugrundmodell");
+    band([el("strong", { text: "✗ Paket nicht abholbar: " }), el("span", { text: e.message + ". Läuft GroundModel? Sonst dort das Paket als ZIP laden und hier hochladen." })], true);
+  }
+}
+
+// Menue schliesst bei einem Klick daneben (wie in GroundModel)
+document.addEventListener("click", (ev) => {
+  for (const d of document.querySelectorAll("details.menue[open]")) if (!d.contains(ev.target)) d.removeAttribute("open");
+});
 
 async function start() {
   try {
     const [info, wb] = await Promise.all([api("/api/info"), api("/api/woerterbuch")]);
     zustand.wb = wb;
+    zustand.info = info;
     $("wb").textContent = `${wb.version}`;
     $("katalog").href = "/api/woerterbuch/katalog.csv";
-    $("info").textContent = `Version ${info.version} · ${wb.kennung}`;
+    $("info").textContent = `GroundTunnel ${info.version} · ${wb.kennung}`;
     $("quellcode").href = info.quellcode;
     await standLaden();
     window.addEventListener("hashchange", route);
     route();
+    const pkg = new URLSearchParams(location.search).get("pkg");
+    if (pkg) await uebergabeAbholen(pkg);
   } catch (e) {
     $("inhalt").textContent = "";
     $("inhalt").append(el("p", { klasse: "fehler-text", text: "Start fehlgeschlagen: " + e.message }));

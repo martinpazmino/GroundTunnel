@@ -610,6 +610,50 @@ def lageplan_pdf() -> bytes:
     return puffer.getvalue()
 
 
+def groundmodel_paket(crs: str | None = "EPSG:25832", erstellt: str = "2026-12-07T12:00:00+00:00",
+                      ungeprueft: tuple[str, ...] = ("B2",), ruecklink: str = "http://localhost:8500/#/p00/modell"
+                      ) -> dict[str, bytes]:
+    """Das Paket, das Ground Model fuer P00 schriebe (Form wie geodaten/groundpackage.py dort): Bohrungen mit
+    Koordinaten, Bohrprofile mit der Einheit als Homogenbereich, Sondierungen, herkunft.json und das Manifest."""
+    import hashlib
+    import json
+
+    def tabelle(daten: bytes, spalten: dict[str, str]) -> bytes:
+        df = pd.read_csv(io.BytesIO(daten), sep=";", decimal=",")
+        return df.rename(columns=spalten)[list(spalten.values())].to_csv(index=False).encode("utf-8")
+
+    bohr = tabelle(bohrungen_csv(), {"Bohrung": "bohrung_id", "Rechtswert": "rechtswert", "Hochwert": "hochwert",
+                                     "Ansatzhöhe [m NN]": "gok_hoehe", "Endteufe [m]": "endteufe",
+                                     "Art": "aufschlussart"})
+    if crs is None:                                      # lokales System: ohne Koordinaten
+        df = pd.read_csv(io.BytesIO(bohr))
+        bohr = df.drop(columns=["rechtswert", "hochwert"]).to_csv(index=False).encode("utf-8")
+    profil = tabelle(bohrprofile_csv(), {"Bohrung": "bohrung_id", "von [m]": "tiefe_von", "bis [m]": "tiefe_bis",
+                                         "Benennung": "schicht_bezeichnung", "Homogenbereich": "homogenbereich",
+                                         "Bodenklasse": "bodenklasse"})
+    sond = tabelle(sondierungen_csv(), {"Sondierung": "bohrung_id", "Tiefe [m]": "tiefe", "qc [MN/m²]": "spitzenwiderstand",
+                                        "fs [MN/m²]": "mantelreibung", "Rf [%]": "reibungsverhaeltnis"})
+    ids = [b for b, *_ in BOHRUNGEN]
+    herkunft = {"app": "ground-model", "version": "P00", "projekt": "P00", "signatur": "p00", "ruecklink": ruecklink,
+                "erstellt": erstellt, "uebersicht": {"hinweise": []},
+                "bohrungen": {b: {"geprueft": b not in ungeprueft} for b in ids},
+                "sondierungen": {s: {"geprueft": True} for s, *_ in SONDIERUNGEN}}
+    dateien_ = {"themen/bohrungen.csv": bohr, "themen/bohrprofile.csv": profil, "themen/sondierungen.csv": sond,
+                "modell/baugrundmodell.ifc": b"ISO-10303-21;\nEND-ISO-10303-21;\n",
+                "herkunft.json": json.dumps(herkunft, ensure_ascii=False).encode("utf-8")}
+    files = []
+    for pfad, inhalt in dateien_.items():
+        f = {"path": pfad, "type": {"csv": "Thema", "ifc": "IFC4X3", "json": "Herkunft"}[pfad.rsplit(".", 1)[1]],
+             "sha256": hashlib.sha256(inhalt).hexdigest()}
+        if pfad.startswith("themen/"):
+            f["thema"] = pfad[7:-4]
+            f["rows"] = inhalt.decode("utf-8").count("\n") - 1
+        files.append(f)
+    manifest = {"package": "ground-package/0.1", "project": "p00", "from": "ground-model", "next": "ground-tunnel",
+                "dictionary": "ground-dict@0.3", "crs": crs, "created": erstellt, "files": files, "inherits": []}
+    return {**dateien_, "ground-package.json": json.dumps(manifest, ensure_ascii=False).encode("utf-8")}
+
+
 def dateien() -> dict[str, tuple[str, bytes]]:
     """Alle Eingaben von P00: Thema → (Dateiname, Inhalt)."""
     return {"laengsschnitt": ("P00_laengsschnitt.csv", laengsschnitt_csv()),

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.0 – 2026-12-07
+
+- **Direct connection to Ground Model** ([docs/04 §4](docs/04_ground_package.md), GT23): GroundModel's *Modell* step
+  opens GroundTunnel with `?pkg=<manifest>`; the page fetches the package from GroundModel (CORS, the server stays
+  without network, GT10) and hands it to `POST /api/baugrundmodell/dateien`. A valid package's tables become inputs of
+  the Themen `bohrungen`, `bohrprofile`, `sondierungen` without a manual mapping (columns named by the Größe, in the
+  dictionary's unit), marked where GroundModel says *ungeprüft*; coordinates in another EPSG than the project's are not
+  taken. A newer package of the same project replaces the older one with everything taken from it; removing a package
+  removes its inputs. The ZIP upload does the same.
+- `ground-package/0.1`: `crs` may be `null` when the package holds no coordinates (local system, positions by Station).
+- Layers or sounding values of one Kennung from two inputs: the first taken holds, the other is noted
+  ([docs/07 §2](docs/07_ring_table_and_windows.md)).
+- **Page in the design of the Ground Family**: the header of GroundModel (five steps with their state, the family
+  switch GroundModel / GroundTunnel with the link back to the project, menu), the Themen of the step in a side panel,
+  the same dark colours and buttons; a band reports the handoff.
+- `p00.groundmodel_paket()`: the package GroundModel would write for P00, for tests and the demo.
+
 ## 0.5.0 – 2026-12-06
 
 - **Lageplan as PDF** ([docs/06 §2.5](docs/06_project_section_and_model.md), GT21): uploaded to the Thema

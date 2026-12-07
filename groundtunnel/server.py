@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import base64
 import hmac
+import io
+import json
 import os
+import zipfile
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -29,6 +32,7 @@ from .woerterbuch import Woerterbuch, standard
 
 WEB = Path(__file__).resolve().parent / "web"
 QUELLCODE = "https://github.com/martinpazmino/GroundTunnel"
+GROUNDMODEL = "http://localhost:8500"      # Ground Model der Familie (Kopfzeile; der Ruecklink eines Pakets geht vor)
 ARTEN = {"parquet": "application/vnd.apache.parquet", "csv": "text/csv; charset=utf-8",
          "bericht": "application/json"}
 
@@ -145,7 +149,8 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
     @app.get("/api/info")
     def info() -> dict:
         return {"app": "ground-tunnel", "version": __version__, "woerterbuch": w.version, "kennung": w.kennung,
-                "quellcode": os.environ.get("GROUNDTUNNEL_QUELLCODE", QUELLCODE)}
+                "quellcode": os.environ.get("GROUNDTUNNEL_QUELLCODE", QUELLCODE),
+                "groundmodel": (os.environ.get("GROUNDTUNNEL_GROUNDMODEL") or GROUNDMODEL).rstrip("/")}
 
     @app.get("/api/woerterbuch")
     def woerterbuch() -> dict:
@@ -396,22 +401,48 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
             raise _fehler(f"keine Datei {id}", 404) from e
         return {"entfernt": id}
 
-    @app.post("/api/baugrundmodell")
-    async def baugrundmodell(datei: UploadFile = File(...)) -> dict:
+    def paket(name: str, daten: bytes, quelle: str = "") -> dict:
+        """Paket pruefen; ist es gueltig, werden seine Tabellen Eingaben der Themen (docs/04 §4, GT23)."""
         try:
-            return ap.paket_uebernehmen(datei.filename or "", await datei.read())
+            pruefung = ap.paket_uebernehmen(name, daten, quelle)
+            if pruefung["gueltig"]:
+                pruefung["themen"] = ablauf.paket_themen_uebernehmen(ap, pruefung)
         except ArbeitsplatzFehler as e:
             raise _fehler(e) from e
+        except (el.EinlesenFehler, zo.ZuordnungFehler) as e:
+            raise _fehler(f"Tabelle im Paket nicht lesbar: {getattr(e, 'befunde', None) or e}", 422) from e
+        return pruefung
+
+    @app.post("/api/baugrundmodell")
+    async def baugrundmodell(datei: UploadFile = File(...)) -> dict:
+        return paket(datei.filename or "", await datei.read())
+
+    @app.post("/api/baugrundmodell/dateien")
+    async def baugrundmodell_dateien(pfade: str = Form(...), quelle: str = Form(""),
+                                     dateien: list[UploadFile] = File(...)) -> dict:
+        """Das Paket als einzelne Dateien: die Seite hat sie mit ?pkg=<Manifest> bei Ground Model abgeholt (der Server
+        selbst holt nichts, GT10). pfade: JSON-Liste der Pfade im Paket, in der Reihenfolge der Dateien."""
+        try:
+            namen = json.loads(pfade)
+        except json.JSONDecodeError as e:
+            raise _fehler("pfade ist keine JSON-Liste") from e
+        if not isinstance(namen, list) or len(namen) != len(dateien) or not all(isinstance(n, str) for n in namen):
+            raise _fehler("pfade und dateien passen nicht zusammen")
+        puffer = io.BytesIO()
+        with zipfile.ZipFile(puffer, "w", zipfile.ZIP_DEFLATED) as z:
+            for n, f in zip(namen, dateien):
+                z.writestr(n, await f.read())
+        return paket("ground-package.zip", puffer.getvalue(), quelle[:500])
 
     @app.delete("/api/baugrundmodell/{id}")
     def baugrundmodell_entfernen(id: str) -> dict:
         try:
-            ap.paket_entfernen(id)
+            weg = ablauf.paket_entfernen(ap, id)
         except ArbeitsplatzFehler as e:
             raise _fehler(e) from e
         except FileNotFoundError as e:
             raise _fehler(f"kein Paket {id}", 404) from e
-        return {"entfernt": id}
+        return {"entfernt": id, "eingaben": [{"thema": t, "id": i} for t, i in weg]}
 
     return app
 

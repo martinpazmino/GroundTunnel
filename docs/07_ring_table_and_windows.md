@@ -59,7 +59,10 @@ From the Themen `bohrungen` (one row per borehole) and `bohrprofile` (one row pe
   the two differ by more than both uncertainties. For offset and Ansatzhöhe the first holds and a contradiction is
   noted on the borehole.
 - **Layers in heights**: Ansatzhöhe − depth; a missing `tiefe_von` is the previous `tiefe_bis`; consecutive layers of
-  the same name are joined. The name is the Homogenbereich, else the description, else the grouped class.
+  the same name are joined. The name is the Homogenbereich, else the description, else the grouped class. When the
+  layers of one borehole come from two inputs (a table and the package of Ground Model), the input taken first holds
+  and the other is noted on the borehole: two layer sequences on top of each other would be wrong. The same holds for
+  the values of one sounding.
 - **Ground at the face of the borehole** (step 1 of the method): the face-area weighting of the borehole's own layers
   around the axis height at its station. This is an **observation** (class `beobachtung` in `bohrungsfenster`). A
   borehole that ends above the invert gets the share *unter Endteufe* and a note. Beside it, the dominant layer of the

@@ -55,7 +55,8 @@ def daten_laden(ap) -> Daten:
     from .laengsschnitt import aus_tabelle
 
     def alle(thema: str) -> pd.DataFrame | None:
-        teile = [pd.read_parquet(p) for _, _, p in ap.ergebnisse(thema)]
+        """Alle Eingaben eines Themas; _quelle nennt die Eingabe (Name), aus der eine Zeile kommt."""
+        teile = [pd.read_parquet(p).assign(_quelle=b.get("datei") or id) for id, b, p in ap.ergebnisse(thema)]
         return pd.concat(teile, ignore_index=True) if teile else None
 
     def letzte(thema: str) -> tuple[pd.DataFrame, dict] | None:

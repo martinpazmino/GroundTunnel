@@ -91,6 +91,12 @@ def lesen(df: pd.DataFrame | None, bohrungen: list) -> list[Sondierung]:
     df = df[df["bohrung_id"].notna()].copy()
     df["bohrung_id"] = df["bohrung_id"].astype(str).str.strip()
     for sid, g in df.groupby("bohrung_id", sort=True):
+        hinweise = []
+        if "_quelle" in g.columns:                        # eine Sondierung aus zwei Eingaben: die erste gilt
+            quellen = list(dict.fromkeys(g["_quelle"].astype("string").fillna("")))
+            if len(quellen) > 1:
+                hinweise.append(f"Werte auch aus {', '.join(quellen[1:])}: nicht verwendet (es gilt {quellen[0]})")
+                g = g[g["_quelle"].astype("string").fillna("") == quellen[0]]
         g = g[pd.to_numeric(g["tiefe"], errors="coerce").notna()].copy()
         g["tiefe"] = pd.to_numeric(g["tiefe"])
         g = g.sort_values("tiefe")
@@ -100,6 +106,7 @@ def lesen(df: pd.DataFrame | None, bohrungen: list) -> list[Sondierung]:
         if "aufschlussart" in g.columns and g["aufschlussart"].notna().any():
             art = str(g["aufschlussart"].dropna().iloc[0])
         s = Sondierung(sid, art, g["tiefe"].to_numpy(dtype=float), werte)
+        s.hinweise.extend(hinweise)
         b = nach_id.get(sid)
         if b is None:
             s.hinweise.append("nicht im Thema Bohrungen: ohne Lage und Ansatzhöhe")

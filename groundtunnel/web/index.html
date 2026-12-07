@@ -3,27 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GroundTunnel</title>
+<title>GroundTunnel – Vortrieb</title>
 <link rel="stylesheet" href="/static/stil.css">
 </head>
 <body>
+<!-- Kopf wie in GroundModel (Ground Family): Marke, fuenf Schritte, Wechsel zwischen den Apps, Menue -->
 <header class="kopf">
-  <div class="kopf-innen">
-    <div>
-      <h1>GroundTunnel</h1>
-      <p class="unter">Projekt und TBM festlegen, Eingaben nach Thema übernehmen (Längsschnitt auch als PDF), Ringtabelle und Bohrungsfenster rechnen, das gestreckte 3D-Modell ansehen.</p>
+  <a class="app-marke" href="#projekt" title="Start: Projekt und TBM"><span class="logo" aria-hidden="true">⛏</span>
+    <span><b>GroundTunnel</b> · Vortrieb</span></a>
+  <nav class="schritte" id="schritte" aria-label="Schritte"></nav>
+  <nav class="familie" id="familie" aria-label="Ground Family"></nav>
+  <details class="menue">
+    <summary title="Mehr">⋯</summary>
+    <div class="menue-inhalt">
+      <span class="leise klein" id="info"></span>
+      <a id="katalog" href="#">Datenkatalog (CSV)</a>
+      <a id="quellcode" href="#" target="_blank" rel="noopener">Quellcode (AGPL-3.0)</a>
     </div>
-    <div class="kopf-info" id="info"></div>
-  </div>
+  </details>
 </header>
-<div class="schichten" aria-hidden="true"></div>
+<div class="band" id="uebergabe" role="status" hidden></div>
 <div class="rahmen">
-  <nav class="themen" id="themen" aria-label="Themen"></nav>
+  <aside class="seite" aria-label="Themen des Schritts">
+    <div class="seite-kopf" id="schritt-kopf"></div>
+    <nav class="themen" id="themen" aria-label="Themen"></nav>
+  </aside>
   <main id="inhalt" tabindex="-1"><p class="leise">Lädt …</p></main>
 </div>
 <footer class="fuss">
-  <span>Ground Family · Data Dictionary <span id="wb"></span> · <a id="katalog" href="#">Datenkatalog (CSV)</a></span>
-  <a id="quellcode" href="#">Quellcode (AGPL-3.0)</a>
+  <span>Ground Family · Data Dictionary <span id="wb"></span></span>
+  <span class="leise">Daten bleiben im Arbeitsordner dieses Rechners</span>
 </footer>
 <script type="importmap">{"imports": {"three": "/static/vendor/three.module.min.js"}}</script>
 <script src="/static/app.js"></script>

@@ -7,6 +7,8 @@ Georeferenz, mit der Bezugsstation im Pset. Inhalt:
 - Schichten des Laengsschnitts (oder aus den Bohrungen interpoliert) als geschlossene Koerper, quer extrudiert;
 - der Tunnel als Tuebbingringe (je Ring ein Koerper mit den Werten der Ringtabelle) oder als eine Roehre;
 - die Bohrungen als Saeulen mit ihren Schichten, am Versatz quer zur Achse;
+- die Sondierungen als schlanke Saeulen vom Ansatzpunkt bis zur Endteufe, die Kurven (q_c, f_s, R_f oder N10) als
+  Tabellenwerte (IfcPropertyTableValue); sie gehen nicht in die Schichten ein;
 - die Bohrungsfenster (Hauptbreite) als durchscheinende Koerper um die Ortsbrust.
 
 Jeder Koerper ist ein geschlossenes Dreiecksnetz (jede Kante einmal hin, einmal zurueck; Test). Einheit Meter.
@@ -19,7 +21,9 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .auswertung import Auswertung
+from .laengsschnitt_flaechen import Flaechenschnitt, farbe_von
 from .projekt import Projekt
+from . import sondierungen as sd
 
 FARBEN_KLASSE = {"bindig": (0.55, 0.45, 0.30), "sand": (0.93, 0.80, 0.42), "kies_steine": (0.90, 0.55, 0.25),
                  "fels": (0.50, 0.55, 0.62), "organisch": (0.35, 0.25, 0.15), "auffuellung": (0.72, 0.72, 0.72)}
@@ -31,13 +35,14 @@ GRAU = (0.62, 0.62, 0.62)
 @dataclass
 class Koerper:
     name: str
-    art: str                         # schicht, ring, roehre, bohrung, fenster
+    art: str                         # schicht, ring, roehre, bohrung, sondierung, fenster
     knoten: np.ndarray               # (n, 3)
     dreiecke: np.ndarray             # (m, 3), aussen gegen den Uhrzeigersinn
     farbe: tuple[float, float, float]
     transparenz: float = 0.0
     eigenschaften: dict = field(default_factory=dict)
     gruppe: str = ""                 # Bohrung bzw. Schicht, zu der ein Teilkoerper gehoert
+    tabellen: list = field(default_factory=list)   # Sondierung: (Name, Tiefen, Werte, Einheit) je Kurve
 
 
 # --- Netze ---------------------------------------------------------------------------------------------------------
@@ -163,8 +168,16 @@ def farben(namen: list[str], klassen: dict[str, str]) -> dict[str, tuple[float, 
     return out
 
 
+def hex_rgb(f: str) -> tuple[float, float, float]:
+    return tuple(int(f[k:k + 2], 16) / 255 for k in (1, 3, 5))
+
+
 # --- Modell ---------------------------------------------------------------------------------------------------------
-def koerper(a: Auswertung, projekt: Projekt, bohr: list | None = None) -> tuple[list[Koerper], dict]:
+FARBE_SONDIERUNG = {"CPT": (0.12, 0.37, 0.75), "DPH": (0.54, 0.35, 0.0)}
+
+
+def koerper(a: Auswertung, projekt: Projekt, bohr: list | None = None,
+            sond: list | None = None) -> tuple[list[Koerper], dict]:
     """Alle Koerper des gestreckten Modells und die Angaben zum Modell (Bezug, Breite, Unterkante)."""
     r = projekt.radius
     s_lo = float(a.ringe["station_von"].min()) - 30.0
@@ -184,7 +197,21 @@ def koerper(a: Auswertung, projekt: Projekt, bohr: list | None = None) -> tuple[
     namen = ls.namen if ls is not None else []
     farbe = farben(namen + [n for n in klassen if n not in namen], klassen)
     unterkante = a.unterkante
-    if ls is not None and unterkante is not None:
+    if isinstance(ls, Flaechenschnitt):
+        # Farbflaechen: je zusammenhaengender Streifen ein Koerper in der Farbe der Zeichnung
+        farbe.update({ls.name_der_farbe(f): hex_rgb(farbe_von(f)) for f in ls.farben})
+        teile: dict[str, int] = {}
+        for z in ls.streifen(s_lo, s_hi, int(min(800, max(100, (s_hi - s_lo) / 0.5)))):
+            netz = _band(np.array(z["s"]) - bezug, np.array(z["oben"]), np.array(z["unten"]), y0, y1)
+            if netz is None:
+                continue
+            teile[z["name"]] = teile.get(z["name"], 0) + 1
+            out.append(Koerper(z["name"], "schicht", *netz, hex_rgb(z["farbe"]), 0.0,
+                               {"Schicht": z["name"], "Farbe_Zeichnung": z["farbe"], "Klasse": ls.klasse,
+                                "Teil": teile[z["name"]], "Station_von": round(float(z["s"][0]), 2),
+                                "Station_bis": round(float(z["s"][-1]), 2), "Quelle": ls.quelle.get("art", "pdf-flaechen")},
+                               gruppe=z["name"]))
+    elif ls is not None and unterkante is not None:
         stationen = [np.linspace(s_lo, s_hi, int(min(1500, max(50, (s_hi - s_lo) / 2))))]
         for l in list(ls.linien.values()) + [sch.basis for sch in ls.schichten if sch.basis]:
             stationen.append(l.station[(l.station > s_lo) & (l.station < s_hi)])
@@ -271,6 +298,23 @@ def koerper(a: Auswertung, projekt: Projekt, bohr: list | None = None) -> tuple[
                                 "Unterkante": round(unten, 2), "Station": round(b.station, 2),
                                 "Versatz": round(b.versatz, 2) if b.versatz is not None else None,
                                 "Ortsbrust_Einheit": b.einheit}, gruppe=b.id))
+    # --- Sondierungen (docs/07 §5): Saeule Ansatzpunkt → Endteufe, Kurven als Tabellen --------------------------
+    for x in sond or []:
+        if x.station is None or x.gok is None or not len(x.tiefe):
+            continue
+        netz = _saeule(x.station - bezug, -(x.versatz or 0.0), x.gok, x.gok - x.endteufe, r=0.25, n=8)
+        werte = {f"{sd.KURZ[g]}_Ortsbrust_Median": v[0] for g, v in x.ortsbrust.items()}
+        werte |= {f"{sd.KURZ[g]}_Ortsbrust_IQR": v[1] for g, v in x.ortsbrust.items()}
+        out.append(Koerper(x.id, "sondierung", *netz, FARBE_SONDIERUNG.get(x.art_text, (0.3, 0.3, 0.3)), 0.0,
+                           {"Sondierung": x.id, "Art": x.art_text, "Station": round(x.station, 2),
+                            "Station_unsicher": x.station_unsicher,
+                            "Versatz": round(x.versatz, 2) if x.versatz is not None else None,
+                            "GOK": round(x.gok, 2), "Endteufe": round(x.endteufe, 2), "Werte_n": int(len(x.tiefe)),
+                            "Ortsbrust_von": x.ortsbrust_von, "Ortsbrust_bis": x.ortsbrust_bis,
+                            "Abdeckung_Prozent": None if x.abdeckung is None else round(100 * x.abdeckung, 1),
+                            **werte, "Lage": x.quelle_station, "Hinweise": "; ".join(x.hinweise),
+                            "Kontext": "Messwert, keine Schicht: geht nicht in den Boden des Modells ein"},
+                           gruppe=x.id, tabellen=x.kurven()))
     # --- Fenster ---------------------------------------------------------------------------------------------------
     haupt = float(projekt.param("fenster_halbbreite"))
     if len(a.fenster):
@@ -303,7 +347,8 @@ def vorschau(koerper_liste: list[Koerper], info: dict) -> dict:
 
 def ifc_schreiben(koerper_liste: list[Koerper], info: dict, projekt: Projekt, pfad, bericht: dict | None = None) -> None:
     """IFC 4.3: IfcGeomodel mit IfcGeotechnicalStratum je Schicht, Ringe als IfcBuildingElementProxy (Tuebbingring),
-    Bohrungen als IfcBorehole mit IfcGeotechnicalStratum, Fenster als IfcBuildingElementProxy (Bohrungsfenster)."""
+    Bohrungen als IfcBorehole mit IfcGeotechnicalStratum, Sondierungen als IfcBorehole (ObjectType Sondierung <Art>)
+    mit den Kurven als IfcPropertyTableValue, Fenster als IfcBuildingElementProxy (Bohrungsfenster)."""
     import ifcopenshell.api as api
     import ifcopenshell.api.aggregate  # noqa: F401
     import ifcopenshell.api.context  # noqa: F401
@@ -373,6 +418,23 @@ def ifc_schreiben(koerper_liste: list[Koerper], info: dict, projekt: Projekt, pf
             api.aggregate.assign_object(f, products=[ent], relating_object=geo)
             geometrie(ent, k)
             pset(ent, "CPset_Schicht", k.eigenschaften)
+        elif k.art == "sondierung":
+            # IFC 4.3 kennt keine Klasse und keinen PredefinedType fuer Sondierungen: IfcBorehole mit ObjectType
+            ent = api.root.create_entity(f, ifc_class="IfcBorehole", name=k.name)
+            ent.ObjectType = f"Sondierung {k.eigenschaften.get('Art', '')}".strip()
+            ent.Description = "Sondierung"
+            api.spatial.assign_container(f, products=[ent], relating_structure=site)
+            geometrie(ent, k)
+            pset(ent, "CPset_Sondierung", k.eigenschaften)
+            tabellen = [f.create_entity(
+                "IfcPropertyTableValue", Name=name, Specification=f"{name} über der Tiefe, wie gelesen",
+                DefiningValues=[f.create_entity("IfcLengthMeasure", float(t)) for t in tiefen],
+                DefinedValues=[f.create_entity("IfcReal", float(w)) for w in werte],
+                Expression=f"Tiefe [m] -> {name} [{einheit}]",
+                CurveInterpolation="LINEAR" if name != "N10" else "NOTDEFINED") for name, tiefen, werte, einheit in k.tabellen]
+            if tabellen:
+                ps = api.pset.add_pset(f, product=ent, name="CPset_Sondierung_Werte")
+                ps.HasProperties = list(ps.HasProperties or []) + tabellen
         elif k.art == "bohrung":
             if k.gruppe not in bohrloecher:
                 bl = api.root.create_entity(f, ifc_class="IfcBorehole", name=k.gruppe)

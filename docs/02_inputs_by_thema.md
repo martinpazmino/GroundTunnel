@@ -31,8 +31,9 @@ python -m groundtunnel vorschlag tbm_sensoren export.xlsx [--blatt Daten] [--kop
 | `projekt` | not a table: the form of the project and the TBM ([06 §1](06_project_section_and_model.md)) | Projektcode, Baugrund, TBM-Typ, Ausbruchdurchmesser, Ringbreite | — |
 | `trasse` | one point of the Trassenachse | Station + Rechtswert + Hochwert | Station unique, increasing |
 | `laengsschnitt` | one station of the section; also from a vectorised PDF ([06 §2](06_project_section_and_model.md)) | Station + a Schichtbasis, or Station + Achse, or Station + Firste + Sohle | Station unique, increasing |
-| `bohrungen` | one borehole | Bohrung + Station, or Bohrung + Rechtswert + Hochwert | Bohrung unique |
+| `bohrungen` | one borehole; also from a Lageplan as PDF ([06 §2.5](06_project_section_and_model.md)) | Bohrung + Station, or Bohrung + Rechtswert + Hochwert, or Bohrung + Ansatzhöhe (position from another entry) | Bohrung unique |
 | `bohrprofile` | one layer of a borehole | Bohrung + Tiefe bis | — |
+| `sondierungen` | one value of a sounding at a depth (CPT, DPH); position and Ansatzhöhe from `bohrungen` ([07 §5](07_ring_table_and_windows.md)) | Bohrung + Tiefe + Spitzenwiderstand, or Bohrung + Tiefe + Schlagzahl N10 | — |
 | `tbm_sensoren` | one time step of the TBM log | Zeit, or Ring, or Station | Zeit increasing |
 | `ringbau` | one built ring | Ring | Ring unique, increasing |
 | `schichtberichte` | one activity of a shift | Datum, or Zeit von | — |
@@ -164,17 +165,21 @@ Otherwise every row is taken over:
 `tests/test_server.py`. No network to the outside (GT10). With `GROUNDTUNNEL_PASSWORT` every request except
 `/gesund` needs HTTP Basic (user `GROUNDTUNNEL_BENUTZER`, default `groundtunnel`).
 
-The page: a navigation with one entry per Thema and its state; per Thema the files, a drop zone, the mapping table
-(column of the file, example values, Größe with level and reason, unit of the file and instance), the Pflicht
-indicator, *Übernehmen*, the result with downloads and the marks with examples, and the list of the Größen of the
-Thema. Section Baugrundmodell: a ZIP from Ground Model and its check.
+The page has the design of the Ground Family (the same header, colours and buttons as GroundModel): five steps in the
+header (*Projekt*, *Baugrund*, *Vortrieb*, *Auswertung*, *Modell*) with their state (✓ all taken, ! something open),
+the family switch *GroundModel ↗ / GroundTunnel* (the link back goes to the project of the newest package, else to
+`GROUNDTUNNEL_GROUNDMODEL`, default `http://localhost:8500`) and a menu (data catalogue, source code). The side panel
+lists the Themen of the step with their state; per Thema the files (those from a package carry *aus GroundModel*), a
+drop zone, the mapping table (column of the file, example values, Größe with level and reason, unit of the file and
+instance), the Pflicht indicator, *Übernehmen*, the result with downloads and the marks with examples, and the list of
+the Größen of the Thema. A band under the header reports a handoff from GroundModel (`?pkg=`, §9).
 
 Every route (the test `test_jede_route_steht_in_docs_02` keeps this table complete):
 
 | Route | Purpose |
 |---|---|
 | `GET /gesund` | liveness, without password |
-| `GET /api/info` | app, version, dictionary, *Quellcode* link (AGPL) |
+| `GET /api/info` | app, version, dictionary, *Quellcode* link (AGPL), address of GroundModel |
 | `GET /api/woerterbuch` | Themen and Größen with units, ranges, values |
 | `GET /api/stand` | per Thema the files with state, rows, range, marks; the packages of the Baugrundmodell |
 | `POST /api/thema/{thema}/datei` | upload (form field `datei`); answers with the preview and proposal |
@@ -182,8 +187,9 @@ Every route (the test `test_jede_route_steht_in_docs_02` keeps this table comple
 | `POST /api/thema/{thema}/datei/{id}/uebernehmen` | confirmed mapping (`blatt`, `kopfzeile`, `zuordnung[]`, `profil_speichern`) → report; 422 with `befunde` |
 | `GET /api/thema/{thema}/datei/{id}/ergebnis/{art}` | download `parquet`, `csv` or `bericht` |
 | `DELETE /api/thema/{thema}/datei/{id}` | remove the file and its result |
-| `POST /api/baugrundmodell` | ZIP with `ground-package.json`, extracted safely and checked |
-| `DELETE /api/baugrundmodell/{id}` | remove a package |
+| `POST /api/baugrundmodell` | ZIP with `ground-package.json`, extracted safely and checked; a valid package's tables become inputs (§9) |
+| `POST /api/baugrundmodell/dateien` | the same package as single files (`dateien`, their paths in `pfade` as a JSON list, `quelle` = address of the manifest): what the page fetched with `?pkg=` |
+| `DELETE /api/baugrundmodell/{id}` | remove a package and the inputs taken from it |
 
 Ids are sha256 (64 hex characters); anything else is refused with 400, an unknown Thema too.
 
@@ -210,17 +216,34 @@ confirms.
 
 ## 9. Baugrundmodell from Ground Model
 
-`POST /api/baugrundmodell` takes a ZIP that holds `ground-package.json` (at any depth; the shallowest one counts). The
-ZIP is refused when a path is absolute, has a drive letter, a backslash, `..` or is a link, or when it unpacks to more
-than four times the upload limit. The package is then checked as in [04](04_ground_package.md) (schema, sha256 per
-file, dictionary version) and its findings are stored and shown; an invalid package is kept with its findings so the
-user sees why. GroundTunnel does not read the IFC yet (E3 places it on the Trasse).
+The package arrives in two ways: GroundModel's button opens GroundTunnel with `?pkg=<URL of the manifest>` and the
+page fetches it (GT23, [04 §4](04_ground_package.md#4-handoff-between-the-apps)), or the user uploads the ZIP. Both end
+in the same check: the files are packed into a ZIP on the server, and a ZIP is refused when a path is absolute, has a
+drive letter, a backslash, `..` or is a link, or when it unpacks to more than four times the upload limit. The package
+is then checked as in [04](04_ground_package.md) (schema, sha256 per file, dictionary version) and its findings are
+stored and shown; an invalid package is kept with its findings so the user sees why.
+
+A **valid** package's tables (`files` with `thema` in `bohrungen`, `bohrprofile`, `sondierungen`) become inputs of
+their Themen (`ablauf.paket_themen_uebernehmen`):
+
+- **Without a manual mapping**: a column named like a Größe of the Thema is mapped to it in the dictionary's unit;
+  everything else (values, units, categories, keys) goes through the normal normalisation and its marks.
+- **Review state**: rows of a Kennung that `herkunft.json` names as not reviewed carry `ungeprueft:bohrung_id` (the
+  value stays, the mark shows). A missing `herkunft.json` marks nothing.
+- **Coordinates**: when the project's `koordinatensystem` names an EPSG and the package's `crs` is another, Rechts- and
+  Hochwert are not taken (a hint says so); the Lage then comes from the Lageplan or the Längsschnitt.
+- **Replace, never pile up**: a newer package from the same app and project replaces the older one together with the
+  inputs taken from it; removing a package removes its inputs.
+- The inputs are named `Ground Model <project> · <file>`, carry `quelle_paket` in their report and the tag *aus
+  GroundModel* on the page; the package list shows the rows per Thema, the hints of GroundModel and the link back.
+
+GroundTunnel does not read the IFC yet (E3 places it on the Trasse).
 
 ## 10. Limits and next steps
 
 - `.xls`, PDF shift logs and photos of the Ortsbrust are not read (E1 reads tables); a PDF shift log needs an
-  extraction stage of its own, as in GroundModel. The Längsschnitt is the exception: a vectorised PDF is read
-  ([06 §2.2](06_project_section_and_model.md)).
+  extraction stage of its own, as in GroundModel. The Längsschnitt and the Lageplan are the exceptions: a vectorised
+  PDF is read ([06 §2.2](06_project_section_and_model.md), [§2.5](06_project_section_and_model.md)).
 - One file is one Thema; a workbook with sensor data and ring data on two sheets is uploaded twice.
 - The per-ring dataset and the borehole windows are [07](07_ring_table_and_windows.md); labels from shift logs and
   face mapping are the next part of E2 ([01](01_ground_family.md)).

@@ -32,3 +32,6 @@ Thumbs.db
 *.xls
 *.parquet
 *.csv
+
+# Node (Werkzeug .frag): Pakete nie versionieren
+node_modules/

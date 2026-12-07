@@ -81,6 +81,6 @@ windows of Vortrieb per ring link the sensor time series to the ring. Details in
 | E0 | Base: Data Dictionary 0.1, ground-package/0.1 with checks, CLI, house rules, CI | built |
 | E1 | Inputs by Thema: upload Excel/CSV, mapping proposal to the predefined Größen, confirm on a click, normalise, mapping profiles; a page with one section per Thema ([02](02_inputs_by_thema.md)) | built |
 | E2 | Ringdatensatz: per ring the window of Vortrieb, aggregated sensor values and indices, the ground at the face, borehole windows ([07](07_ring_table_and_windows.md)) | built; Stillstände and labels from shift logs and face mapping next |
-| E3 | Baugrundmodell along the axis: Projekt und TBM, the Längsschnitt as table or vectorised PDF, the unit at the face per ring, the straightened IFC 4.3 model ([06](06_project_section_and_model.md)) | built; reading the Ground Model package into the section next |
+| E3 | Baugrundmodell along the axis: Projekt und TBM, the Längsschnitt as table or vectorised PDF, the unit at the face per ring, the straightened IFC 4.3 model ([06](06_project_section_and_model.md)) | built; the Ground Model package arrives with `?pkg=` and becomes the inputs Bohrungen, Bohrprofile, Sondierungen (GT23); reading its IFC into the section next |
 | E4 | Handoff: write the package for Ground ML, open with `?pkg=` | planned |
 | E5 | Data Dictionary to its own repository when Ground ML reads it | planned |

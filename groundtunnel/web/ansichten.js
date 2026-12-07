@@ -199,7 +199,179 @@ function pdfBlock() {
         $("ergebnis").scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (e) { befunde.append(el("ul", { klasse: "befunde" }, (e.befunde || [e.message]).map((b) => el("li", { text: b })))); }
     } }), el("button", { klasse: "knopf zweit", type: "button", text: "Schließen", onclick: () => { zustand.pdf = null; themaZeigen(); } })), befunde);
+  if (a.flaechen) block.append(flaechenBlock(a));
+  if (a.bohrungen && a.bohrungen.length) block.append(bohrungenBlock(a));
   faerben(); manuellText();
+  return block;
+}
+
+// Farbflaechen: Schichten als gefuellte Flaechen, Namen aus der Legende (docs/06 §2.3)
+function flaechenBlock(a) {
+  const f = a.flaechen;
+  const namen = {}, ignorieren = {};
+  const ZUSTAND = { mehrdeutig: "⚑ mehrere Legendeneinträge: bitte benennen", ebene: "⚑ Name aus der CAD-Ebene: bitte prüfen",
+    ohne_legende: "⚑ ohne Legende: bitte benennen" };
+  const tbody = el("tbody");
+  for (const fa of f.farben) {
+    const k = fa.schluessel || fa.farbe;
+    const eingabe = el("input", { type: "text", value: fa.vorschlag || "", size: "28", placeholder: "Name der Schicht",
+      "aria-label": `Name der Fläche ${fa.ebene || fa.farbe}` });
+    const keine = el("input", { type: "checkbox", checked: !!fa.ignoriert, "aria-label": `${fa.ebene || fa.farbe} ist keine Schicht` });
+    keine.addEventListener("change", () => { eingabe.disabled = keine.checked; });
+    eingabe.disabled = keine.checked;
+    namen[k] = eingabe; ignorieren[k] = keine;
+    const im_plan = (fa.beschriftungen || []).map(([t, n]) => `${t}${f.abkuerzungen && f.abkuerzungen[t] ? " = " + f.abkuerzungen[t] : ""} (${n}×)`).join(", ");
+    tbody.append(el("tr", {},
+      el("td", {}, el("span", { klasse: "farbfeld", style: `background:${fa.farbe}` }), " ", fa.farbe,
+        fa.ebene ? el("div", { klasse: "grund", text: `Ebene: ${fa.ebene}` }) : null),
+      el("td", {}, fa.legende.length ? fa.legende.join(" / ") : "–", (fa.zusatz || []).length ? el("div", { klasse: "grund", text: fa.zusatz.join(" · ") }) : null),
+      el("td", { text: `${fmt(100 * fa.anteil, 1)} %` }),
+      el("td", {}, eingabe, ZUSTAND[fa.zustand] ? el("div", { klasse: "grund warn", text: ZUSTAND[fa.zustand] }) : null,
+        im_plan ? el("div", { klasse: "grund", text: "im Plan beschriftet: " + im_plan }) : null),
+      el("td", {}, el("label", {}, keine, " keine Schicht"))));
+  }
+  const befunde = el("div", {});
+  const knopf = el("button", { klasse: "knopf", type: "button", id: "flaechen-uebernehmen", text: "Flächen als Boden übernehmen", onclick: async () => {
+    befunde.textContent = "";
+    try {
+      const r = await api(`/api/laengsschnitt/pdf/${a.datei.id}/flaechen`, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ seite: a.seite, namen: Object.fromEntries(Object.entries(namen).map(([k, i]) => [k, i.value])),
+          ignorieren: Object.entries(ignorieren).filter(([, b]) => b.checked).map(([k]) => k) }) });
+      befunde.append(el("p", { klasse: "ok-text", text: `Übernommen: ${r.namen.join(", ")}` + (r.offen.length ? ` – noch ohne bestätigten Namen: ${r.offen.length}` : "") }));
+      for (const h of r.hinweise) befunde.append(el("p", { klasse: "hinweis", text: "⚑ " + h }));
+      await standLaden();
+    } catch (e) { befunde.append(el("ul", { klasse: "befunde" }, (e.befunde || [e.message]).map((b) => el("li", { text: b })))); }
+  } });
+  return el("div", { klasse: "block", id: "flaechen" },
+    el("h3", { text: "Farbflächen (Schichten als Flächen)" }),
+    el("p", { klasse: "leise", text: `Station ${fmt(f.bereich[0], 0)} – ${fmt(f.bereich[1], 0)} m, Höhe ${fmt(f.hoehen[0], 1)} – ${fmt(f.hoehen[1], 1)} m, Zelle ${fmt(f.aufloesung.station, 2)} m × ${fmt(f.aufloesung.hoehe, 2)} m. Eine Fläche ist eine Farbe und, wenn das PDF sie trägt, eine CAD-Ebene; der Name kommt aus der Legende. Was nicht eindeutig ist, bleibt markiert, bis es benannt ist; der Text im Namensfeld wird mit dem Klick übernommen. „keine Schicht“ (z. B. Tübbing, Symbol): dort gilt die nächste Schicht darüber oder darunter. Die Flächen geben den Boden an der Ortsbrust; die Achse kommt weiter aus den Linien, der Trasse oder den Ringen.` }),
+    ...f.hinweise.map((h) => el("p", { klasse: "hinweis", text: "⚑ " + h })),
+    el("div", { klasse: "tabelle-rahmen" }, el("table", {},
+      el("thead", {}, el("tr", {}, ["Fläche", "Legende", "Anteil am Plot", "Name", ""].map((h) => el("th", { text: h })))), tbody)),
+    el("div", { klasse: "leiste" }, knopf), befunde);
+}
+
+// Beschriftete Aufschluesse des Laengsschnitts: Kennung und Station (Mitte der Beschriftung)
+function bohrungenBlock(a) {
+  const wahl = {};
+  const tbody = el("tbody");
+  for (const b of a.bohrungen) {
+    const box = el("input", { type: "checkbox", checked: true, "aria-label": `${b.bohrung_id} übernehmen` });
+    wahl[b.bohrung_id] = box;
+    tbody.append(el("tr", {}, el("td", {}, box), el("td", { text: b.bohrung_id }), el("td", { text: `${fmt(b.station, 1)} m` }),
+      el("td", { text: `± ${fmt(b.unsicherheit, 1)} m` }), el("td", { text: b.hinweis || "" })));
+  }
+  const befunde = el("div", {});
+  const knopf = el("button", { klasse: "knopf", type: "button", id: "bohrungen-uebernehmen", text: "Als Bohrungen übernehmen", onclick: async () => {
+    befunde.textContent = "";
+    try {
+      const auswahl = Object.entries(wahl).filter(([, b]) => b.checked).map(([k]) => k);
+      const r = await api(`/api/laengsschnitt/pdf/${a.datei.id}/bohrungen`, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ seite: a.seite, auswahl }) });
+      befunde.append(el("p", { klasse: "ok-text", text: `${r.bericht.zeilen.uebernommen} Bohrungen übernommen (Thema Bohrungen), jede Station markiert.` }));
+      await standLaden();
+    } catch (e) { befunde.append(el("ul", { klasse: "befunde" }, (e.befunde || [e.message]).map((b) => el("li", { text: b })))); }
+  } });
+  return el("div", { klasse: "block", id: "pdf-bohrungen" },
+    el("h3", { text: `Bohrungen im Längsschnitt (${a.bohrungen.length})` }),
+    el("p", { klasse: "leise", text: "Kennung und Station aus der Beschriftung. Die Mitte der Beschriftung ist nicht die Bohrsäule: die Unsicherheit ist die halbe Breite der Beschriftung. Ein Fenster, das schmaler ist, wird ausgeschlossen. Versatz, Ansatzhöhe, Aufschlussart und Schichten kommen aus dem Gutachten (Thema Bohrprofile) oder einer Tabelle." }),
+    el("div", { klasse: "tabelle-rahmen" }, el("table", {},
+      el("thead", {}, el("tr", {}, ["", "Kennung", "Station", "Unsicherheit", "Hinweis"].map((h) => el("th", { text: h })))), tbody)),
+    el("div", { klasse: "leiste" }, knopf), befunde);
+}
+
+// ---- Lageplan als PDF: Station und Versatz der Aufschlüsse (docs/06 §2.5) ----------------------------------
+async function lageplanLaden(id) {
+  try {
+    meldung("Lese den Lageplan … (ein großer Plan braucht einige Sekunden)");
+    zustand.lageplan = await api(`/api/lageplan/pdf/${id}`);
+    zustand.lageplan.reihe = zustand.lageplan.vorschlag;
+    zustand.lageplan.gewaehlt = null;
+    zustand.vorschau = null;
+    meldung("");
+    if (location.hash !== "#bohrungen") location.hash = "bohrungen";
+    themaZeigen();
+    $("lageplan").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) { meldung(e.message, true); }
+}
+
+function lageplanBlock() {
+  const a = zustand.lageplan;
+  const block = el("div", { klasse: "block", id: "lageplan" }, el("h3", { text: `Lageplan aus PDF: ${a.datei.name}` }));
+  for (const h of a.hinweise) block.append(el("p", { klasse: "hinweis", text: "⚑ " + h }));
+  if (!a.reihen.length) return block;
+  // Stationsreihen: eine wählen (vorgeschlagen: die zum Längsschnitt passt)
+  const reihenWahl = el("div", { klasse: "reihen" });
+  for (const r of a.reihen) {
+    const knopf = el("input", { type: "radio", name: "lp-reihe", value: r.id, checked: r.id === a.reihe,
+      onchange: () => { a.reihe = r.id; a.gewaehlt = null; themaZeigen(); } });
+    const achse = r.achsenpunkte >= 2 && !r.hinweise.some((h) => h.startsWith("Achse nicht gefunden"));
+    reihenWahl.append(el("label", { klasse: "chip" + (achse ? "" : " warn") }, knopf, " ",
+      el("b", { text: r.ebene || "ohne Ebene" }),
+      ` · ${r.anzahl} Stationen ${fmt(r.bereich[0], 0)}–${fmt(r.bereich[1], 0)} m · `
+      + (achse ? `Abweichung ≤ ${fmt(r.abweichung_m, 2)} m, ${fmt(r.massstab_m_je_pt, 3)} m/pt` : "keine Achse")
+      + (r.id === a.vorschlag ? " · vorgeschlagen" : "")));
+  }
+  block.append(el("p", { klasse: "leise", text: a.laengsschnitt_bereich
+    ? `Längsschnitt im Projekt: Station ${fmt(a.laengsschnitt_bereich[0], 0)}–${fmt(a.laengsschnitt_bereich[1], 0)} m. Vorgeschlagen ist die Reihe, die dazu passt.`
+    : "Noch kein Längsschnitt übernommen: vorgeschlagen ist die Reihe mit den meisten Achsenpunkten." }), reihenWahl);
+  const r = a.reihen.find((x) => x.id === a.reihe);
+  for (const h of r.hinweise) block.append(el("p", { klasse: "hinweis", text: "⚑ " + h }));
+  const liste = a.bohrungen[r.id] || [];
+  // Plan mit Achse und den gefundenen Punkten
+  const farbeVon = (b) => (b.entfallen ? "#9a948e" : b.weit ? "#a26b00" : "#b3261e");
+  const ganz = `0 0 ${a.breite} ${a.hoehe}`;
+  const plan = svg("svg", { viewBox: ganz, klasse: "pdf-bild lp-plan", role: "img", "aria-label": "Lageplan mit Achse und Aufschlüssen" });
+  plan.append(svg("image", { href: a.bild, x: 0, y: 0, width: a.breite, height: a.hoehe }));
+  if (r.achse_pdf.length >= 2) plan.append(svg("polyline", { points: r.achse_pdf.map((p) => p.join(",")).join(" "), fill: "none", stroke: "#1e63c9", "stroke-width": 2.5, "vector-effect": "non-scaling-stroke", "stroke-opacity": 0.8 }));
+  for (const b of liste) plan.append(svg("circle", { cx: b.pdf[0], cy: b.pdf[1], r: 6, fill: "none", stroke: farbeVon(b), "stroke-width": 2, "vector-effect": "non-scaling-stroke" }));
+  // Ausschnitt in hoher Auflösung um den gewählten Aufschluss
+  const detail = el("div", { klasse: "lp-detail" });
+  const zeigen = (b) => {
+    a.gewaehlt = b.bohrung_id;
+    for (const tr of tbody.children) tr.classList.toggle("gewaehlt", tr.dataset.id === b.bohrung_id);
+    const w = 160, h = 100, [x, y] = b.pdf;
+    const box = [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+    const bild = svg("svg", { viewBox: `${box[0]} ${box[1]} ${w} ${h}`, klasse: "lp-ausschnitt", role: "img", "aria-label": `Ausschnitt um ${b.bohrung_id}` });
+    bild.append(svg("image", { href: `/api/lageplan/pdf/${a.datei.id}/ausschnitt?seite=${a.seite}&x0=${box[0]}&y0=${box[1]}&x1=${box[2]}&y1=${box[3]}`, x: box[0], y: box[1], width: w, height: h }));
+    if (r.achse_pdf.length >= 2) bild.append(svg("polyline", { points: r.achse_pdf.map((p) => p.join(",")).join(" "), fill: "none", stroke: "#1e63c9", "stroke-width": 2, "vector-effect": "non-scaling-stroke", "stroke-opacity": 0.7 }));
+    bild.append(svg("circle", { cx: x, cy: y, r: 3.5, fill: "none", stroke: farbeVon(b), "stroke-width": 2.5, "vector-effect": "non-scaling-stroke" }));
+    detail.textContent = "";
+    detail.append(bild, el("div", {}, el("p", {}, el("b", { text: b.bohrung_id }), ` · Station ${fmt(b.station, 2)} m ± ${fmt(b.unsicherheit, 1)} m · Versatz ${fmt(b.versatz, 2)} m (rechts positiv)`),
+      el("p", { klasse: "leise", text: `Punkt: ${b.symbol}. Blau die Achse, wie sie gelesen wurde; der Kreis ist der Punkt, der auf sie projiziert wird.` }),
+      b.hinweis ? el("p", { klasse: "hinweis", text: "⚑ " + b.hinweis }) : null));
+  };
+  block.append(el("div", { klasse: "pdf-rahmen" }, plan), detail);
+  // Tabelle: gewählt sind alle außer den entfallenen und denen weit neben der Achse
+  const wahl = {};
+  const tbody = el("tbody");
+  for (const b of liste) {
+    const box = el("input", { type: "checkbox", checked: !b.entfallen && !b.weit, "aria-label": `${b.bohrung_id} übernehmen` });
+    wahl[b.bohrung_id] = box;
+    const tr = el("tr", { "data-id": b.bohrung_id, onclick: (e) => { if (e.target !== box) zeigen(b); } },
+      el("td", {}, box), el("td", { text: b.bohrung_id }), el("td", { text: `${fmt(b.station, 2)} m` }),
+      el("td", { text: `${fmt(b.versatz, 2)} m` }), el("td", { text: `± ${fmt(b.unsicherheit, 1)} m` }),
+      el("td", { text: b.symbol }), el("td", { text: [b.entfallen ? "entfallen" : "", b.hinweis].filter(Boolean).join("; ").replace(/^entfallen; im Plan als entfallen bezeichnet/, "entfallen") }));
+    tbody.append(tr);
+  }
+  const befunde = el("div", {});
+  const knopf = el("button", { klasse: "knopf", type: "button", id: "lageplan-uebernehmen", text: "Als Bohrungen übernehmen", onclick: async () => {
+    befunde.textContent = "";
+    try {
+      const auswahl = Object.entries(wahl).filter(([, b]) => b.checked).map(([k]) => k);
+      const res = await api(`/api/lageplan/pdf/${a.datei.id}/uebernehmen`, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ seite: a.seite, reihe: r.id, auswahl }) });
+      zustand.ergebnis = { thema: "bohrungen", bericht: res.bericht, downloads: res.downloads };
+      befunde.append(el("p", { klasse: "ok-text", text: `${res.bericht.zeilen.uebernommen} Aufschlüsse übernommen (Station und Versatz), jede Station mit ihrer Unsicherheit markiert. Kommt eine Bohrung auch aus dem Längsschnitt, gilt die genauere Station.` }));
+      await standLaden();
+    } catch (e) { befunde.append(el("ul", { klasse: "befunde" }, (e.befunde || [e.message]).map((x) => el("li", { text: x })))); }
+  } });
+  block.append(el("p", { klasse: "leise", text: "Station und Versatz sind die Projektion des Symbols (Schnitt des Fadenkreuzes, sonst die Mitte) auf die Achse der gewählten Reihe. Eine Zeile anklicken zeigt den Ausschnitt im Plan. Entfallene und weit neben der Achse liegende sind nicht gewählt." }),
+    el("div", { klasse: "tabelle-rahmen" }, el("table", { klasse: "lp-tabelle" },
+      el("thead", {}, el("tr", {}, ["", "Kennung", "Station", "Versatz", "Unsicherheit", "Punkt", "Hinweis"].map((h) => el("th", { text: h })))), tbody)),
+    el("div", { klasse: "leiste" }, knopf, el("button", { klasse: "knopf zweit", type: "button", text: "Schließen", onclick: () => { zustand.lageplan = null; themaZeigen(); } })), befunde);
+  const erst = liste.find((b) => b.bohrung_id === a.gewaehlt) || liste.find((b) => !b.entfallen && !b.weit);
+  if (erst) zeigen(erst);
   return block;
 }
 
@@ -216,8 +388,10 @@ function laengsschnittSvg(an) {
   const Y = (h) => rand.o + ((z1 - h) / (z1 - z0 || 1)) * (H - rand.o - rand.u);
   const g = svg("svg", { viewBox: `0 0 ${B} ${H}`, klasse: "ls-svg", role: "img", "aria-label": "Längsschnitt mit Tunnel, Bohrungen und Bohrungsfenstern (überhöht)" });
   for (const sch of an.schichten) {
-    const oben = an.s.map((s, i) => [X(s), Y(sch.oben[i])]);
-    const unten = an.s.map((s, i) => [X(s), Y(sch.unten[i])]).reverse();
+    const st = sch.s || an.s;                       // Farbflaechen: eigene Stationen je Streifen
+    const ok = st.map((_, i) => sch.oben[i] !== null && sch.unten[i] !== null);
+    const oben = st.map((s, i) => [X(s), Y(sch.oben[i])]).filter((_, i) => ok[i]);
+    const unten = st.map((s, i) => [X(s), Y(sch.unten[i])]).filter((_, i) => ok[i]).reverse();
     g.append(svg("polygon", { points: [...oben, ...unten].map((p) => p.join(",")).join(" "), fill: sch.farbe, stroke: "none" },
       svg("title", {}, document.createTextNode(sch.name))));
   }
@@ -303,6 +477,7 @@ function auswertungBlock() {
       el("li", { text: `Lage der Ringe: ${b.lage_der_ringe}` }), el("li", { text: `Höhe der Achse: ${b.achshoehe || "–"}` }),
       el("li", { text: `Boden: ${b.boden || "–"} (${b.boden_klasse || "–"})` }), el("li", { text: `Vortrieb: ${b.vortrieb_regel}` }),
       el("li", { text: `Fenster: ${Object.entries(b.fenster).map(([w, f]) => `${w} m ${f.referenz}/${f.gesamt}`).join(" · ")}` }),
+      b.sondierungen ? el("li", { text: `Sondierungen: ${b.sondierungen}, davon ${b.sondierungen_an_der_ortsbrust} mit Werten an der Ortsbrust (Kontext in Ring und Fenster, nie Referenz)` }) : null,
       el("li", { text: `Gerechnet ${b.erstellt.replace("T", " ").replace("Z", " UTC")} · ${b.woerterbuch}` })));
     for (const h of b.hinweise) inhalt.append(el("p", { klasse: "hinweis", text: "⚑ " + h }));
     if (b.projekt_fehlt && b.projekt_fehlt.length) inhalt.append(el("p", { klasse: "hinweis", text: "⚑ Im Projekt fehlen: " + b.projekt_fehlt.join(", ") }));
@@ -310,6 +485,7 @@ function auswertungBlock() {
     inhalt.append(el("div", { klasse: "leiste" },
       el("a", { klasse: "knopf", href: d["ringtabelle.csv"], text: "Ringtabelle CSV" }), el("a", { klasse: "knopf zweit", href: d["ringtabelle.parquet"], text: "Parquet" }),
       el("a", { klasse: "knopf zweit", href: d["fenster.csv"], text: "Fenster CSV" }), el("a", { klasse: "knopf zweit", href: d["bohrungen.csv"], text: "Bohrungen CSV" }),
+      b.sondierungen ? el("a", { klasse: "knopf zweit", href: d["sondierungen.csv"], text: "Sondierungen CSV" }) : null,
       el("a", { klasse: "knopf zweit", href: d["bericht.json"], text: "Bericht" }), el("a", { klasse: "knopf zweit", href: d["modell.ifc"], text: "IFC 4.3" }),
       el("a", { klasse: "knopf zweit", href: "#modell", text: "3D-Modell ansehen" })));
     if (r.ansicht) {
@@ -340,7 +516,7 @@ async function fensterFuellen(block) {
   const tab = await fetch(r.dateien["fenster.csv"]).then((x) => x.text());
   const zeilen = tab.trim().split(/\r?\n/).map((z) => parseCsv(z));
   const kopf = zeilen[0];
-  const zeigen = ["fenster_id", "station", "versatz", "halbbreite", "ringe_gueltig", "ausschluss", "ortsbrust_einheit", "laengsschnitt_einheit", "tpi_median", "fpi_median", "se_rot_median"];
+  const zeigen = ["fenster_id", "station", "versatz", "halbbreite", "ringe_gueltig", "ausschluss", "ortsbrust_einheit", "laengsschnitt_einheit", "tpi_median", "fpi_median", "se_rot_median", "sondierungen_kontext", "spitzenwiderstand_ortsbrust"];
   const idx = zeigen.map((k) => kopf.indexOf(k)).filter((i) => i >= 0);
   const filter = el("select", {}, el("option", { value: "", text: "alle Breiten" }),
     [...new Set(zeilen.slice(1).map((z) => z[kopf.indexOf("halbbreite")]))].map((w) => el("option", { value: w, text: `±${w} m` })));
@@ -358,8 +534,26 @@ async function fensterFuellen(block) {
   };
   filter.addEventListener("change", fuellen);
   fuellen();
-  block.append(el("p", { klasse: "leise", text: "Ringe nahe einer Bohrung, wo der Boden am besten bekannt ist. Referenz sind Fenster ohne Ausschlussgrund; Kennwerte sind Median und IQR der Ring-Mediane." }),
+  block.append(el("p", { klasse: "leise", text: "Ringe nahe einer Bohrung, wo der Boden am besten bekannt ist. Referenz sind Fenster ohne Ausschlussgrund; Kennwerte sind Median und IQR der Ring-Mediane. Sondierungen im Fenster stehen als Kontext daneben (q_c an der Ortsbrust), sie ändern die Referenz nicht." }),
     el("div", { klasse: "leiste" }, el("label", {}, "Breite", filter), el("a", { klasse: "knopf zweit klein", href: r.dateien["fenster.csv"], text: "CSV" })),
+    el("div", { klasse: "tabelle-rahmen" }, el("table", {}, el("thead", {}, el("tr", {}, idx.map((i) => el("th", { text: kopf[i] })))), tbody)));
+  if (r.bericht.sondierungen) block.append(await sondierungenTabelle(r));
+}
+
+// Sondierungen: Werte an der Ortsbrust je Sondierung (docs/07 §5)
+async function sondierungenTabelle(r) {
+  const tab = await fetch(r.dateien["sondierungen.csv"]).then((x) => x.text());
+  const zeilen = tab.trim().split(/\r?\n/).map((z) => parseCsv(z));
+  const kopf = zeilen[0];
+  const zeigen = ["bohrung_id", "art", "station", "versatz", "gok_hoehe", "endteufe", "ortsbrust_von", "ortsbrust_bis", "abdeckung_prozent", "q_c_median", "q_c_iqr", "f_s_median", "R_f_median", "N10_median", "hinweise"];
+  const idx = zeigen.map((k) => kopf.indexOf(k)).filter((i) => i >= 0);
+  const tbody = el("tbody", {}, zeilen.slice(1).map((z) => el("tr", {}, idx.map((i) => {
+    const v = z[i]; const n = Number(v);
+    return el("td", { text: v === "" ? "–" : Number.isNaN(n) ? v : fmt(n, 2) });
+  }))));
+  return el("div", { klasse: "block", id: "sondierungen" }, el("h3", { text: `Sondierungen (${zeilen.length - 1})` }),
+    el("p", { klasse: "leise", text: "Messwerte, keine Schichten: Median und IQR zwischen Firste und Sohle (Tiefe unter GOK), die Abdeckung der Ortsbrust und was fehlt. Lage und Ansatzhöhe aus dem Thema Bohrungen (Tabelle oder Lageplan)." }),
+    el("div", { klasse: "leiste" }, el("a", { klasse: "knopf zweit klein", href: r.dateien["sondierungen.csv"], text: "CSV" })),
     el("div", { klasse: "tabelle-rahmen" }, el("table", {}, el("thead", {}, el("tr", {}, idx.map((i) => el("th", { text: kopf[i] })))), tbody)));
 }
 
@@ -437,9 +631,9 @@ async function modellZeigen() {
   steuerung.target.set(0, 0, 0); steuerung.update();
   const zeichnen = () => renderer.render(szene, kamera);
   steuerung.addEventListener("change", zeichnen);
-  const sichtbar = { schicht: true, ring: true, bohrung: true, fenster: true, roehre: true };
+  const sichtbar = { schicht: true, ring: true, bohrung: true, sondierung: true, fenster: true, roehre: true };
   const anwenden = () => { for (const m of meshes) m.visible = sichtbar[m.userData.art]; zeichnen(); };
-  for (const [art, text] of [["schicht", "Schichten"], ["ring", "Ringe"], ["bohrung", "Bohrungen"], ["fenster", "Fenster"]]) {
+  for (const [art, text] of [["schicht", "Schichten"], ["ring", "Ringe"], ["bohrung", "Bohrungen"], ["sondierung", "Sondierungen"], ["fenster", "Fenster"]]) {
     const c = el("input", { type: "checkbox", checked: true });
     c.addEventListener("change", () => { sichtbar[art] = c.checked; anwenden(); });
     schalter.append(el("label", {}, c, text));

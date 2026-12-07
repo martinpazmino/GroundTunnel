@@ -35,7 +35,7 @@ def test_seite_und_info(client):
     assert r.status_code == 200 and "GroundTunnel" in r.text and "/static/app.js" in r.text
     assert client.get("/static/app.js").status_code == 200 and client.get("/static/stil.css").status_code == 200
     info = client.get("/api/info").json()
-    assert info["kennung"] == "ground-dict@0.2" and info["quellcode"].startswith("https://github.com/")
+    assert info["kennung"] == "ground-dict@0.3" and info["quellcode"].startswith("https://github.com/")
     wb = client.get("/api/woerterbuch").json()
     assert [t["id"] for t in wb["themen"]][:3] == ["projekt", "trasse", "laengsschnitt"]
     stuetz = next(g for g in wb["groessen"] if g["id"] == "stuetzdruck")
@@ -118,7 +118,7 @@ def _zip(dateien: dict[str, bytes]) -> bytes:
 
 def _modellpaket(ifc: bytes = b"ISO-10303-21;") -> bytes:
     m = {"package": pk.PAKET, "project": "demo-tunnel", "from": "ground-model", "next": "ground-tunnel",
-         "dictionary": "ground-dict@0.2", "crs": "EPSG:25832", "created": "2026-12-01T10:00:00Z",
+         "dictionary": "ground-dict@0.3", "crs": "EPSG:25832", "created": "2026-12-01T10:00:00Z",
          "files": [{"path": "model.ifc", "type": "IFC4X3", "sha256": pk.hashlib.sha256(b"ISO-10303-21;").hexdigest()}],
          "inherits": []}
     return _zip({"paket/ground-package.json": json.dumps(m).encode(), "paket/model.ifc": ifc})
@@ -209,6 +209,70 @@ def test_laengsschnitt_pdf_ablauf(client):
     assert r.status_code == 422
     tabelle = _hoch(client, "laengsschnitt", "ls.csv", p00.laengsschnitt_csv()).json()["datei"]["id"]
     assert client.get(f"/api/laengsschnitt/pdf/{tabelle}").status_code == 400
+
+
+def test_farbflaechen_und_bohrungen_aus_pdf(client):
+    """docs/06 §2.3: Flaechen mit Namen uebernehmen, verwerfen; beschriftete Bohrungen als Thema bohrungen."""
+    from groundtunnel import p00
+    id = _hoch(client, "laengsschnitt", "flaechen.pdf", p00.laengsschnitt_flaechen_pdf(mehrdeutig=True)).json()["datei"]["id"]
+    a = client.get(f"/api/laengsschnitt/pdf/{id}").json()
+    farben = a["flaechen"]["farben"]
+    assert len(farben) == 4 and sum(f["mehrdeutig"] for f in farben) == 1 and len(a["bohrungen"]) == 10
+    sand = next(f["farbe"] for f in farben if f["mehrdeutig"])
+    assert client.get("/api/stand").json()["flaechen"] is None
+    r = client.post(f"/api/laengsschnitt/pdf/{id}/flaechen", json={"namen": {}})
+    assert r.status_code == 200 and r.json()["offen"] == [sand]
+    r = client.post(f"/api/laengsschnitt/pdf/{id}/flaechen", json={"namen": {sand: "Quartärer Sand"}})
+    assert r.status_code == 200 and r.json()["offen"] == []
+    assert "Quartärer Sand" in client.get("/api/stand").json()["flaechen"]["namen"]
+    assert client.post(f"/api/laengsschnitt/pdf/{id}/flaechen", json={"namen": {"#010203": "x"}}).status_code == 422
+    alle = [f["farbe"] for f in farben]
+    assert client.post(f"/api/laengsschnitt/pdf/{id}/flaechen", json={"ignorieren": alle}).status_code == 422
+    r = client.post(f"/api/laengsschnitt/pdf/{id}/flaechen", json={"namen": {sand: "Quartärer Sand"}, "ignorieren": [alle[0]]})
+    assert r.status_code == 200 and r.json()["ignoriert"] == [alle[0]] and len(r.json()["namen"]) == 3
+    assert client.delete(f"/api/laengsschnitt/pdf/{id}/flaechen").status_code == 200
+    assert client.get("/api/stand").json()["flaechen"] is None
+    r = client.post(f"/api/laengsschnitt/pdf/{id}/bohrungen", json={"auswahl": ["B2", "B3"]})
+    assert r.status_code == 200 and r.json()["bericht"]["zeilen"]["uebernommen"] == 2
+    assert client.get(r.json()["downloads"]["csv"]).status_code == 200
+    assert client.post(f"/api/laengsschnitt/pdf/{id}/bohrungen", json={"auswahl": []}).status_code == 422
+    eintrag = client.get("/api/stand").json()["bohrungen"]
+    assert len(eintrag) == 1 and eintrag[0]["abgeleitet"]["datei"] == "flaechen.pdf"
+    assert client.delete(f"/api/thema/bohrungen/datei/{id}").status_code == 200
+    assert client.get("/api/stand").json()["bohrungen"] == []
+
+
+def test_lageplan_aus_pdf(client):
+    """docs/06 §2.5: Lageplan als PDF im Thema bohrungen: Reihen mit Vorschlag (passend zum Laengsschnitt), Bild,
+    Uebernahme der gewaehlten Aufschluesse mit Station, Versatz und Markierungen; ohne Auswahl ohne die entfallenen und
+    die weit neben der Achse."""
+    from groundtunnel import p00
+    v = _hoch(client, "laengsschnitt", "ls.csv", p00.laengsschnitt_csv()).json()
+    assert client.post(f"/api/thema/laengsschnitt/datei/{v['datei']['id']}/uebernehmen", json=_bestaetigen(v)).status_code == 200
+    id = _hoch(client, "bohrungen", "lageplan.pdf", p00.lageplan_pdf()).json()["datei"]["id"]
+    a = client.get(f"/api/lageplan/pdf/{id}").json()
+    neu = next(r for r in a["reihen"] if r["ebene"] == "Stationierung")
+    assert a["vorschlag"] == neu["id"] and a["laengsschnitt_bereich"] == [950.0, 2050.0]
+    assert a["breite"] > 0 and len(neu["achse_pdf"]) > 100
+    assert client.get(a["bild"]).headers["content-type"] == "image/png"
+    x, y = next(b["pdf"] for b in a["bohrungen"][neu["id"]] if b["bohrung_id"] == "B4")
+    r = client.get(f"/api/lageplan/pdf/{id}/ausschnitt?x0={x - 60}&y0={y - 40}&x1={x + 60}&y1={y + 40}")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert client.get(f"/api/lageplan/pdf/{id}/ausschnitt?x0=10&y0=10&x1=5&y1=20").status_code == 400
+    assert client.get(f"/api/lageplan/pdf/{id}/ausschnitt?x0=-500&y0=-500&x1=-400&y1=-400").status_code == 422
+    liste = {b["bohrung_id"]: b for b in a["bohrungen"][neu["id"]]}
+    assert liste["B4"]["station"] == pytest.approx(1370.0, abs=0.3) and liste["B4"]["versatz"] == pytest.approx(40.0, abs=0.3)
+    r = client.post(f"/api/lageplan/pdf/{id}/uebernehmen", json={"reihe": neu["id"]})
+    assert r.status_code == 200
+    b = r.json()["bericht"]
+    assert b["zeilen"]["uebernommen"] == len(liste) - 2                    # ohne B7 (entfallen) und B 11 (weit)
+    assert b["quelle_pdf"]["art"] == "lageplan" and b["markierungen"]["unsicher"]["station"] == b["zeilen"]["uebernommen"]
+    r = client.post(f"/api/lageplan/pdf/{id}/uebernehmen", json={"reihe": neu["id"], "auswahl": ["B7"]})
+    assert r.status_code == 200 and r.json()["bericht"]["markierungen"]["entfallen"]["bohrung_id"] == 1
+    assert client.post(f"/api/lageplan/pdf/{id}/uebernehmen", json={"reihe": "R9"}).status_code == 422
+    assert client.post(f"/api/lageplan/pdf/{id}/uebernehmen", json={"reihe": neu["id"], "auswahl": ["X 1"]}).status_code == 422
+    tabelle = _hoch(client, "bohrungen", "b.csv", p00.bohrungen_csv()).json()["datei"]["id"]
+    assert client.get(f"/api/lageplan/pdf/{tabelle}").status_code == 400
 
 
 def test_pdf_nur_im_laengsschnitt(client):

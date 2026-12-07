@@ -49,3 +49,54 @@ def test_laengsschnitt_aus_bohrungen_ist_interpretation():
     assert ls.klasse == "interpretation" and ls.namen == ["Sand", "Ton"]
     assert ls.schichten[0].basis.bei([50.0])[0] == pytest.approx(14.0) and ls.schichten[1].basis is None
     assert ls.schichten[0].basis.bei([0.0])[0] == 12.0                       # vor der ersten Bohrung waagrecht
+
+
+def test_angaben_aus_zwei_quellen_ergaenzen_sich():
+    """Kopfdaten aus dem Gutachten (Ansatzhoehe, ohne Station) und die Station aus dem Laengsschnitt-PDF (markiert
+    unsicher): beide zusammen ergeben eine Bohrung; ein Widerspruch wird vermerkt, nicht still uebergangen."""
+    kopf = pd.DataFrame([
+        {"bohrung_id": "B 1/20", "station": None, "gok_hoehe": 2.0, "_pruefung": ""},
+        {"bohrung_id": "B 2/20", "station": 50.0, "gok_hoehe": 1.0, "_pruefung": ""},
+        {"bohrung_id": "B 1/20", "station": 120.0, "gok_hoehe": None,
+         "_pruefung": "unsicher:station=±12.5 m (Mitte der Beschriftung im Längsschnitt)"},
+        {"bohrung_id": "B 2/20", "station": 90.0, "gok_hoehe": 1.0,
+         "_pruefung": "unsicher:station=±12.5 m (Mitte der Beschriftung im Längsschnitt)"},
+    ])
+    b = {x.id: x for x in bh.lesen(kopf, None, Achse())}
+    assert b["B 1/20"].station == 120.0 and b["B 1/20"].gok == 2.0 and b["B 1/20"].station_unsicher == 12.5
+    assert b["B 1/20"].quelle_station.startswith("ungefähr (±12.5 m)")
+    assert b["B 2/20"].station == 50.0 and b["B 2/20"].station_unsicher is None
+    assert any("Station 90.0 m (ungefähr" in h and "nicht verwendet" in h for h in b["B 2/20"].hinweise)
+
+
+def test_genauere_station_gilt():
+    """Station aus der Beschriftung im Laengsschnitt (±26 m), dann aus dem Lageplan (±4 m): die genauere gilt, die
+    andere wird vermerkt, wenn sie ausserhalb beider Unsicherheiten liegt; eine Station ohne Unsicherheit (Tabelle)
+    bleibt vor beiden."""
+    ls = "unsicher:station=±26.5 m (Mitte der Beschriftung im Längsschnitt)"
+    plan = "unsicher:station=±4.4 m (Symbol im Lageplan)"
+    kopf = pd.DataFrame([
+        {"bohrung_id": "B 1/20", "station": 140.0, "_pruefung": ls},
+        {"bohrung_id": "B 1/20", "station": 101.0, "versatz": 12.0, "_pruefung": plan},
+        {"bohrung_id": "B 2/20", "station": 200.0, "_pruefung": ls},
+        {"bohrung_id": "B 2/20", "station": 210.0, "_pruefung": plan},
+        {"bohrung_id": "B 3/20", "station": 300.0, "_pruefung": ""},
+        {"bohrung_id": "B 3/20", "station": 302.0, "_pruefung": plan},
+    ])
+    b = {x.id: x for x in bh.lesen(kopf, None, Achse())}
+    assert b["B 1/20"].station == 101.0 and b["B 1/20"].station_unsicher == 4.4 and b["B 1/20"].versatz == 12.0
+    assert b["B 1/20"].quelle_station.startswith("ungefähr (±4.4 m): Symbol im Lageplan")
+    assert any("Station 140.0 m" in h for h in b["B 1/20"].hinweise)
+    assert b["B 2/20"].station == 210.0 and not b["B 2/20"].hinweise          # innerhalb der Unsicherheiten
+    assert b["B 3/20"].station == 300.0 and b["B 3/20"].station_unsicher is None
+
+
+def test_kopftabelle_nur_mit_ansatzhoehe(tmp_path):
+    """Schichtenverzeichnisse nennen oft Ansatzhoehe und Endteufe, aber keine Lage: die Tabelle wird uebernommen,
+    die Station kommt aus einer weiteren Angabe (Woerterbuch 0.2.1)."""
+    from groundtunnel import demo
+    from groundtunnel.arbeitsplatz import Arbeitsplatz
+    from groundtunnel.woerterbuch import standard
+    ap = Arbeitsplatz(tmp_path, standard())
+    e = demo.vorschlag_uebernehmen(ap, "bohrungen", "kopf.csv", "Bohrung;Ansatzhöhe [m NN];Endteufe [m]\nB 1/20;2,5;30\n".encode())
+    assert e["zeilen"]["uebernommen"] == 1 and e["zeilen"]["markiert"] == 0

@@ -19,7 +19,7 @@ The Bachelorarbeit covers Ground Tunnel + Ground ML (GroundTwin as outlook).
 - `docs/06_project_section_and_model.md`: Projekt und TBM, Längsschnitt (table and vectorised PDF), axis and ring
   positions, straightened IFC 4.3 model, P00.
 - `docs/07_ring_table_and_windows.md`: Ringtabelle, boreholes, face-area weighting, borehole windows (thesis D3–D4).
-- `docs/05_decisions.md`: decisions GT1–GT17.
+- `docs/05_decisions.md`: decisions GT1–GT23.
 
 ## Working rules
 - **Rules are checks** (`tests/test_hausregeln.py`): no project data in the repository (GT7), nothing swallowed
@@ -40,18 +40,30 @@ The Bachelorarbeit covers Ground Tunnel + Ground ML (GroundTwin as outlook).
 
 ## Commands
 - `python -m groundtunnel woerterbuch [--thema <id>]`, `python -m groundtunnel paket-pruefen <folder|manifest>`,
-  `python -m groundtunnel vorschlag <thema> <file>`, `python -m groundtunnel server [--port 8600 --arbeit <folder>]`.
+  `python -m groundtunnel vorschlag <thema> <file>`, `python -m groundtunnel server [--port 8600 --arbeit <folder>]`,
+  `python -m groundtunnel export --ziel <folder>` (ifc/, frag/, json/, csv/, parquet/; `.frag` via `werkzeuge/frag`,
+  once `npm ci` there).
 - Inputs by Thema (docs/02, GT11): `einlesen.py` (file → raw table), `werte.py` (values), `zuordnung.py` (proposal,
   never applied by itself), `normalisieren.py` (units of the dictionary, marks in `_pruefung`), `arbeitsplatz.py`
   (workspace `GROUNDTUNNEL_ARBEIT`, Zuordnungsprofile, Baugrundmodell ZIP), `server.py` + `web/` (page, API). Every
   `/api` route is listed in docs/02 §7 (`test_jede_route_steht_in_docs_02`).
 - Projekt and analysis (docs/06, 07): `projekt.py` (form), `laengsschnitt.py` (layer cake, face-area weighting),
-  `laengsschnitt_pdf.py` (PyMuPDF: calibration, candidates, proposals), `achse.py` (axis, ring positions,
-  projection), `bohrungen.py`, `auswertung.py` (ring table, windows), `modell.py` (closed meshes, IFC 4.3, preview),
+  `laengsschnitt_pdf.py` (PyMuPDF: calibration, candidates, proposals), `laengsschnitt_flaechen.py` (colour areas as a
+  raster of classes colour + CAD layer with legend names, labelled boreholes with station uncertainty, GT18–GT20), `lageplan.py`
+  (Lageplan PDF: station series, axis followed along the drawn line, borehole symbols → station and offset, GT21), `achse.py` (axis, ring positions,
+  projection), `bohrungen.py`, `sondierungen.py` (CPT/DPH values at the face, context in rings and windows, GT22),
+  `auswertung.py` (ring table, windows), `modell.py` (closed meshes, IFC 4.3, preview),
   `ablauf.py` (workspace: PDF takeover, `auswerten`), `p00.py` + `demo.py` (synthetic drive; `python -m groundtunnel
-  demo --arbeit <dir> --rechnen`). Web: `web/app.js` (inputs), `web/ansichten.js` (Projekt, PDF, Auswertung,
-  3D-Modell), three.js vendored in `web/vendor/` (no CDN, GT10). The thesis (Bachelorarbeit) documents are the
-  user's (Google Drive `BA/Orga`, vault); never copy W&F or P01 data into the repository (GT7).
+  demo --arbeit <dir> --rechnen`). Web: `web/app.js` (five steps in the header like GroundModel, Themen of the step
+  in the side panel, family switch, `?pkg=` handoff), `web/ansichten.js` (Projekt, PDF, Auswertung, 3D-Modell),
+  `web/stil.css` (the dark colours of the Ground Family), three.js vendored in `web/vendor/` (no CDN, GT10).
+- Ground Model package (GT23, docs/04 §4, 02 §9): `?pkg=<manifest>` → the page fetches the files →
+  `POST /api/baugrundmodell/dateien` → `ablauf.paket_themen_uebernehmen` (tables as inputs without mapping,
+  `ungeprueft` marks, coordinates only in the project's EPSG, a newer package of the project replaces the older;
+  `crs` null without coordinates). `GROUNDTUNNEL_GROUNDMODEL` = address of GroundModel (default :8500). Tests
+  `tests/test_paket_familie.py`, synthetic package `p00.groundmodel_paket()`.
+- The thesis (Bachelorarbeit) documents are the user's (Google Drive `BA/Orga`, vault); never copy W&F or P01 data
+  into the repository (GT7).
 - Tests: `python -m pytest` (CI `.github/workflows/pruefungen.yml`, Python 3.13, `constraints.txt`).
 
 ## Environment (cloud sessions)

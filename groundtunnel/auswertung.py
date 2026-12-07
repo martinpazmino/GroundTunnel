@@ -20,8 +20,10 @@ import numpy as np
 import pandas as pd
 
 from . import bohrungen as bh
+from . import sondierungen as sd
 from .achse import Achse, achse_bauen, ringlage
 from .laengsschnitt import Laengsschnitt, vorherrschend
+from .laengsschnitt_flaechen import Flaechenschnitt
 from .projekt import Projekt
 
 P_MIN = 1.0           # mm/U: darunter keine Kennzahlen je Penetration (Division durch fast null)
@@ -31,11 +33,20 @@ P_MIN = 1.0           # mm/U: darunter keine Kennzahlen je Penetration (Division
 class Daten:
     """Die uebernommenen Eingaben eines Projekts (je Thema die zusammengefuehrten Tabellen)."""
     laengsschnitt: Laengsschnitt | None = None
+    flaechen: Flaechenschnitt | None = None        # Boden aus den farbigen Flaechen des Laengsschnitts
     trasse: pd.DataFrame | None = None
     ringbau: pd.DataFrame | None = None
     tbm: pd.DataFrame | None = None
     bohrungen: pd.DataFrame | None = None
     bohrprofile: pd.DataFrame | None = None
+    sondierungen: pd.DataFrame | None = None
+
+
+def flaechen_laden(ap) -> Flaechenschnitt | None:
+    """Die zuletzt uebernommenen farbigen Flaechen eines Laengsschnitt-PDF (docs/06 §2.3)."""
+    ordner = ap.wurzel / "eingaben" / "laengsschnitt"
+    alle = [Flaechenschnitt.laden(p.read_bytes()) for p in sorted(ordner.glob("*.boden.npz"))] if ordner.is_dir() else []
+    return max(alle, key=lambda f: f.quelle.get("uebernommen", "")) if alle else None
 
 
 def daten_laden(ap) -> Daten:
@@ -44,7 +55,8 @@ def daten_laden(ap) -> Daten:
     from .laengsschnitt import aus_tabelle
 
     def alle(thema: str) -> pd.DataFrame | None:
-        teile = [pd.read_parquet(p) for _, _, p in ap.ergebnisse(thema)]
+        """Alle Eingaben eines Themas; _quelle nennt die Eingabe (Name), aus der eine Zeile kommt."""
+        teile = [pd.read_parquet(p).assign(_quelle=b.get("datei") or id) for id, b, p in ap.ergebnisse(thema)]
         return pd.concat(teile, ignore_index=True) if teile else None
 
     def letzte(thema: str) -> tuple[pd.DataFrame, dict] | None:
@@ -52,7 +64,8 @@ def daten_laden(ap) -> Daten:
         return (pd.read_parquet(e[-1][2]), e[-1][1]) if e else None
 
     d = Daten(trasse=(letzte("trasse") or (None,))[0], ringbau=alle("ringbau"), tbm=alle("tbm_sensoren"),
-              bohrungen=alle("bohrungen"), bohrprofile=alle("bohrprofile"))
+              bohrungen=alle("bohrungen"), bohrprofile=alle("bohrprofile"), sondierungen=alle("sondierungen"))
+    d.flaechen = flaechen_laden(ap)
     ls = letzte("laengsschnitt")
     if ls is not None:
         df, bericht = ls
@@ -70,10 +83,12 @@ class Auswertung:
     fenster: pd.DataFrame
     bohrungen: pd.DataFrame
     achse: Achse
-    laengsschnitt: Laengsschnitt | None
+    laengsschnitt: Laengsschnitt | Flaechenschnitt | None      # woher der Boden kommt (Linien, Flaechen, Bohrungen)
     unterkante: float | None
     bericht: dict = field(default_factory=dict)
     bohr: list = field(default_factory=list)          # die Bohrungen mit Schichten (fuer das Modell)
+    sondierungen: pd.DataFrame = field(default_factory=pd.DataFrame)   # je Sondierung die Werte an der Ortsbrust
+    sond: list = field(default_factory=list)          # die Sondierungen (fuer das Modell)
 
 
 def _iqr(x: pd.Series) -> float:
@@ -188,6 +203,14 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
     ringe["datensaetze_vortrieb"] = ringe["datensaetze_vortrieb"].fillna(0).astype(int)
     # --- Boden an der Ortsbrust -----------------------------------------------------------------------------------
     ls = d.laengsschnitt
+    if d.flaechen is not None:                     # Flaechen uebernommen: sie geben den Boden, die Linien die Achse
+        ls = d.flaechen
+        hinweise.append("Boden aus den farbigen Flächen des Längsschnitts" + (
+            f" ({d.flaechen.quelle.get('datei')}, Seite {d.flaechen.quelle.get('seite')})"
+            if d.flaechen.quelle.get("datei") else ""))
+        offen = [ls.name_der_farbe(k) for k in ls.offen()]
+        if offen:
+            hinweise.append(f"Flächen ohne bestätigten Namen aus der Legende: {', '.join(offen)}")
     bohr = bh.lesen(d.bohrungen, d.bohrprofile, achse)
     if ls is None and bohr:
         s_min = float(ringe["station_schneidrad"].min()) - 50
@@ -214,7 +237,13 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
         hinweise.append("kein Längsschnitt und keine Bohrprofile: kein Boden an der Ortsbrust")
     # --- Bohrungen und Fenster ------------------------------------------------------------------------------------
     bh.ortsbrust(bohr, achse, radius, schwelle, ls, unterkante)
-    mit_station = [x for x in bohr if x.station is not None]
+    # Sondierungen (docs/07 §5): Messwerte an der Ortsbrust; ohne Schichten keine Bohrung, also kein Fenster
+    sond = sd.lesen(d.sondierungen, bohr)
+    sd.ortsbrust(sond, achse, radius)
+    nur_sondierung = {s.id for s in sond} - {x.id for x in bohr if x.schichten}
+    if nur_sondierung:
+        hinweise.append(f"{len(nur_sondierung)} Sondierungen ohne Schichten: kein Bohrungsfenster, als Kontext ausgewertet")
+    mit_station = [x for x in bohr if x.station is not None and x.id not in nur_sondierung]
     if mit_station:
         st = np.array([x.station for x in mit_station])
         idx = np.argmin(np.abs(s_c[:, None] - st[None, :]), axis=1)
@@ -226,6 +255,16 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
     ringe["fenster_id"] = ""
     max_versatz = float(projekt.param("max_versatz"))
     min_ringe = int(projekt.param("min_ringe"))
+    # Ring: naechste Sondierung (Versatz in der Grenze) und ihr q_c an der Ortsbrust, wenn sie im Fenster liegt
+    nah = [x for x in sond if x.station is not None and (x.versatz is None or abs(x.versatz) <= max_versatz)]
+    if nah:
+        st_s = np.array([x.station for x in nah])
+        i_s = np.argmin(np.abs(s_c[:, None] - st_s[None, :]), axis=1)
+        ringe["sondierung_naechste"] = [nah[i].id for i in i_s]
+        ringe["abstand_sondierung"] = np.round(np.abs(s_c - st_s[i_s]), 2)
+        ringe["spitzenwiderstand_ortsbrust"] = [
+            nah[i].ortsbrust["spitzenwiderstand"][0] if abs(s - nah[i].station) <= haupt + 1e-9
+            and "spitzenwiderstand" in nah[i].ortsbrust else math.nan for s, i in zip(s_c, i_s)]
     for x in mit_station:
         for w in dict.fromkeys(breiten):
             fid = f"{x.id}±{w:g}"
@@ -234,20 +273,32 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
             gruende = []
             if x.versatz is not None and abs(x.versatz) > max_versatz:
                 gruende.append(f"Versatz {abs(x.versatz):.1f} m > {max_versatz:g} m")
+            if x.station_unsicher is not None and x.station_unsicher > w:
+                gruende.append(f"Station unsicher (±{x.station_unsicher:g} m > {w:g} m)")
             if len(wechsel) and np.any(np.abs(wechsel - x.station) <= w):
                 gruende.append("Schichtgrenze im Fenster")
             if not x.anteile:
                 gruende.append("kein Boden an der Ortsbrust der Bohrung")
+            elif x.anteile.get("unter Endteufe", 0.0) > 1.0 - schwelle + 1e-9:
+                # endet die Bohrung ueber der Sohle, beobachtet sie nur einen Teil der Ortsbrust: reicht der Teil
+                # nicht fuer die Vorherrschaft, waere die Bezugseinheit kein Befund
+                gruende.append(f"Bohrung erfasst nur {max(0.0, 100 * (1 - x.anteile['unter Endteufe'])):.0f} % der Ortsbrust")
             if len(drin) and (drin["anlaufphase"] == "ja").all():
                 gruende.append("Anlaufphase")
             if len(gueltig) < min_ringe:
                 gruende.append(f"{len(gueltig)} gültige Ringe < {min_ringe}")
-            zeile = {"fenster_id": fid, "bohrung_id": x.id, "station": x.station, "versatz": x.versatz,
+            zeile = {"fenster_id": fid, "bohrung_id": x.id, "station": x.station, "station_unsicher": x.station_unsicher,
+                     "versatz": x.versatz,
                      "halbbreite": w, "ringe": ", ".join(str(r) for r in drin["ring"]),
                      "ringe_gueltig": len(gueltig), "ausschluss": "; ".join(gruende),
                      "versatz_bekannt": "ja" if x.versatz is not None else "nein",
                      "ortsbrust_einheit": x.einheit, "laengsschnitt_einheit": x.laengsschnitt_einheit,
                      **{f"ortsbrust_anteil[{k}]": round(100 * v, 2) for k, v in x.anteile.items()}}
+            if sond:                                  # Kontext: Sondierungen im Fenster, aendern die Referenz nicht
+                kontext = sd.im_bereich(sond, x.station, w, max_versatz)
+                qc = [k.ortsbrust["spitzenwiderstand"][0] for k in kontext if "spitzenwiderstand" in k.ortsbrust]
+                zeile["sondierungen_kontext"] = ", ".join(k.id for k in kontext)
+                zeile["spitzenwiderstand_ortsbrust"] = float(np.median(qc)) if qc else math.nan
             for c in werte_spalten:
                 m = gueltig[f"{c}_median"].dropna() if f"{c}_median" in gueltig else pd.Series(dtype=float)
                 zeile[f"{c}_median"] = float(m.median()) if len(m) else math.nan
@@ -265,8 +316,11 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
         "profil": "groundtunnel-auswertung/0.1",
         "ringe": int(len(ringe)), "lage_der_ringe": ringquelle, "achshoehe": achse.quelle_hoehe,
         "vortrieb_regel": regel, "boden": (ls.quelle.get("art", "tabelle") if ls else None),
+        "boden_legende": ls.legende if isinstance(ls, Flaechenschnitt) else None,
         "boden_klasse": ls.klasse if ls else None, "schichten": ls.namen if ls else [],
-        "unterkante": unterkante, "bohrungen": len(bohr), "bohrungen_mit_station": len(mit_station),
+        "unterkante": unterkante, "bohrungen": len(bohr) - len(nur_sondierung), "bohrungen_mit_station": len(mit_station),
+        "sondierungen": len(sond),
+        "sondierungen_an_der_ortsbrust": sum(1 for x in sond if x.ortsbrust),
         "fenster": {f"±{w:g}": {"gesamt": int((fenster["halbbreite"] == w).sum()) if len(fenster) else 0,
                                 "referenz": int(((fenster["halbbreite"] == w) & (fenster["ausschluss"] == "")).sum())
                                 if len(fenster) else 0} for w in dict.fromkeys(breiten)},
@@ -275,4 +329,4 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
                                                     "min_ringe", "dominanz", "anlaufphase_ringe")},
         "hinweise": hinweise,
     }
-    return Auswertung(ringe, fenster, bh.tabelle(bohr), achse, ls, unterkante, bericht, bohr)
+    return Auswertung(ringe, fenster, bh.tabelle(bohr), achse, ls, unterkante, bericht, bohr, sd.tabelle(sond), sond)

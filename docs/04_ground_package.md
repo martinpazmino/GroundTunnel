@@ -28,7 +28,7 @@ python -m groundtunnel paket-pruefen <folder or ground-package.json>
   "project": "demo-tunnel",
   "from": "ground-model",
   "next": "ground-tunnel",
-  "dictionary": "ground-dict@0.2",
+  "dictionary": "ground-dict@0.3",
   "crs": "EPSG:25832",
   "vertical_crs": "EPSG:7837",
   "chainage_axis": "achse-1",
@@ -50,7 +50,7 @@ An example with a fictitious project and axis; the test checks that it stays val
 | `project` | Project id (lower case, digits, `.`, `_`, `-`). |
 | `from`, `next` | The app that wrote the package and the app it is meant for: `ground-model`, `ground-analysis`, `ground-tunnel`, `ground-ml`, `ground-twin`; `next` may be `null` (GroundTwin's return packages name their target). |
 | `dictionary` | Version of the Data Dictionary the data follow (`ground-dict@<major>.<minor>`). |
-| `crs`, `vertical_crs` | EPSG codes of the project's coordinate and height systems (one per project, [03 §1](03_data_dictionary.md)). |
+| `crs`, `vertical_crs` | EPSG codes of the project's coordinate and height systems (one per project, [03 §1](03_data_dictionary.md)). `crs` is `null` only when the package holds no coordinates (a local system; positions as Station). |
 | `chainage_axis` | Id of the Trassenachse the Station refers to. |
 | `created` | ISO 8601 with time zone. |
 | `files[]` | `path` relative to the package folder (never absolute, never `..`), `type`, optional `thema`, `sha256`, `rows`. |
@@ -81,7 +81,24 @@ newer than the app ([03 §5](03_data_dictionary.md)).
 3. Each package inherits the earlier ones (`inherits`).
 4. GroundTwin writes return packages to Ground ML and Ground Model: the feedback loop.
 
-Steps 2–4 need the other apps; GroundTunnel 0.1 builds and checks the manifest (roadmap in [01 §5](01_ground_family.md)).
+**Built between Ground Model and GroundTunnel (GT23).** Ground Model's *Modell* step (*In GroundTunnel öffnen*) keeps
+the package for one hour under a random token (`/paket/<token>/…`, no password, CORS) and opens
+`<GroundTunnel>/?pkg=<URL of the manifest>`. GroundTunnel's **page** fetches the manifest and every file it lists and
+posts them to `POST /api/baugrundmodell/dateien` (paths in `pfade`); the server never fetches (GT10). The page then
+drops `?pkg=` from the address, so a reload fetches nothing twice. What Ground Model puts in the package:
+
+| File | `type` | Content |
+|---|---|---|
+| `themen/bohrungen.csv` | `Thema` (`bohrungen`) | per Bohrung and Sondierung: `bohrung_id`, `station`, `rechtswert`, `hochwert`, `gok_hoehe`, `endteufe`, `aufschlussart` |
+| `themen/bohrprofile.csv` | `Thema` (`bohrprofile`) | per layer: depths, description, the **unit of the model** as `homogenbereich`, the soil type as `bodenklasse` |
+| `themen/sondierungen.csv` | `Thema` (`sondierungen`) | per value: depth, q_c and f_s in MPa, R_f in %, N10 |
+| `modell/baugrundmodell.ifc`, `modell/pruefbericht.json` | `IFC4X3`, `Pruefbericht` | the model and its report |
+| `herkunft.json` | `Herkunft` | per Kennung the review state and where Lage and height came from; `ruecklink` to the project |
+
+Only supported values are filled: coordinates with an EPSG, a Station set in the Längsschnitt, heights in m NHN, read
+units; an empty field is completed by GroundTunnel's own Lageplan or Längsschnitt under the same Kennung. How
+GroundTunnel takes the tables over is [02 §9](02_inputs_by_thema.md#9-baugrundmodell-from-ground-model). Steps 3–4 wait
+for the other apps (roadmap in [01 §5](01_ground_family.md)).
 
 ## 5. What GroundTunnel puts in its package
 

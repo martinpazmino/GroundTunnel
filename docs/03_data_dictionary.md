@@ -68,15 +68,16 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | 1 | **Projekt und TBM** (`projekt`, project and TBM) | ein Projekt | Maschinen-Deckblatt, Pflichtenheft der TBM | statisch | `projekt_code` + `baugrund_art` + `tbm_typ` + `ausbruchdurchmesser` + `ringbreite` | 27 |
 | 2 | **Trasse** (`trasse`, alignment) | ein Achspunkt | Trassierung (Planung) | statisch | `station` + `rechtswert` + `hochwert` | 4 |
 | 3 | **Längsschnitt** (`laengsschnitt`, longitudinal section) | eine Station | Baugrundgutachten (Längsschnitt) | statisch | `station` + `schichtbasis` or `station` + `achse_hoehe` or `station` + `firste_hoehe` + `sohle_hoehe` | 7 |
-| 4 | **Bohrungen** (`bohrungen`, boreholes) | eine Bohrung | Baugrundgutachten (Schichtenverzeichnisse, Lageplan) | statisch | `bohrung_id` + `station` or `bohrung_id` + `rechtswert` + `hochwert` | 9 |
+| 4 | **Bohrungen** (`bohrungen`, boreholes) | eine Bohrung | Baugrundgutachten (Schichtenverzeichnisse, Lageplan) | statisch | `bohrung_id` + `station` or `bohrung_id` + `rechtswert` + `hochwert` or `bohrung_id` + `gok_hoehe` | 9 |
 | 5 | **Bohrprofile** (`bohrprofile`, borehole logs) | eine Schicht einer Bohrung | Baugrundgutachten (Schichtenverzeichnisse) | statisch | `bohrung_id` + `tiefe_bis` | 7 |
-| 6 | **TBM-Sensordaten** (`tbm_sensoren`, TBM sensor data) | ein Zeitschritt oder ein Ring | Datenerfassung der TBM | datensatz | `zeit` or `ring` or `station` | 26 |
-| 7 | **Ringbau und Vermessung** (`ringbau`, ring build and survey) | ein Ring | Ringtabelle und Vermessung der TBM | ring | `ring` | 18 |
-| 8 | **Schichtberichte** (`schichtberichte`, shift logs) | eine Tätigkeit oder eine Schicht | Schicht- und Stillstandsberichte | ereignis | `datum` or `zeit_von` | 14 |
-| 9 | **Ortsbrustdokumentation** (`ortsbrust`, face mapping) | eine Aufnahme der Ortsbrust | Ortsbrustaufnahmen | ereignis | `ring` or `station` | 11 |
-| 10 | **Baugrundmodell** (`baugrundmodell`, ground model) | keine Tabelle | Ground Model (Paket) | statisch | — (package) | 0 |
-| 11 | **Ringtabelle (Ergebnis)** (`ringtabelle`, ring table (result)) | ein Ring | GroundTunnel (abgeleitet) | ring | `ring` | 20 |
-| 12 | **Bohrungsfenster (Ergebnis)** (`bohrungsfenster`, borehole windows (result)) | ein Fenster | GroundTunnel (abgeleitet) | statisch | `fenster_id` | 10 |
+| 6 | **Sondierungen** (`sondierungen`, soundings (CPT, DPH)) | ein Messwert einer Sondierung in einer Tiefe | Baugrundgutachten (Sondierdiagramme, z. B. von Ground Model gelesen) | statisch | `bohrung_id` + `tiefe` + `spitzenwiderstand` or `bohrung_id` + `tiefe` + `schlagzahl_n10` | 7 |
+| 7 | **TBM-Sensordaten** (`tbm_sensoren`, TBM sensor data) | ein Zeitschritt oder ein Ring | Datenerfassung der TBM | datensatz | `zeit` or `ring` or `station` | 26 |
+| 8 | **Ringbau und Vermessung** (`ringbau`, ring build and survey) | ein Ring | Ringtabelle und Vermessung der TBM | ring | `ring` | 18 |
+| 9 | **Schichtberichte** (`schichtberichte`, shift logs) | eine Tätigkeit oder eine Schicht | Schicht- und Stillstandsberichte | ereignis | `datum` or `zeit_von` | 14 |
+| 10 | **Ortsbrustdokumentation** (`ortsbrust`, face mapping) | eine Aufnahme der Ortsbrust | Ortsbrustaufnahmen | ereignis | `ring` or `station` | 11 |
+| 11 | **Baugrundmodell** (`baugrundmodell`, ground model) | keine Tabelle | Ground Model (Paket) | statisch | — (package) | 0 |
+| 12 | **Ringtabelle (Ergebnis)** (`ringtabelle`, ring table (result)) | ein Ring | GroundTunnel (abgeleitet) | ring | `ring` | 23 |
+| 13 | **Bohrungsfenster (Ergebnis)** (`bohrungsfenster`, borehole windows (result)) | ein Fenster | GroundTunnel (abgeleitet) | statisch | `fenster_id` | 12 |
 
 ## 3. Größen (predefined variables)
 
@@ -119,12 +120,17 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | `sohle_hoehe` | Höhe der Sohle | invert elevation | zahl | m | -1000 … 5000 | vorgabe | kontext | laengsschnitt |
 | `grundwasser_hoehe` | Grundwasserstand | groundwater level | zahl | m | -1000 … 5000 | prognose | kontext | laengsschnitt |
 | `schichtbasis` | Unterkante der Schicht | layer base | zahl (mehrfach) | m | -1000 … 5000 | prognose | kontext | laengsschnitt |
-| `bohrung_id` | Bohrung | borehole | text | — | — | beobachtung | schluessel | bohrungen, bohrprofile, bohrungsfenster |
+| `bohrung_id` | Bohrung | borehole | text | — | — | beobachtung | schluessel | bohrungen, bohrprofile, sondierungen, bohrungsfenster |
 | `datum` | Datum | date | datum | — | — | beobachtung | schluessel | bohrungen, schichtberichte, ortsbrust |
 | `versatz` | Seitlicher Versatz zur Achse | lateral offset | zahl | m | -1000 … 1000 | beobachtung | kontext | bohrungen |
 | `gok_hoehe` | Ansatzhöhe | ground level at borehole | zahl | m | -1000 … 5000 | beobachtung | kontext | bohrungen |
 | `endteufe` | Endteufe | final depth | zahl | m | 0 … 2000 | beobachtung | kontext | bohrungen |
-| `aufschlussart` | Art des Aufschlusses | type of investigation | kategorie: `kernbohrung`, `rammkernbohrung`, `drucksondierung`, `rammsondierung`, `schurf`, `sonstige` | — | — | beobachtung | kontext | bohrungen |
+| `aufschlussart` | Art des Aufschlusses | type of investigation | kategorie: `kernbohrung`, `rammkernbohrung`, `drucksondierung`, `rammsondierung`, `schurf`, `sonstige` | — | — | beobachtung | kontext | bohrungen, sondierungen |
+| `tiefe` | Tiefe | depth | zahl | m | 0 … 200 | beobachtung | kontext | sondierungen |
+| `spitzenwiderstand` | Spitzenwiderstand | cone resistance | zahl | MPa | 0 … 120 | beobachtung | kontext | sondierungen |
+| `mantelreibung` | Mantelreibung | sleeve friction | zahl | MPa | 0 … 5 | beobachtung | kontext | sondierungen |
+| `reibungsverhaeltnis` | Reibungsverhältnis | friction ratio | zahl | % | 0 … 30 | beobachtung | kontext | sondierungen |
+| `schlagzahl_n10` | Schlagzahl N10 | blow count N10 | zahl | 1/10 cm | 0 … 300 | beobachtung | kontext | sondierungen |
 | `tiefe_von` | Tiefe von | depth from | zahl | m | 0 … 2000 | beobachtung | kontext | bohrprofile |
 | `tiefe_bis` | Tiefe bis | depth to | zahl | m | 0 … 2000 | beobachtung | kontext | bohrprofile |
 | `schicht_bezeichnung` | Benennung der Schicht | layer description | text | — | — | beobachtung | kontext | bohrprofile |
@@ -191,6 +197,10 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | `abstand_grenze` | Abstand zur nächsten Schichtgrenze | distance to the nearest boundary | zahl | m | 0 … 1e+06 | interpretation | kontext | ringtabelle |
 | `naechste_bohrung` | Nächste Bohrung | nearest borehole | text | — | — | interpretation | kontext | ringtabelle |
 | `abstand_bohrung` | Abstand zur nächsten Bohrung | distance to the nearest borehole | zahl | m | 0 … 1e+06 | interpretation | kontext | ringtabelle |
+| `sondierung_naechste` | Nächste Sondierung | nearest sounding | text | — | — | interpretation | kontext | ringtabelle |
+| `abstand_sondierung` | Abstand zur nächsten Sondierung | distance to the nearest sounding | zahl | m | 0 … 1e+06 | interpretation | kontext | ringtabelle |
+| `spitzenwiderstand_ortsbrust` | Spitzenwiderstand an der Ortsbrust | cone resistance at the face | zahl | MPa | 0 … 120 | beobachtung | kontext | ringtabelle, bohrungsfenster |
+| `sondierungen_kontext` | Sondierungen im Fenster | soundings in the window | text | — | — | beobachtung | kontext | bohrungsfenster |
 | `fenster_id` | Bohrungsfenster | borehole window | text | — | — | interpretation | schluessel | ringtabelle, bohrungsfenster |
 | `geo_quelle` | Quelle des Bodens | source of the ground | kategorie: `beobachtung`, `prognose`, `interpretation` | — | — | interpretation | qualitaet | ringtabelle |
 | `anlaufphase` | Anlaufphase | learning phase | kategorie: `ja`, `nein` | — | — | interpretation | qualitaet | ringtabelle |
@@ -239,4 +249,9 @@ aliases that are unambiguous (rule 4), the Themen, its class and its role.
 | Version | Date | Change |
 |---|---|---|
 | 0.1.0 | 2026-12-05 | 6 Themen, 55 Größen |
-| 0.2.0 | 2026-12-05 | Class and role per Größe, source and time base per Thema, data catalogue (CSV); new Themen Projekt und TBM, Längsschnitt, Bohrungen, Bohrprofile and the result tables Ringtabelle and Bohrungsfenster; dimensions `leistung`, `kraftindex`, `momentindex`, unit MJ/m³ | Propose it in a pull request; the check and the tests must pass.
+| 0.2.0 | 2026-12-05 | Class and role per Größe, source and time base per Thema, data catalogue (CSV); new Themen Projekt und TBM, Längsschnitt, Bohrungen, Bohrprofile and the result tables Ringtabelle and Bohrungsfenster; dimensions `leistung`, `kraftindex`, `momentindex`, unit MJ/m³ |
+| 0.2.1 | 2026-12-05 | Bohrungen: a head table with Ansatzhöhe but no position is accepted (`bohrung_id` + `gok_hoehe`); the station then comes from another entry of the same borehole, e.g. the Längsschnitt labels ([07 §2](07_ring_table_and_windows.md)) |
+| 0.2.2 | 2026-12-06 | Bohrungen also from a Lageplan as PDF (format `pdf`): station and offset of each borehole symbol from the stationing of the axis ([06 §2.5](06_project_section_and_model.md)) |
+| 0.3.0 | 2026-12-06 | New Thema **Sondierungen** (`tiefe`, `spitzenwiderstand`, `mantelreibung`, `reibungsverhaeltnis`, `schlagzahl_n10`, `aufschlussart`; position and Ansatzhöhe from `bohrungen` under the same `bohrung_id`); dimension `schlagzahl`; units MN/m², kN/m²; results `sondierung_naechste`, `abstand_sondierung`, `spitzenwiderstand_ortsbrust`, `sondierungen_kontext` ([07 §5](07_ring_table_and_windows.md)) |
+
+Propose a change in a pull request; the check and the tests must pass.

@@ -14,20 +14,27 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import re
+
+from . import __version__
 from . import auswertung as aw
 from . import laengsschnitt as lsm
 from . import laengsschnitt_pdf as lp
+from . import lageplan as lpl
+from .laengsschnitt_flaechen import Flaechenschnitt, farbe_von
 from . import modell as md
 from . import normalisieren as nz
 from . import projekt as pj
 from . import zuordnung as zo
 from .arbeitsplatz import Arbeitsplatz
+from . import einlesen as el
 from .einlesen import Rohtabelle, Spalte
 
 DATEIEN = {
     "ringtabelle.parquet": "application/vnd.apache.parquet", "ringtabelle.csv": "text/csv; charset=utf-8",
     "fenster.parquet": "application/vnd.apache.parquet", "fenster.csv": "text/csv; charset=utf-8",
-    "bohrungen.csv": "text/csv; charset=utf-8", "bericht.json": "application/json",
+    "bohrungen.csv": "text/csv; charset=utf-8", "sondierungen.csv": "text/csv; charset=utf-8",
+    "bericht.json": "application/json",
     "modell.ifc": "application/x-step", "vorschau.json": "application/json",
 }
 
@@ -51,28 +58,115 @@ def pdf_analyse(ap: Arbeitsplatz, id: str, seite: int = 0) -> tuple[lp.Analyse, 
     return lp.analysieren(daten, seite), daten
 
 
+def _durchmesser(p: pj.Projekt) -> list[float]:
+    """Durchmesser, die im Laengsschnitt als Firste–Sohle gezeichnet sein koennen: Ausbruch, Ring aussen, Ring innen."""
+    return [float(v) for k in ("ausbruchdurchmesser", "ring_aussendurchmesser", "ring_innendurchmesser")
+            if (v := p.werte.get(k))]
+
+
 def pdf_ansicht(ap: Arbeitsplatz, id: str, seite: int = 0) -> dict:
-    """Analyse mit Vorschlaegen (Durchmesser aus dem Projekt); zwischengespeichert je Seite."""
+    """Analyse mit Vorschlaegen (Durchmesser aus dem Projekt); zwischengespeichert je Seite, die farbigen Flaechen
+    als Raster daneben (fuer das Uebernehmen)."""
     cache = ap.zwischenablage("laengsschnitt", id, f"analyse-{seite}.json")
     p = pj.laden(ap.wurzel, ap.w)
-    d = p.werte.get("ausbruchdurchmesser")
+    d = _durchmesser(p)
     if cache.is_file():
         gespeichert = json.loads(cache.read_text(encoding="utf-8"))
-        if gespeichert.get("_durchmesser") == d:
+        if gespeichert.get("_durchmesser") == d and gespeichert.get("_version") == __version__:
             return gespeichert
     analyse, _ = pdf_analyse(ap, id, seite)
+    raster = ap.zwischenablage("laengsschnitt", id, f"flaechen-{seite}.npz")
+    if analyse.flaechen is not None:
+        raster.write_bytes(analyse.flaechen.speichern())
+    else:
+        raster.unlink(missing_ok=True)
     ansicht = analyse.als_dict(d)
     ansicht["_durchmesser"] = d
+    ansicht["_version"] = __version__              # eine neue Version liest das PDF neu
     _json(cache, ansicht)
     return ansicht
 
 
-def pdf_bild(ap: Arbeitsplatz, id: str, seite: int = 0) -> tuple[bytes, float]:
-    cache = ap.zwischenablage("laengsschnitt", id, f"seite-{seite}.png")
-    zoom_datei = ap.zwischenablage("laengsschnitt", id, f"seite-{seite}.zoom")
+# --- Farbige Flaechen und Bohrungen aus dem Laengsschnitt -----------------------------------------------------------
+def flaechen_uebernehmen(ap: Arbeitsplatz, id: str, seite: int, namen: dict[str, str] | None = None,
+                         ignorieren: list[str] | None = None) -> dict:
+    """Die farbigen Flaechen einer Seite als Boden uebernehmen, mit den bestaetigten Namen je Farbe (GT18).
+    Eine Farbe ohne Namen behaelt den Legendennamen oder bleibt als mehrdeutig/ohne Legende markiert; eine Farbe in
+    `ignorieren` ist keine Schicht (Tuebbing, Symbol): ihre Zellen bekommen die naechste Schichtfarbe."""
+    raster = ap.zwischenablage("laengsschnitt", id, f"flaechen-{seite}.npz")
+    if not raster.is_file():
+        pdf_ansicht(ap, id, seite)
+    if not raster.is_file():
+        raise lp.PdfFehler("auf dieser Seite keine farbigen Flächen im Plot")
+    fs = Flaechenschnitt.laden(raster.read_bytes())
+    namen = {f: str(n).strip() for f, n in (namen or {}).items() if n is not None and str(n).strip()}
+    ignorieren = sorted(set(ignorieren or []))
+    fremd = sorted((set(namen) | set(ignorieren)) - set(fs.farben))
+    if fremd:
+        raise lp.PdfFehler(f"Farben nicht auf der Seite: {', '.join(fremd)}")
+    if set(fs.farben) <= set(ignorieren):
+        raise lp.PdfFehler("alle Farben ignoriert: keine Schicht übrig")
+    fs.benennung = {f: n for f, n in namen.items() if f not in ignorieren}
+    fs.ignoriert = ignorieren
+    meta = ap.eingabe_meta("laengsschnitt", id)
+    fs.quelle = fs.quelle | {"datei": meta["name"], "id": id, "seite": seite + 1, "uebernommen": _jetzt()}
+    ap.zwischenablage("laengsschnitt", id, "boden.npz").write_bytes(fs.speichern())
+    offen = fs.offen()
+    return {"quelle": fs.quelle, "namen": fs.namen, "farben": fs.als_dict()["farben"], "hinweise": fs.hinweise,
+            "offen": offen, "ignoriert": fs.ignoriert}
+
+
+def flaechen_verwerfen(ap: Arbeitsplatz, id: str) -> None:
+    ap.zwischenablage("laengsschnitt", id, "boden.npz").unlink(missing_ok=True)
+
+
+def _markieren(e: nz.Ergebnis, i: int, art: str, ziel: str, roh: str) -> None:
+    """Eine Markierung nachtragen (Spalte _pruefung und Bericht), z. B. eine unsichere Station."""
+    alt = e.daten.at[i, "_pruefung"]
+    marke = f"{art}:{ziel}={roh}"
+    e.daten.at[i, "_pruefung"] = f"{alt}; {marke}" if isinstance(alt, str) and alt else marke
+    m = e.bericht.setdefault("markierungen", {}).setdefault(art, {})
+    m[ziel] = m.get(ziel, 0) + 1
+    liste = e.bericht.setdefault("beispiele", {}).setdefault(art, {}).setdefault(ziel, [])
+    if len(liste) < 3:
+        liste.append({"zeile": int(e.daten.at[i, "_zeile"]), "wert": roh})
+    if not (isinstance(alt, str) and alt):
+        e.bericht["zeilen"]["markiert"] += 1
+
+
+def bohrungen_uebernehmen(ap: Arbeitsplatz, id: str, seite: int, auswahl: list[str] | None = None) -> dict:
+    """Beschriftete Aufschluesse des Laengsschnitts als Thema bohrungen (Kennung und Station). Jede Station ist mit
+    ihrer Unsicherheit markiert (Mitte der Beschriftung, nicht die Bohrsaeule); Versatz, Ansatzhoehe und Aufschlussart
+    kommen aus dem Gutachten oder dem Lageplan, nie aus dem Kuerzel."""
+    ansicht = pdf_ansicht(ap, id, seite)
+    liste = ansicht.get("bohrungen") or []
+    if auswahl is not None:
+        fehlt = sorted(set(auswahl) - {b["bohrung_id"] for b in liste})
+        if fehlt:
+            raise lp.PdfFehler(f"nicht im Längsschnitt: {', '.join(fehlt)}")
+        liste = [b for b in liste if b["bohrung_id"] in set(auswahl)]
+    if not liste:
+        raise lp.PdfFehler("keine Bohrung gewählt")
+    meta = ap.eingabe_meta("laengsschnitt", id)
+    t = Rohtabelle(meta["name"], id, [], None, 1, None, 2,
+                   [Spalte(0, "bohrung_id", "bohrung_id", None, []), Spalte(1, "station", "station", "m", [])],
+                   [[b["bohrung_id"], float(b["station"])] for b in liste])
+    e = nz.anwenden(t, "bohrungen", [zo.Zuordnung(0, "bohrung_id"), zo.Zuordnung(1, "station", "m")], ap.w)
+    for i, b in enumerate(liste):
+        _markieren(e, i, "unsicher", "station", f"±{b['unsicherheit']:g} m (Mitte der Beschriftung im Längsschnitt)")
+        if b.get("hinweis"):
+            _markieren(e, i, "mehrfach", "station", b["hinweis"])
+    e.bericht["quelle_pdf"] = {"art": "pdf-beschriftung", "datei": meta["name"], "id": id, "seite": seite + 1}
+    ap.ergebnis_speichern("bohrungen", id, e)
+    return e.bericht
+
+
+def pdf_bild(ap: Arbeitsplatz, id: str, seite: int = 0, thema: str = "laengsschnitt") -> tuple[bytes, float]:
+    cache = ap.zwischenablage(thema, id, f"seite-{seite}.png")
+    zoom_datei = ap.zwischenablage(thema, id, f"seite-{seite}.zoom")
     if cache.is_file() and zoom_datei.is_file():
         return cache.read_bytes(), float(zoom_datei.read_text())
-    daten, _ = ap.eingabe("laengsschnitt", id)
+    daten, _ = ap.eingabe(thema, id)
     png, zoom = lp.seite_png(daten, seite)
     cache.write_bytes(png)
     zoom_datei.write_text(str(zoom))
@@ -115,6 +209,166 @@ def pdf_uebernehmen(ap: Arbeitsplatz, id: str, seite: int, rollen: dict, unterst
     return e.bericht
 
 
+# --- Lageplan als PDF (Thema bohrungen) ---------------------------------------------------------------------------
+def _laengsschnitt_bereich(ap: Arbeitsplatz) -> tuple[float, float] | None:
+    """Stationsbereich des zuletzt uebernommenen Laengsschnitts (fuer den Vorschlag der Stationsreihe)."""
+    e = ap.ergebnisse("laengsschnitt")
+    if not e:
+        return None
+    st = pd.read_parquet(e[-1][2], columns=["station"])["station"].dropna()
+    return (float(st.min()), float(st.max())) if len(st) else None
+
+
+def lageplan_ansicht(ap: Arbeitsplatz, id: str, seite: int = 0) -> dict:
+    """Stationsreihen, Achse und Aufschluesse eines Lageplans (docs/06 §2.5); zwischengespeichert je Seite."""
+    daten, meta = ap.eingabe("bohrungen", id)
+    if meta["endung"] != ".pdf":
+        raise lp.PdfFehler("keine PDF-Datei")
+    bereich = _laengsschnitt_bereich(ap)
+    cache = ap.zwischenablage("bohrungen", id, f"lageplan-{seite}.json")
+    if cache.is_file():
+        gespeichert = json.loads(cache.read_text(encoding="utf-8"))
+        if gespeichert.get("_version") == __version__ and gespeichert.get("_bereich") == (list(bereich) if bereich else None):
+            return gespeichert
+    ansicht = lpl.analysieren(daten, seite, bereich).als_dict()
+    ansicht["laengsschnitt_bereich"] = list(bereich) if bereich else None
+    ansicht["_bereich"] = list(bereich) if bereich else None
+    ansicht["_version"] = __version__
+    _json(cache, ansicht)
+    return ansicht
+
+
+def lageplan_uebernehmen(ap: Arbeitsplatz, id: str, seite: int, reihe: str, auswahl: list[str] | None = None) -> dict:
+    """Die gewaehlten Aufschluesse einer Stationsreihe als Thema bohrungen (Kennung, Station, Versatz). Jede Station
+    ist mit ihrer Unsicherheit markiert; "entfallen", weit neben der Achse und fortgeschriebene Stationen ebenso.
+    Ohne Auswahl: alle ausser den entfallenen und den weit neben der Achse."""
+    ansicht = lageplan_ansicht(ap, id, seite)
+    if reihe not in ansicht["bohrungen"]:
+        raise lp.PdfFehler(f"keine Stationsreihe {reihe} im Plan")
+    liste = ansicht["bohrungen"][reihe]
+    if auswahl is not None:
+        fehlt = sorted(set(auswahl) - {b["bohrung_id"] for b in liste})
+        if fehlt:
+            raise lp.PdfFehler(f"nicht im Lageplan: {', '.join(fehlt)}")
+        liste = [b for b in liste if b["bohrung_id"] in set(auswahl)]
+    else:
+        liste = [b for b in liste if not b["entfallen"] and not b["weit"]]
+    if not liste:
+        raise lp.PdfFehler("keine Bohrung gewählt")
+    r = next(x for x in ansicht["reihen"] if x["id"] == reihe)
+    meta = ap.eingabe_meta("bohrungen", id)
+    t = Rohtabelle(meta["name"], id, [], None, 1, None, 2,
+                   [Spalte(0, "bohrung_id", "bohrung_id", None, []), Spalte(1, "station", "station", "m", []),
+                    Spalte(2, "versatz", "versatz", "m", [])],
+                   [[b["bohrung_id"], float(b["station"]), float(b["versatz"])] for b in liste])
+    e = nz.anwenden(t, "bohrungen", [zo.Zuordnung(0, "bohrung_id"), zo.Zuordnung(1, "station", "m"),
+                                     zo.Zuordnung(2, "versatz", "m")], ap.w)
+    for i, b in enumerate(liste):
+        _markieren(e, i, "unsicher", "station", f"±{b['unsicherheit']:g} m (Symbol im Lageplan, {b['symbol']})")
+        if b["entfallen"]:
+            _markieren(e, i, "entfallen", "bohrung_id", "im Lageplan als entfallen bezeichnet")
+        if b.get("hinweis"):
+            _markieren(e, i, "hinweis", "station", b["hinweis"])
+    e.bericht["quelle_pdf"] = {"art": "lageplan", "datei": meta["name"], "id": id, "seite": seite + 1,
+                               "reihe": reihe, "ebene": r["ebene"], "massstab_m_je_pt": r["massstab_m_je_pt"],
+                               "abweichung_m": r["abweichung_m"]}
+    ap.ergebnis_speichern("bohrungen", id, e)
+    return e.bericht
+
+
+# --- Paket aus Ground Model: Themen uebernehmen (docs/04 §4, GT23) --------------------------------------------------
+PAKET_THEMEN = ("bohrungen", "bohrprofile", "sondierungen")
+
+
+def _herkunft(basis: Path, manifest: dict) -> dict:
+    """herkunft.json des Pakets (Pruefstand je Kennung, Ruecklink); fehlt sie, gilt nichts als geprueft."""
+    f = next((f for f in manifest.get("files", []) if f.get("type") == "Herkunft"), None)
+    if f is None or not (basis / f["path"]).is_file():
+        return {}
+    try:
+        return json.loads((basis / f["path"]).read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {"hinweise": ["herkunft.json ist kein JSON"]}
+
+
+def _epsg(text: object) -> str | None:
+    m = re.search(r"(?:EPSG\s*:?\s*)?\b(\d{4,6})\b", str(text or ""))
+    return f"EPSG:{m.group(1)}" if m else None
+
+
+def paket_themen_uebernehmen(ap: Arbeitsplatz, pruefung: dict) -> dict:
+    """Die Tabellen eines gueltigen Pakets (files mit thema) als Eingaben ihrer Themen: Spalten nach der Kennung der
+    Groesse, in der Einheit des Woerterbuchs, ohne Zuordnung von Hand. Markiert, was die Herkunft als ungeprueft
+    nennt; Koordinaten in einem anderen EPSG als dem des Projekts werden nicht uebernommen. Fruehere Pakete desselben
+    Projekts aus derselben App ersetzt das neue (mit allem, was aus ihnen uebernommen war)."""
+    manifest = pruefung["manifest"]
+    basis = ap.wurzel / "baugrundmodell" / pruefung["id"] / pruefung["ordner"]
+    herkunft = _herkunft(basis, manifest)
+    projekt_crs = _epsg(pj.laden(ap.wurzel, ap.w).wert("koordinatensystem"))
+    paket_crs = manifest.get("crs")
+    ohne_koordinaten = bool(projekt_crs and paket_crs and projekt_crs != paket_crs)
+    quelle = {"paket": pruefung["id"], "von": manifest.get("from"), "projekt": manifest.get("project"),
+              "ruecklink": herkunft.get("ruecklink") or "", "crs": paket_crs}
+    ersetzt = ersetzte_pakete(ap, pruefung)
+    ungeprueft = {k for gruppe in ("bohrungen", "sondierungen")
+                  for k, h in (herkunft.get(gruppe) or {}).items() if not h.get("geprueft")}
+    out: dict = {"themen": {}, "ersetzt": ersetzt, "hinweise": list((herkunft.get("uebersicht") or {}).get("hinweise", []))}
+    if ohne_koordinaten:
+        out["hinweise"].append(f"Koordinaten des Pakets in {paket_crs}, das Projekt in {projekt_crs}: Rechts- und "
+                               "Hochwert nicht übernommen (Lage aus Lageplan oder Längsschnitt)")
+    for f in manifest.get("files", []):
+        thema = f.get("thema")
+        if thema not in PAKET_THEMEN:
+            continue
+        daten = (basis / f["path"]).read_bytes()
+        name = f"Ground Model {manifest.get('project')} · {Path(f['path']).name}"
+        id = ap.eingabe_speichern(thema, name + ("" if name.endswith(".csv") else ".csv"), daten)
+        t = el.lesen(daten, name, ap.w)
+        eigene = {g.id: g for g in ap.w.groessen(thema)}
+        weg = {"rechtswert", "hochwert"} if ohne_koordinaten else set()
+        zuordnungen = [zo.Zuordnung(s.index, s.name, eigene[s.name].einheit or None) for s in t.spalten
+                       if s.name in eigene and s.name not in weg]
+        e = nz.anwenden(t, thema, zuordnungen, ap.w)
+        for i, kennung in enumerate(e.daten["bohrung_id"].astype("string")):
+            if kennung in ungeprueft:
+                _markieren(e, i, "ungeprueft", "bohrung_id", "in Ground Model nicht geprüft")
+        e.bericht["quelle_paket"] = quelle
+        ap.ergebnis_speichern(thema, id, e)
+        out["themen"][thema] = {"id": id, "zeilen": e.bericht["zeilen"], "markierungen": e.bericht.get("markierungen", {})}
+    # erst jetzt die frueheren Pakete weg (scheitert die Uebernahme, bleibt das alte); eine Eingabe gleichen Inhalts
+    # traegt schon das neue Paket in ihrem Bericht und bleibt
+    for alt in ersetzt:
+        paket_entfernen(ap, alt)
+    pruefung["themen"] = out
+    _json(ap.wurzel / "baugrundmodell" / pruefung["id"] / "pruefung.json", pruefung)
+    return out
+
+
+def ersetzte_pakete(ap: Arbeitsplatz, pruefung: dict) -> list[str]:
+    """Fruehere Pakete desselben Projekts aus derselben App (das neue ersetzt sie)."""
+    m = pruefung.get("manifest") or {}
+    out = []
+    ordner = ap.wurzel / "baugrundmodell"
+    for p in sorted(ordner.glob("*/pruefung.json")) if ordner.is_dir() else []:
+        alt = json.loads(p.read_text(encoding="utf-8"))
+        am = alt.get("manifest") or {}
+        if alt["id"] != pruefung["id"] and am.get("from") == m.get("from") and am.get("project") == m.get("project"):
+            out.append(alt["id"])
+    return out
+
+
+def paket_entfernen(ap: Arbeitsplatz, id: str) -> list[tuple[str, str]]:
+    """Ein Paket mit den Eingaben, die aus ihm uebernommen sind (eine Datei entfernt alles, was aus ihr kommt)."""
+    weg = []
+    for thema in PAKET_THEMEN:
+        for eid, bericht, _ in ap.ergebnisse(thema):
+            if (bericht.get("quelle_paket") or {}).get("paket") == id:
+                ap.entfernen(thema, eid)
+                weg.append((thema, eid))
+    ap.paket_entfernen(id)
+    return weg
+
+
 # --- Auswertung und Modell ------------------------------------------------------------------------------------------
 def auswerten(ap: Arbeitsplatz) -> dict:
     """Ringtabelle, Fenster und Bohrungen rechnen und schreiben; danach das Modell."""
@@ -130,8 +384,9 @@ def auswerten(ap: Arbeitsplatz) -> dict:
         df.to_parquet(o / f"{name}.parquet", index=False)
         df.to_csv(o / f"{name}.csv", index=False, encoding="utf-8")
     a.bohrungen.to_csv(o / "bohrungen.csv", index=False, encoding="utf-8")
+    a.sondierungen.to_csv(o / "sondierungen.csv", index=False, encoding="utf-8")
     bericht = a.bericht | {"woerterbuch": ap.w.kennung, "erstellt": _jetzt(), "projekt_fehlt": fehlend}
-    koerper, info = md.koerper(a, p, a.bohr)
+    koerper, info = md.koerper(a, p, a.bohr, a.sond)
     m = ap.wurzel / "modell"
     m.mkdir(parents=True, exist_ok=True)
     md.ifc_schreiben(koerper, info, p, m / "modell.ifc", bericht)
@@ -176,7 +431,13 @@ def ansicht(a: aw.Auswertung, p: pj.Projekt) -> dict:
     ls = a.laengsschnitt
     s = np.linspace(s_lo, s_hi, 500)
     farbe = md.farben(ls.namen if ls else [], {n: k for b in a.bohr for n, _, _, k in b.schichten})
-    if ls is not None and a.unterkante is not None:
+    if isinstance(ls, Flaechenschnitt):
+        farbe.update({ls.name_der_farbe(f): md.hex_rgb(farbe_von(f)) for f in ls.farben})
+        for z in ls.streifen(s_lo, s_hi, 300):
+            out["schichten"].append({"name": z["name"], "s": _runde(z["s"]), "oben": _runde(z["oben"]),
+                                     "unten": _runde(z["unten"]), "farbe": z["farbe"]})
+        out["unterkante"] = a.unterkante
+    elif ls is not None and a.unterkante is not None:
         for name, oben, unten in ls.kuchen(s, a.unterkante):
             if np.nanmax(oben - unten) > 1e-3:
                 out["schichten"].append({"name": name, "oben": _runde(oben), "unten": _runde(unten),

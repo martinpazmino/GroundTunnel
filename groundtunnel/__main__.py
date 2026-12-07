@@ -118,6 +118,20 @@ def _auswerten(args: argparse.Namespace) -> int:
     return 0
 
 
+def _export(args: argparse.Namespace) -> int:
+    from .arbeitsplatz import standard_wurzel
+    from .export import ExportFehler, exportieren
+    try:
+        e = exportieren(args.arbeit or standard_wurzel(), args.ziel, frag=not args.ohne_frag, titel=args.titel)
+    except ExportFehler as err:
+        print(str(err), file=sys.stderr)
+        return 2
+    print(f"{e['ziel']}: " + ", ".join(e["dateien"]))
+    for h in e["hinweise"]:
+        print(f"  ⚑ {h}")
+    return 0
+
+
 def _server(args: argparse.Namespace) -> int:
     from .server import starten
     starten(port=args.port, host=args.host, arbeit=args.arbeit)
@@ -150,6 +164,12 @@ def main(argv: list[str] | None = None) -> int:
     a = sub.add_parser("auswerten", help="Ringtabelle, Bohrungsfenster und Modell aus dem Arbeitsordner rechnen")
     a.add_argument("--arbeit", help="Arbeitsordner (Standard: GROUNDTUNNEL_ARBEIT oder ./arbeit)")
     a.set_defaults(f=_auswerten)
+    a = sub.add_parser("export", help="letzten Lauf nach Art geordnet exportieren: ifc/, frag/, json/, csv/, parquet/")
+    a.add_argument("--arbeit", help="Arbeitsordner (Standard: GROUNDTUNNEL_ARBEIT oder ./arbeit)")
+    a.add_argument("--ziel", required=True, help="Zielordner (wird angelegt)")
+    a.add_argument("--titel", default="GroundTunnel", help="Titel im LIESMICH.md")
+    a.add_argument("--ohne-frag", action="store_true", help="kein .frag (sonst mit werkzeuge/frag, braucht Node)")
+    a.set_defaults(f=_export)
     a = sub.add_parser("server", help="Seite der Eingaben starten (http://127.0.0.1:8600)")
     a.add_argument("--port", type=int, default=8600)
     a.add_argument("--host", default="127.0.0.1")

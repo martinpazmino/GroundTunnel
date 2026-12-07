@@ -7,6 +7,7 @@ projiziert; der Versatz ergibt sich dabei mit.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -14,6 +15,9 @@ import pandas as pd
 
 from .achse import Achse
 from .laengsschnitt import Laengsschnitt, Linie, Schicht, kreisanteil, vorherrschend
+
+
+_UNSICHER = re.compile(r"unsicher:station=±\s*([0-9.,]+)\s*m\s*\(?([^);]*)\)?")
 
 
 @dataclass
@@ -29,9 +33,11 @@ class Bohrung:
     einheit: str = ""
     achse_hoehe: float | None = None
     laengsschnitt_einheit: str = ""
+    station_unsicher: float | None = None          # ± m, wenn die Station nur ungefaehr bekannt ist (Beschriftung)
 
     def zeile(self) -> dict:
-        return {"bohrung_id": self.id, "station": self.station, "versatz": self.versatz, "gok_hoehe": self.gok,
+        return {"bohrung_id": self.id, "station": self.station, "station_unsicher": self.station_unsicher,
+                "versatz": self.versatz, "gok_hoehe": self.gok,
                 "quelle_station": self.quelle_station, "achse_hoehe": self.achse_hoehe,
                 "ortsbrust_einheit": self.einheit, "laengsschnitt_einheit": self.laengsschnitt_einheit,
                 **{f"ortsbrust_anteil[{k}]": round(100 * v, 2) for k, v in self.anteile.items()},
@@ -46,16 +52,67 @@ def _zahl(v) -> float | None:
     return f if np.isfinite(f) else None
 
 
+def _ergaenzen(b: Bohrung, z: pd.Series) -> None:
+    """Eine weitere Angabe derselben Bohrung (z. B. Kopfdaten aus dem Gutachten, Station aus dem Laengsschnitt-PDF
+    oder dem Lageplan): sie fuellt, was fehlt. Bei der Station gilt die genauere Angabe (eine Station ohne
+    Unsicherheit vor einer ungefaehren, ±4 m aus dem Lageplan vor ±26 m aus einer Beschriftung im Laengsschnitt); die
+    andere wird vermerkt, wenn sie ausserhalb der Unsicherheiten liegt. Sonst gilt die erste Angabe und ein
+    Widerspruch wird vermerkt."""
+    st, v, gok = _zahl(z.get("station")), _zahl(z.get("versatz")), _zahl(z.get("gok_hoehe"))
+    if st is not None:
+        m = _UNSICHER.search(str(z.get("_pruefung") or ""))
+        u = float(m.group(1).replace(",", ".")) if m else None
+        quelle = f"ungefähr (±{u:g} m): {m.group(2).strip()}" if m else "Tabelle"
+        if b.station is None:
+            b.station, b.station_unsicher, b.quelle_station = st, u, quelle
+        else:
+            genauer = (u or 0.0) < (b.station_unsicher or 0.0)
+            if abs(st - b.station) > max(0.5, (b.station_unsicher or 0.0) + (u or 0.0)):
+                verworfen = (b.station, b.quelle_station) if genauer else (st, quelle)
+                b.hinweise.append(f"weitere Angabe mit Station {verworfen[0]:.1f} m ({verworfen[1]}) nicht verwendet")
+            if genauer:
+                b.station, b.station_unsicher, b.quelle_station = st, u, quelle
+    if v is not None:
+        if b.versatz is None:
+            b.versatz = v
+        elif abs(v - b.versatz) > 0.5:
+            b.hinweise.append(f"weitere Angabe mit Versatz {v:.1f} m nicht verwendet")
+    if gok is not None:
+        if b.gok is None:
+            b.gok = gok
+        elif abs(gok - b.gok) > 0.05:
+            b.hinweise.append(f"weitere Angabe mit Ansatzhöhe {gok:.2f} m nicht verwendet")
+
+
+def _eine_quelle(g: pd.DataFrame, b, was: str) -> pd.DataFrame:
+    """Kommen die Zeilen einer Kennung aus mehreren Eingaben (eine Tabelle und das Paket aus Ground Model), gilt die
+    zuerst uebernommene; die andere wird vermerkt (zwei Schichtfolgen uebereinander waeren falsch)."""
+    if "_quelle" not in g.columns:
+        return g
+    quellen = list(dict.fromkeys(g["_quelle"].astype("string").fillna("")))
+    if len(quellen) < 2:
+        return g
+    b.hinweise.append(f"{was} auch aus {', '.join(quellen[1:])}: nicht verwendet (es gilt {quellen[0]})")
+    return g[g["_quelle"].astype("string").fillna("") == quellen[0]]
+
+
 def lesen(kopf: pd.DataFrame | None, profile: pd.DataFrame | None, achse: Achse) -> list[Bohrung]:
     """Bohrungen aus den uebernommenen Tabellen der Themen bohrungen und bohrprofile."""
     bohrungen: dict[str, Bohrung] = {}
     if kopf is not None and "bohrung_id" in kopf.columns:
         for _, z in kopf.iterrows():
             bid = str(z["bohrung_id"]).strip() if pd.notna(z["bohrung_id"]) else ""
-            if not bid or bid in bohrungen:
+            if not bid:
+                continue
+            if bid in bohrungen:
+                _ergaenzen(bohrungen[bid], z)
                 continue
             b = Bohrung(bid, _zahl(z.get("station")), _zahl(z.get("versatz")), _zahl(z.get("gok_hoehe")))
             b.quelle_station = "Tabelle" if b.station is not None else ""
+            m = _UNSICHER.search(str(z.get("_pruefung") or ""))
+            if m and b.station is not None:
+                b.station_unsicher = float(m.group(1).replace(",", "."))
+                b.quelle_station = f"ungefähr (±{b.station_unsicher:g} m): {m.group(2).strip()}"
             x, y = _zahl(z.get("rechtswert")), _zahl(z.get("hochwert"))
             if x is not None and y is not None and achse.grundriss is not None:
                 s, v = achse.grundriss.projizieren(x, y)
@@ -73,6 +130,7 @@ def lesen(kopf: pd.DataFrame | None, profile: pd.DataFrame | None, achse: Achse)
         p["bohrung_id"] = p["bohrung_id"].astype("string").str.strip()
         for bid, g in p.groupby("bohrung_id", sort=False):
             b = bohrungen.setdefault(str(bid), Bohrung(str(bid), None, None, None))
+            g = _eine_quelle(g, b, "Schichten")
             if b.gok is None:
                 b.hinweise.append("ohne Ansatzhöhe: Schichten nicht in Höhen umrechenbar")
                 continue

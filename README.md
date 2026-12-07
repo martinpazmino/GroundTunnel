@@ -32,6 +32,17 @@ More in [docs/01 Ground Family](docs/01_ground_family.md).
   FPI, TPI, specific energy and the ground at the face; borehole reference windows (±5 m, ±2 m and ±10 m as checks);
   a straightened 3D model of the drive as IFC 4.3 with the layers, the rings and the boreholes
   ([docs/06](docs/06_project_section_and_model.md), [docs/07](docs/07_ring_table_and_windows.md)).
+- **Farbflächen und Bohrungen aus dem Längsschnitt** (0.4): layers drawn as colour areas read as a raster with their
+  names from the legend (a colour shared by several legend entries stays marked until named); boreholes labelled in
+  the section with their station and its uncertainty ([docs/06 §2.3–2.4](docs/06_project_section_and_model.md)).
+- **Sondierungen** (0.5): CPT/DPH values at the face per sounding, as context next to the rings and the borehole
+  windows, never a reference; in the IFC with their curves ([docs/07 §5](docs/07_ring_table_and_windows.md)).
+- **Lageplan** (0.5): station and offset of every borehole and sounding from the stationing of the axis in a Lageplan
+  as PDF (series by layer, axis followed through curves, symbol by its reference line and crosshair), several
+  stationings shown and the fitting one proposed, every doubtful point marked; the more precise station holds
+  ([docs/06 §2.5](docs/06_project_section_and_model.md)).
+- **Export** (0.5): `python -m groundtunnel export --ziel <folder>` sorts the last run by kind (IFC, Fragments `.frag`,
+  JSON, CSV, Parquet) with a `LIESMICH.md` listing the sha256 of every file ([docs/06 §4.1](docs/06_project_section_and_model.md)).
 - Next: stop classes and labels from shift logs and face mapping (E2), the package for Ground ML (E4), roadmap in
   [docs/01 §5](docs/01_ground_family.md).
 

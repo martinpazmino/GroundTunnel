@@ -8,16 +8,20 @@ from __future__ import annotations
 
 import base64
 import hmac
+import io
+import json
 import os
+import zipfile
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import __version__
 from . import ablauf
+from . import auswertung as aw
 from . import einlesen as el
 from . import laengsschnitt_pdf as lp
 from . import projekt as pj
@@ -28,6 +32,7 @@ from .woerterbuch import Woerterbuch, standard
 
 WEB = Path(__file__).resolve().parent / "web"
 QUELLCODE = "https://github.com/martinpazmino/GroundTunnel"
+GROUNDMODEL = "http://localhost:8500"      # Ground Model der Familie (Kopfzeile; der Ruecklink eines Pakets geht vor)
 ARTEN = {"parquet": "application/vnd.apache.parquet", "csv": "text/csv; charset=utf-8",
          "bericht": "application/json"}
 
@@ -49,6 +54,23 @@ class PdfUebernahme(BaseModel):
     rollen: dict[str, dict]
     unterste: str | None = Field(default=None, max_length=120)
     kalibrierung: dict | None = None
+
+
+class FlaechenUebernahme(BaseModel):
+    seite: int = Field(default=0, ge=0)
+    namen: dict[str, str] = Field(default_factory=dict)
+    ignorieren: list[str] = Field(default_factory=list)
+
+
+class BohrungenUebernahme(BaseModel):
+    seite: int = Field(default=0, ge=0)
+    auswahl: list[str] | None = None
+
+
+class LageplanUebernahme(BaseModel):
+    seite: int = Field(default=0, ge=0)
+    reihe: str = Field(min_length=1, max_length=20)
+    auswahl: list[str] | None = None
 
 
 class Uebernahme(BaseModel):
@@ -127,7 +149,8 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
     @app.get("/api/info")
     def info() -> dict:
         return {"app": "ground-tunnel", "version": __version__, "woerterbuch": w.version, "kennung": w.kennung,
-                "quellcode": os.environ.get("GROUNDTUNNEL_QUELLCODE", QUELLCODE)}
+                "quellcode": os.environ.get("GROUNDTUNNEL_QUELLCODE", QUELLCODE),
+                "groundmodel": (os.environ.get("GROUNDTUNNEL_GROUNDMODEL") or GROUNDMODEL).rstrip("/")}
 
     @app.get("/api/woerterbuch")
     def woerterbuch() -> dict:
@@ -152,6 +175,8 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
         s["projekt"] = {"fehlt": pj.vollstaendig(p, w), "gespeichert": p.geaendert}
         b = ablauf.bericht(ap)
         s["auswertung"] = {k: b.get(k) for k in ("erstellt", "ringe", "fenster", "ringe_im_fenster")} if b else None
+        fl = aw.flaechen_laden(ap)
+        s["flaechen"] = {"quelle": fl.quelle, "namen": fl.namen} if fl is not None else None
         return s
 
     @app.get("/api/woerterbuch/katalog.csv")
@@ -188,9 +213,9 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
         return JSONResponse(projekt_antwort())
 
     # --- Laengsschnitt aus PDF --------------------------------------------------------------------------------
-    def pdf_pruefen(id: str) -> None:
+    def pdf_pruefen(id: str, thema: str = "laengsschnitt") -> None:
         try:
-            meta = ap.eingabe_meta("laengsschnitt", id)
+            meta = ap.eingabe_meta(thema, id)
         except ArbeitsplatzFehler as e:
             raise _fehler(e) from e
         except FileNotFoundError as e:
@@ -224,6 +249,72 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
         except (lp.PdfFehler, zo.ZuordnungFehler) as e:
             return JSONResponse({"befunde": getattr(e, "befunde", None) or [str(e)]}, status_code=422)
         basis = f"/api/thema/laengsschnitt/datei/{id}/ergebnis"
+        return JSONResponse({"bericht": b, "downloads": {art: f"{basis}/{art}" for art in ARTEN}})
+
+    @app.post("/api/laengsschnitt/pdf/{id}/flaechen")
+    def pdf_flaechen(id: str, ein: FlaechenUebernahme) -> JSONResponse:
+        pdf_pruefen(id)
+        try:
+            return JSONResponse(ablauf.flaechen_uebernehmen(ap, id, ein.seite, ein.namen, ein.ignorieren))
+        except lp.PdfFehler as e:
+            return JSONResponse({"befunde": [str(e)]}, status_code=422)
+
+    @app.delete("/api/laengsschnitt/pdf/{id}/flaechen")
+    def pdf_flaechen_verwerfen(id: str) -> dict:
+        pdf_pruefen(id)
+        ablauf.flaechen_verwerfen(ap, id)
+        return {"entfernt": id}
+
+    @app.post("/api/laengsschnitt/pdf/{id}/bohrungen")
+    def pdf_bohrungen(id: str, ein: BohrungenUebernahme) -> JSONResponse:
+        pdf_pruefen(id)
+        try:
+            b = ablauf.bohrungen_uebernehmen(ap, id, ein.seite, ein.auswahl)
+        except (lp.PdfFehler, zo.ZuordnungFehler) as e:
+            return JSONResponse({"befunde": getattr(e, "befunde", None) or [str(e)]}, status_code=422)
+        basis = f"/api/thema/bohrungen/datei/{id}/ergebnis"
+        return JSONResponse({"bericht": b, "downloads": {art: f"{basis}/{art}" for art in ARTEN}})
+
+    # --- Lageplan aus PDF (Thema bohrungen) -------------------------------------------------------------------
+    @app.get("/api/lageplan/pdf/{id}")
+    def lageplan_analyse(id: str, seite: int = 0) -> dict:
+        pdf_pruefen(id, "bohrungen")
+        try:
+            return ablauf.lageplan_ansicht(ap, id, seite) | {
+                "bild": f"/api/lageplan/pdf/{id}/bild?seite={seite}",
+                "datei": {"id": id, "name": ap.eingabe_meta("bohrungen", id)["name"]}}
+        except lp.PdfFehler as e:
+            raise _fehler(e, 422) from e
+
+    @app.get("/api/lageplan/pdf/{id}/bild")
+    def lageplan_bild(id: str, seite: int = 0) -> Response:
+        pdf_pruefen(id, "bohrungen")
+        try:
+            png, zoom = ablauf.pdf_bild(ap, id, seite, "bohrungen")
+        except (lp.PdfFehler, IndexError, ValueError) as e:
+            raise _fehler(e, 422) from e
+        return Response(png, media_type="image/png", headers={"x-zoom": str(zoom)})
+
+    @app.get("/api/lageplan/pdf/{id}/ausschnitt")
+    def lageplan_ausschnitt(id: str, x0: float, y0: float, x1: float, y1: float, seite: int = 0) -> Response:
+        pdf_pruefen(id, "bohrungen")
+        if not (x1 > x0 and y1 > y0) or max(x1 - x0, y1 - y0) > 2000:
+            raise _fehler("Ausschnitt: x0 < x1, y0 < y1, hoechstens 2000 pt", 400)
+        daten, _ = ap.eingabe("bohrungen", id)
+        try:
+            png = lp.ausschnitt_png(daten, seite, (x0, y0, x1, y1))
+        except (lp.PdfFehler, IndexError, ValueError) as e:
+            raise _fehler(e, 422) from e
+        return Response(png, media_type="image/png")
+
+    @app.post("/api/lageplan/pdf/{id}/uebernehmen")
+    def lageplan_uebernehmen(id: str, ein: LageplanUebernahme) -> JSONResponse:
+        pdf_pruefen(id, "bohrungen")
+        try:
+            b = ablauf.lageplan_uebernehmen(ap, id, ein.seite, ein.reihe, ein.auswahl)
+        except (lp.PdfFehler, zo.ZuordnungFehler) as e:
+            return JSONResponse({"befunde": getattr(e, "befunde", None) or [str(e)]}, status_code=422)
+        basis = f"/api/thema/bohrungen/datei/{id}/ergebnis"
         return JSONResponse({"bericht": b, "downloads": {art: f"{basis}/{art}" for art in ARTEN}})
 
     # --- Auswertung und Modell --------------------------------------------------------------------------------
@@ -283,8 +374,14 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
         if art not in ARTEN:
             raise _fehler(f"unbekannte Art {art!r}", 404)
         try:
-            meta = ap.eingabe_meta(thema, id)
             p = ap.ergebnis_pfade(thema, id)[art]
+            try:
+                name = ap.eingabe_meta(thema, id)["name"]
+            except FileNotFoundError:               # abgeleitet aus einer Datei eines anderen Themas
+                b = ap.bericht(thema, id)
+                if b is None:
+                    raise
+                name = b.get("datei") or id
         except ArbeitsplatzFehler as e:
             raise _fehler(e) from e
         except FileNotFoundError as e:
@@ -292,7 +389,7 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
         if not p.is_file():
             raise _fehler("noch nicht übernommen", 404)
         endung = {"parquet": ".parquet", "csv": ".csv", "bericht": ".bericht.json"}[art]
-        return FileResponse(p, media_type=ARTEN[art], filename=f"{thema}_{Path(meta['name']).stem}{endung}")
+        return FileResponse(p, media_type=ARTEN[art], filename=f"{thema}_{Path(name).stem}{endung}")
 
     @app.delete("/api/thema/{thema}/datei/{id}")
     def entfernen(thema: str, id: str) -> dict:
@@ -304,22 +401,48 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
             raise _fehler(f"keine Datei {id}", 404) from e
         return {"entfernt": id}
 
-    @app.post("/api/baugrundmodell")
-    async def baugrundmodell(datei: UploadFile = File(...)) -> dict:
+    def paket(name: str, daten: bytes, quelle: str = "") -> dict:
+        """Paket pruefen; ist es gueltig, werden seine Tabellen Eingaben der Themen (docs/04 §4, GT23)."""
         try:
-            return ap.paket_uebernehmen(datei.filename or "", await datei.read())
+            pruefung = ap.paket_uebernehmen(name, daten, quelle)
+            if pruefung["gueltig"]:
+                pruefung["themen"] = ablauf.paket_themen_uebernehmen(ap, pruefung)
         except ArbeitsplatzFehler as e:
             raise _fehler(e) from e
+        except (el.EinlesenFehler, zo.ZuordnungFehler) as e:
+            raise _fehler(f"Tabelle im Paket nicht lesbar: {getattr(e, 'befunde', None) or e}", 422) from e
+        return pruefung
+
+    @app.post("/api/baugrundmodell")
+    async def baugrundmodell(datei: UploadFile = File(...)) -> dict:
+        return paket(datei.filename or "", await datei.read())
+
+    @app.post("/api/baugrundmodell/dateien")
+    async def baugrundmodell_dateien(pfade: str = Form(...), quelle: str = Form(""),
+                                     dateien: list[UploadFile] = File(...)) -> dict:
+        """Das Paket als einzelne Dateien: die Seite hat sie mit ?pkg=<Manifest> bei Ground Model abgeholt (der Server
+        selbst holt nichts, GT10). pfade: JSON-Liste der Pfade im Paket, in der Reihenfolge der Dateien."""
+        try:
+            namen = json.loads(pfade)
+        except json.JSONDecodeError as e:
+            raise _fehler("pfade ist keine JSON-Liste") from e
+        if not isinstance(namen, list) or len(namen) != len(dateien) or not all(isinstance(n, str) for n in namen):
+            raise _fehler("pfade und dateien passen nicht zusammen")
+        puffer = io.BytesIO()
+        with zipfile.ZipFile(puffer, "w", zipfile.ZIP_DEFLATED) as z:
+            for n, f in zip(namen, dateien):
+                z.writestr(n, await f.read())
+        return paket("ground-package.zip", puffer.getvalue(), quelle[:500])
 
     @app.delete("/api/baugrundmodell/{id}")
     def baugrundmodell_entfernen(id: str) -> dict:
         try:
-            ap.paket_entfernen(id)
+            weg = ablauf.paket_entfernen(ap, id)
         except ArbeitsplatzFehler as e:
             raise _fehler(e) from e
         except FileNotFoundError as e:
             raise _fehler(f"kein Paket {id}", 404) from e
-        return {"entfernt": id}
+        return {"entfernt": id, "eingaben": [{"thema": t, "id": i} for t, i in weg]}
 
     return app
 

@@ -1,5 +1,71 @@
 # Changelog
 
+## 0.6.0 – 2026-12-07
+
+- **Direct connection to Ground Model** ([docs/04 §4](docs/04_ground_package.md), GT23): GroundModel's *Modell* step
+  opens GroundTunnel with `?pkg=<manifest>`; the page fetches the package from GroundModel (CORS, the server stays
+  without network, GT10) and hands it to `POST /api/baugrundmodell/dateien`. A valid package's tables become inputs of
+  the Themen `bohrungen`, `bohrprofile`, `sondierungen` without a manual mapping (columns named by the Größe, in the
+  dictionary's unit), marked where GroundModel says *ungeprüft*; coordinates in another EPSG than the project's are not
+  taken. A newer package of the same project replaces the older one with everything taken from it; removing a package
+  removes its inputs. The ZIP upload does the same.
+- `ground-package/0.1`: `crs` may be `null` when the package holds no coordinates (local system, positions by Station).
+- Layers or sounding values of one Kennung from two inputs: the first taken holds, the other is noted
+  ([docs/07 §2](docs/07_ring_table_and_windows.md)).
+- **Page in the design of the Ground Family**: the header of GroundModel (five steps with their state, the family
+  switch GroundModel / GroundTunnel with the link back to the project, menu), the Themen of the step in a side panel,
+  the same dark colours and buttons; a band reports the handoff.
+- `p00.groundmodel_paket()`: the package GroundModel would write for P00, for tests and the demo.
+
+## 0.5.0 – 2026-12-06
+
+- **Lageplan as PDF** ([docs/06 §2.5](docs/06_project_section_and_model.md), GT21): uploaded to the Thema
+  `bohrungen`; station series by CAD layer and font size (several stationings and a band of the height plan shown, the
+  one fitting the Längsschnitt proposed, labels that do not fit named); the axis as the line crossing the ticks at a
+  fixed distance (the tick on the label's layer when two stationings overlap, the line at the tick's inner end or
+  middle when the tube crosses as often), followed between the marks along the drawn line and continued by the scale
+  or the tangent where marked; borehole symbols by their reference line (with a bend, or drawn as a narrow area) or
+  beside the code, circles and triangles filled or outlined, the crosshair as the point; station, offset and
+  uncertainty per code, `(entfallen)` and far-away codes marked and not chosen by default. The page shows the plan with
+  the axis and the points, a high-resolution crop per point and the table; taken over on a click.
+- Bohrungen from several sources: the more precise station holds (Lageplan before a label in the Längsschnitt), the
+  other is noted when they disagree beyond both uncertainties.
+- Data Dictionary 0.2.2: Thema `bohrungen` also accepts `pdf` (Lageplan).
+- Borehole windows: a borehole that ends above the invert and observes less of the face than the dominance
+  threshold needs is no reference (`Bohrung erfasst nur … % der Ortsbrust`); its layer would not be an observation.
+- Synthetic `p00.lageplan_pdf()` for tests and the demo.
+- **Soundings** (Sondierungen, [docs/07 §5](docs/07_ring_table_and_windows.md), GT22): Data Dictionary 0.3.0 with the Thema
+  `sondierungen` (q_c, f_s, R_f, N10 per depth; position and Ansatzhöhe from `bohrungen`, e.g. the Lageplan); values at
+  the face (median, IQR, coverage) in `sondierungen.csv`; context in the ring table and the borehole windows, never a
+  reference and no window of their own; in the IFC as `IfcBorehole` *Sondierung CPT/DPH* with the curves as
+  `IfcPropertyTableValue`; in the 3D view and the export. P00 has four synthetic CPT.
+- **Export set** by kind of file (`python -m groundtunnel export`, [docs/06 §4.1](docs/06_project_section_and_model.md)):
+  `ifc/`, `frag/`, `json/`, `csv/`, `parquet/` and `LIESMICH.md` with the sha256 of every file; the model also as
+  **Fragments (.frag)** of That Open (`werkzeuge/frag`, exact versions, geotechnical classes kept).
+
+## 0.4.0 – 2026-12-05
+
+- Längsschnitt with **colour areas** ([docs/06 §2.3](docs/06_project_section_and_model.md), GT18): the layers drawn as
+  filled areas are read as a raster in station and height; names from the legend (a column of boxes outside the
+  plot; title block and overview maps do not count); white and black never a layer; colours without a legend entry
+  drawn underneath and kept as *ohne Legende*; a colour with several legend entries stays *mehrdeutig* until named;
+  a colour marked *keine Schicht* (Tübbing, symbol) takes the nearest layer colour; taken over on a click as the
+  ground at the face, in the model and on the page in the colours of the drawing.
+- Data Dictionary 0.2.1: a Bohrungen head table with Ansatzhöhe but no position is accepted; entries of one borehole
+  from several sources complement each other, contradictions are noted. The PDF analysis is read again after an
+  update of the app.
+- Colour areas as classes of colour and **CAD layer** when the PDF carries layers (GT20): legend matched by layer, one
+  code colour per class in the raster, layer-only classes named `(Ebene)`, legend extra lines (Homogenbereich),
+  labels inside each area and the abbreviations the drawing explains.
+- **Boreholes labelled in the Längsschnitt** ([docs/06 §2.4](docs/06_project_section_and_model.md), GT19): Kennung and
+  station with its uncertainty (half the label width), taken over as Thema `bohrungen` with every station marked; a
+  window narrower than the uncertainty is excluded ([docs/07 §4](docs/07_ring_table_and_windows.md)).
+- PDF lines: dashes drawn one by one and lines interrupted for labels are joined; the grid is found by its regular
+  spacing however far each line reaches; Firste and Sohle at the excavation or the outer or inner ring diameter, the
+  tunnel in several pieces; fragmented fills no longer merged into one envelope.
+- Results derived from another Thema's file (boreholes from the PDF) are listed, downloadable and removed with it.
+- Synthetic drawing `p00.laengsschnitt_flaechen_pdf()` for tests and the demo.
+
 ## 0.3.0 – 2026-12-05
 
 - Data Dictionary 0.2 ([docs/03](docs/03_data_dictionary.md)): every Größe with class (beobachtung, interpretation,

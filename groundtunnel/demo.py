@@ -40,4 +40,6 @@ def anlegen(arbeit: Path | str, w: Woerterbuch | None = None, *, pdf: bool = Tru
         vorschlag_uebernehmen(ap, thema, name, daten)
     if pdf:
         ap.eingabe_speichern("laengsschnitt", "P00_laengsschnitt.pdf", p00.laengsschnitt_pdf())
+        ap.eingabe_speichern("laengsschnitt", "P00_laengsschnitt_farbflaechen.pdf", p00.laengsschnitt_flaechen_pdf())
+        ap.eingabe_speichern("bohrungen", "P00_lageplan.pdf", p00.lageplan_pdf())
     return ap

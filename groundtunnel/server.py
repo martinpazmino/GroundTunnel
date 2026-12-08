@@ -11,6 +11,7 @@ import hmac
 import io
 import json
 import os
+import urllib.parse
 import zipfile
 from pathlib import Path
 
@@ -34,6 +35,7 @@ from .woerterbuch import Woerterbuch, standard
 WEB = Path(__file__).resolve().parent / "web"
 QUELLCODE = "https://github.com/martinpazmino/GroundTunnel"
 GROUNDMODEL = "http://localhost:8500"      # Ground Model der Familie (Kopfzeile; der Ruecklink eines Pakets geht vor)
+GROUNDML = "http://localhost:8700"         # GroundML (Seite im Stil von Orange): Weiter mit ?pkg= (GT25)
 ARTEN = {"parquet": "application/vnd.apache.parquet", "csv": "text/csv; charset=utf-8",
          "bericht": "application/json"}
 
@@ -89,12 +91,15 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
     w = w or standard()
     ap = Arbeitsplatz(arbeit or standard_wurzel(), w)
     app = FastAPI(title="GroundTunnel", version=__version__, docs_url=None, redoc_url=None)
+    uebergaben = paket_ml.Uebergaben()
+    groundml = (os.environ.get("GROUNDTUNNEL_GROUNDML") or GROUNDML).rstrip("/")
     passwort = os.environ.get("GROUNDTUNNEL_PASSWORT")
     benutzer = os.environ.get("GROUNDTUNNEL_BENUTZER", "groundtunnel")
 
     @app.middleware("http")
     async def anmeldung(request: Request, call_next):
-        if passwort and request.url.path != "/gesund":
+        # /paket/<token>/…: die Uebergabe an GroundML; das Token ist der Zugang (wie in GroundModel), eine Stunde
+        if passwort and request.url.path != "/gesund" and not request.url.path.startswith("/paket/"):
             kopf = request.headers.get("authorization", "")
             erwartet = "Basic " + base64.b64encode(f"{benutzer}:{passwort}".encode()).decode()
             if not hmac.compare_digest(kopf.encode(), erwartet.encode()):
@@ -151,7 +156,8 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
     def info() -> dict:
         return {"app": "ground-tunnel", "version": __version__, "woerterbuch": w.version, "kennung": w.kennung,
                 "quellcode": os.environ.get("GROUNDTUNNEL_QUELLCODE", QUELLCODE),
-                "groundmodel": (os.environ.get("GROUNDTUNNEL_GROUNDMODEL") or GROUNDMODEL).rstrip("/")}
+                "groundmodel": (os.environ.get("GROUNDTUNNEL_GROUNDMODEL") or GROUNDMODEL).rstrip("/"),
+                "groundml": groundml}
 
     @app.get("/api/woerterbuch")
     def woerterbuch() -> dict:
@@ -340,6 +346,31 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
             raise _fehler(f"{name} gibt es nicht (erst auswerten)", 404) from e
         code = pj.laden(ap.wurzel, w).wert("projekt_code", "projekt")
         return FileResponse(p, media_type=ablauf.DATEIEN[name], filename=f"{code}_{name}")
+
+    @app.post("/api/paket/ground-ml/weitergeben")
+    def paket_ground_ml_weitergeben(request: Request) -> dict:
+        """Paket fuer GroundML eine Stunde unter einem Token bereitstellen und die Adresse, die GroundML damit oeffnet
+        (?pkg=<Manifest>, docs/04 §4). Die Seite von GroundML holt die Dateien im Browser."""
+        try:
+            u = uebergaben.anlegen(ap)
+        except paket_ml.PaketMlFehler as err:
+            raise _fehler(str(err), 409) from err
+        basis = str(request.base_url)
+        if request.headers.get("x-forwarded-proto") == "https" and basis.startswith("http://"):
+            basis = "https://" + basis[len("http://"):]
+        pkg = f"{basis}paket/{u['token']}/ground-package.json"
+        return {**u, "pkg": pkg, "groundml": groundml, "ziel": f"{groundml}/?pkg={urllib.parse.quote(pkg, safe='')}"}
+
+    @app.get("/paket/{token}/{pfad:path}")
+    def paket_uebergabe_datei(token: str, pfad: str) -> Response:
+        """Eine Datei einer Uebergabe, fuer die Seite von GroundML (anderer Ursprung: CORS, ohne Anmeldung)."""
+        kopf = {"Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"}
+        try:
+            inhalt = uebergaben.datei(token, pfad)
+        except KeyError as err:
+            return JSONResponse({"detail": str(err.args[0] if err.args else err)}, status_code=404, headers=kopf)
+        typ = {".json": "application/json", ".parquet": "application/vnd.apache.parquet", ".csv": "text/csv; charset=utf-8"}
+        return Response(inhalt, media_type=typ.get(Path(pfad).suffix.lower(), "application/octet-stream"), headers=kopf)
 
     @app.get("/api/paket/ground-ml")
     def paket_ground_ml() -> Response:

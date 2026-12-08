@@ -14,10 +14,14 @@ from __future__ import annotations
 import io
 import json
 import re
+import secrets
 import shutil
 import tempfile
+import threading
+import time
 import unicodedata
 import zipfile
+from collections import OrderedDict
 from pathlib import Path
 
 import pandas as pd
@@ -28,6 +32,8 @@ from . import projekt as pj
 from .arbeitsplatz import Arbeitsplatz
 
 WEITER = "ground-ml"
+UEBERGABE_S = 3600                         # so lange kann die Seite von GroundML das Paket abholen (wie GroundModel)
+UEBERGABEN_MAX = 8
 TABELLEN = (("ringtabelle", "ringtabelle.parquet", "tabellen/ringtabelle.parquet", "Ringtabelle"),
             ("bohrungsfenster", "fenster.parquet", "tabellen/bohrungsfenster.parquet", "Bohrungsfenster"))
 
@@ -134,3 +140,36 @@ def zip_erzeugen(ap: Arbeitsplatz) -> tuple[bytes, dict]:
                 if f.is_file():
                     z.write(f, f.relative_to(e["ziel"]).as_posix())
     return puffer.getvalue(), e
+
+
+class Uebergaben:
+    """Pakete fuer GroundML unter einem zufaelligen Token, eine Stunde lang, hoechstens acht (GT25). Die Seite von
+    GroundML holt sie im Browser ab (?pkg=); ihr Server geht nie ins Netz. Gehalten im Speicher, nicht im Arbeitsordner."""
+
+    def __init__(self) -> None:
+        self._eintraege: OrderedDict[str, tuple[float, dict[str, bytes]]] = OrderedDict()
+        self._sperre = threading.Lock()
+
+    def anlegen(self, ap: Arbeitsplatz) -> dict:
+        with tempfile.TemporaryDirectory(prefix="groundtunnel-ml-") as tmp:
+            e = schreiben(ap, Path(tmp) / "paket")
+            ordner = Path(e["ziel"])
+            dateien = {p.relative_to(ordner).as_posix(): p.read_bytes() for p in sorted(ordner.rglob("*")) if p.is_file()}
+        token = secrets.token_urlsafe(24)
+        with self._sperre:
+            jetzt = time.time()
+            for alt in [k for k, (ablauf, _) in self._eintraege.items() if ablauf < jetzt]:
+                del self._eintraege[alt]
+            self._eintraege[token] = (jetzt + UEBERGABE_S, dateien)
+            while len(self._eintraege) > UEBERGABEN_MAX:
+                self._eintraege.popitem(last=False)
+        return {"token": token, "manifest": e["manifest"], "hinweise": e["hinweise"], "dateien": sorted(dateien)}
+
+    def datei(self, token: str, pfad: str) -> bytes:
+        with self._sperre:
+            eintrag = self._eintraege.get(token)
+        if eintrag is None or eintrag[0] < time.time():
+            raise KeyError("Übergabe unbekannt oder abgelaufen")
+        if pfad not in eintrag[1]:
+            raise KeyError(pfad)
+        return eintrag[1][pfad]

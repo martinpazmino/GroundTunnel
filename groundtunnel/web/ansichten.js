@@ -488,6 +488,10 @@ function auswertungBlock() {
       b.sondierungen ? el("a", { klasse: "knopf zweit", href: d["sondierungen.csv"], text: "Sondierungen CSV" }) : null,
       el("a", { klasse: "knopf zweit", href: d["bericht.json"], text: "Bericht" }), el("a", { klasse: "knopf zweit", href: d["modell.ifc"], text: "IFC 4.3" }),
       el("a", { klasse: "knopf zweit", href: "#modell", text: "3D-Modell ansehen" })));
+    inhalt.append(el("div", { klasse: "block familie-block" },
+      el("h3", { text: "Weiter in GroundML" }),
+      el("p", { klasse: "leise", text: "Paket aus diesem Lauf: Ringtabelle, Bohrungsfenster, Bericht und das Paket aus GroundModel (Prüfstand der Bohrungen). GroundML ist ein Add-on für Orange Data Mining: das ZIP im Widget Ground-Paket öffnen (ZIP …) oder python -m groundml lernen <zip>." }),
+      el("div", { klasse: "leiste" }, el("a", { klasse: "knopf", href: "/api/paket/ground-ml", download: "", text: "◆ Paket für GroundML (ZIP)" }))));
     if (r.ansicht) {
       const an = r.ansicht;
       inhalt.append(el("h3", { text: "Längsschnitt (überhöht): Schichten, Tunnel, Bohrungen, Fenster" }), laengsschnittSvg(an), legende(an.farben));

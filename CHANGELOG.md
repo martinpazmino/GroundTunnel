@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 – 2026-12-08
+
+- **Package for GroundML** ([docs/04 §5](docs/04_ground_package.md), GT24): `python -m groundtunnel paket-ml --ziel
+  <folder>`, `GET /api/paket/ground-ml` (ZIP) and the button *Paket für GroundML* in the *Auswertung* write the last
+  run as `ground-package/0.1` for `ground-ml`: Themen `ringtabelle` and `bohrungsfenster` (Parquet), the report, and
+  the Ground Model packages the run took tables from as `inherits` with their files and `herkunft.json`. Built beside
+  the target and moved into place after the check; 409 / exit code 2 before the first run or into a folder that is not
+  empty. The family switch in the header names GroundML.
+
 ## 0.6.0 – 2026-12-07
 
 - **Direct connection to Ground Model** ([docs/04 §4](docs/04_ground_package.md), GT23): GroundModel's *Modell* step

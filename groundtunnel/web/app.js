@@ -132,7 +132,9 @@ function familie() {
   f.append(el("a", { klasse: "familie-app", href: ziel, target: "_blank", rel: "noopener",
       title: pakete.length ? `Zurück zum Projekt ${pakete[pakete.length - 1].projekt} in GroundModel` : "GroundModel: Baugrundmodell aus dem Gutachten" },
       "⛰ ", el("span", { klasse: "familie-name", text: "GroundModel" }), " ↗"),
-    el("span", { klasse: "familie-app aktiv", title: "Vortrieb entlang der Achse (diese App)" }, "⛏ ", el("span", { klasse: "familie-name", text: "GroundTunnel" })));
+    el("span", { klasse: "familie-app aktiv", title: "Vortrieb entlang der Achse (diese App)" }, "⛏ ", el("span", { klasse: "familie-name", text: "GroundTunnel" })),
+    el("a", { klasse: "familie-app", href: "#ringtabelle", title: "GroundML (Add-on für Orange Data Mining): das Paket steht in der Auswertung" },
+      "◆ ", el("span", { klasse: "familie-name", text: "GroundML" }), " →"));
 }
 
 // ---- Thema -------------------------------------------------------------------------------------------------

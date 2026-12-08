@@ -1,0 +1,136 @@
+"""Paket fuer GroundML (docs/04 §5, GT24): der letzte Lauf von `auswerten` als ground-package/0.1.
+
+    <ziel>/ground-package.json                       from ground-tunnel, next ground-ml
+    <ziel>/tabellen/ringtabelle.parquet              Thema ringtabelle (eine Zeile je Ring)
+    <ziel>/tabellen/bohrungsfenster.parquet          Thema bohrungsfenster (je Bohrung und Halbbreite, mit Ausschluss)
+    <ziel>/bericht.json                              Bericht der Auswertung (Quellen, Regeln, Fenster)
+    <ziel>/geerbt/<app>/...                          die Pakete aus GroundModel, aus denen der Lauf Tabellen hat
+
+Gerechnet wird nichts Neues. Ein Paket aus GroundModel wird mit seinen Dateien mitgegeben (inherits), damit GroundML
+den Pruefstand der Bohrungen (herkunft.json) kennt; ungepruefte Bohrungen bleiben drin und sind dort markiert.
+"""
+from __future__ import annotations
+
+import io
+import json
+import re
+import shutil
+import tempfile
+import unicodedata
+import zipfile
+from pathlib import Path
+
+import pandas as pd
+
+from . import ablauf
+from . import paket as pk
+from . import projekt as pj
+from .arbeitsplatz import Arbeitsplatz
+
+WEITER = "ground-ml"
+TABELLEN = (("ringtabelle", "ringtabelle.parquet", "tabellen/ringtabelle.parquet", "Ringtabelle"),
+            ("bohrungsfenster", "fenster.parquet", "tabellen/bohrungsfenster.parquet", "Bohrungsfenster"))
+
+
+class PaketMlFehler(ValueError):
+    pass
+
+
+def projekt_kennung(code: object) -> str:
+    """Kennung des Projekts im Manifest (klein, ohne Leer- und Sonderzeichen): 'P00 Süd' → 'p00-sued'."""
+    s = str(code or "").lower()
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        s = s.replace(a, b)
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
+    s = re.sub(r"[^a-z0-9._-]+", "-", s).strip("-._")
+    return s or "projekt"
+
+
+def _uebernommene_pakete(ap: Arbeitsplatz) -> list[tuple[Path, dict]]:
+    """Gueltige Pakete im Arbeitsplatz, deren Tabellen als Eingaben uebernommen sind (Basisordner, Manifest)."""
+    out = []
+    ordner = ap.wurzel / "baugrundmodell"
+    for p in sorted(ordner.glob("*/pruefung.json")) if ordner.is_dir() else []:
+        pr = json.loads(p.read_text(encoding="utf-8"))
+        if pr.get("gueltig") and pr.get("manifest") and (pr.get("themen") or {}).get("themen"):
+            out.append((p.parent / pr.get("ordner", "."), pr["manifest"]))
+    return out
+
+
+def _erbe_kopieren(basis: Path, manifest: dict, ziel: Path) -> None:
+    """Manifest, seine Dateien und lokal liegende geerbte Manifeste mit denselben relativen Pfaden."""
+    pfade = [pk.MANIFEST] + [f["path"] for f in manifest.get("files", [])]
+    pfade += [e["manifest"] for e in manifest.get("inherits", []) if not e["manifest"].startswith(("http://", "https://"))]
+    for rel in pfade:
+        q = basis / rel
+        if q.is_file():
+            (ziel / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(q, ziel / rel)
+
+
+def schreiben(ap: Arbeitsplatz, ziel: Path | str) -> dict:
+    """Das Paket fuer GroundML nach `ziel` (leer oder neu), erst in einem Nachbarordner gebaut und geprueft, dann
+    umbenannt: scheitert etwas, bleibt kein halbes Paket. Gibt Manifest und Hinweise zurueck."""
+    ziel = Path(ziel)
+    o = ap.wurzel / "auswertung"
+    fehlt = [q for _, q, _, _ in TABELLEN if not (o / q).is_file()]
+    if fehlt or not (o / "bericht.json").is_file():
+        raise PaketMlFehler("noch keine Auswertung im Arbeitsplatz: erst auswerten (python -m groundtunnel auswerten)")
+    if ziel.exists() and (not ziel.is_dir() or any(ziel.iterdir())):
+        raise PaketMlFehler(f"Zielordner ist nicht leer: {ziel}")
+    ziel.parent.mkdir(parents=True, exist_ok=True)
+    bau = Path(tempfile.mkdtemp(dir=ziel.parent, prefix=f".{ziel.name}-"))
+    try:
+        e = _bauen(ap, o, bau)
+        if ziel.exists():
+            ziel.rmdir()
+        bau.rename(ziel)
+    except BaseException:
+        shutil.rmtree(bau, ignore_errors=True)
+        raise
+    return e | {"ziel": str(ziel)}
+
+
+def _bauen(ap: Arbeitsplatz, o: Path, ziel: Path) -> dict:
+    p = pj.laden(ap.wurzel, ap.w)
+    hinweise: list[str] = []
+    dateien = []
+    for thema, quelle, pfad, typ in TABELLEN:
+        (ziel / pfad).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(o / quelle, ziel / pfad)
+        zeilen = len(pd.read_parquet(ziel / pfad, columns=[]))
+        dateien.append(pk.datei_eintrag(ziel, pfad, typ, thema=thema, zeilen=zeilen))
+    shutil.copyfile(o / "bericht.json", ziel / "bericht.json")
+    dateien.append(pk.datei_eintrag(ziel, "bericht.json", "Bericht"))
+
+    erbt, namen = [], {}
+    for basis, m in _uebernommene_pakete(ap):
+        app = m.get("from") or "unbekannt"
+        namen[app] = namen.get(app, 0) + 1
+        rel = Path("geerbt") / (app if namen[app] == 1 else f"{app}-{namen[app]}")
+        _erbe_kopieren(basis, m, ziel / rel)
+        erbt.append({"manifest": (rel / pk.MANIFEST).as_posix(), "sha256": pk.sha256_datei(ziel / rel / pk.MANIFEST),
+                     "from": app})
+    if not erbt:
+        hinweise.append("kein Paket aus GroundModel im Lauf: GroundML kennt den Prüfstand der Bohrungen nicht")
+
+    crs = ablauf._epsg(p.wert("koordinatensystem"))
+    ringe = pd.read_parquet(ziel / "tabellen/ringtabelle.parquet")
+    if crs is None and "rechtswert" in ringe.columns and ringe["rechtswert"].notna().any():
+        hinweise.append("Koordinaten in der Ringtabelle, aber kein EPSG im Projekt: crs bleibt leer")
+    m = pk.manifest(projekt_kennung(p.wert("projekt_code", "projekt")), dateien, crs=crs, weiter=WEITER, erbt=erbt,
+                    woerterbuch=ap.w)
+    pk.schreiben(m, ziel)
+    return {"manifest": m, "hinweise": hinweise}
+
+
+def zip_erzeugen(ap: Arbeitsplatz) -> tuple[bytes, dict]:
+    """Das Paket als ZIP im Speicher (fuer die Seite: Weiter in GroundML)."""
+    with tempfile.TemporaryDirectory(prefix="groundtunnel-ml-") as tmp:
+        e = schreiben(ap, Path(tmp) / "paket")
+        puffer = io.BytesIO()
+        with zipfile.ZipFile(puffer, "w", zipfile.ZIP_DEFLATED) as z:
+            for f in sorted(Path(e["ziel"]).rglob("*")):
+                if f.is_file():
+                    z.write(f, f.relative_to(e["ziel"]).as_posix())
+    return puffer.getvalue(), e

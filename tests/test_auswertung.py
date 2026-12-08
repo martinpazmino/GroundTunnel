@@ -27,22 +27,28 @@ def test_kennzahlen_je_datensatz():
     assert np.isnan(langsam["fpi"].iloc[0])                                    # unter 1 mm/U keine Kennzahl
 
 
-def test_ringtabelle_spalten_stehen_im_woerterbuch(ergebnis):
-    """Jede Spalte ist eine Groesse der Ringtabelle oder eine Groesse der TBM-Daten mit _median / _iqr."""
+def fremde_spalten(spalten, thema: str, w) -> list[str]:
+    """Spalten, die keine Groesse dieses Themas sind (mit _median / _iqr je Ring und [Instanz] je Schicht)."""
+    eigene = {g.id for g in w.groessen(thema)}
+    fremd = []
+    for c in spalten:
+        basis = c.split("[")[0]
+        if basis.endswith(("_median", "_iqr")):
+            basis = basis.rsplit("_", 1)[0]
+        if basis not in eigene:
+            fremd.append(c)
+    return fremd
+
+
+def test_ergebnisspalten_stehen_im_woerterbuch_und_ihrem_thema(ergebnis):
+    """Ringtabelle und Bohrungsfenster sind der Vertrag mit GroundML (Woerterbuch 0.4.0): jede Spalte ist eine Groesse
+    ihres Themas, sonst liest GroundML sie nur als Meta (docs/03 §5)."""
     ringe, fenster = ergebnis
     w = standard()
-    erlaubt = {g.id for g in w.groessen("ringtabelle")} | {g.id for g in w.groessen("ringbau")}
-    erlaubt |= {"station_ring", "achse_hoehe", "versatz"}
-    zahlen = {g.id for g in w.groessen("tbm_sensoren")} | {g.id for g in w.groessen("ringtabelle")}
-    fremd = []
-    for c in ringe.columns:
-        basis = c.split("[")[0]
-        if basis in erlaubt:
-            continue
-        if c.endswith(("_median", "_iqr")) and c.rsplit("_", 1)[0] in zahlen:
-            continue
-        fremd.append(c)
-    assert fremd == []
+    assert fremde_spalten(ringe.columns, "ringtabelle", w) == []
+    assert fremde_spalten(fenster.columns, "bohrungsfenster", w) == []
+    assert fremde_spalten(["tpi_median", "ortsbrust_anteil[Sand]", "erfunden", "station_ring"], "bohrungsfenster", w) == [
+        "erfunden", "station_ring"]
     assert {"ring", "station_schneidrad", "tpi_median", "fpi_median", "se_rot_median", "ortsbrust_einheit",
             "fenster_id", "naechste_bohrung", "abstand_bohrung", "anlaufphase", "geo_quelle"} <= set(ringe.columns)
 
@@ -83,7 +89,7 @@ def test_bericht_nennt_quellen_und_regeln(p00):
     b = json.loads((p00.wurzel / "auswertung" / "bericht.json").read_text(encoding="utf-8"))
     assert b["lage_der_ringe"] == "Ringkoordinaten auf die Trasse projiziert" and b["vortrieb_regel"] == "Betriebsart = vortrieb"
     assert b["boden_klasse"] == "prognose" and b["fenster"]["±5"] == {"gesamt": 10, "referenz": 8}
-    assert b["parameter"]["max_versatz"] == 25.0 and b["woerterbuch"] == "ground-dict@0.3"
+    assert b["parameter"]["max_versatz"] == 25.0 and b["woerterbuch"] == "ground-dict@0.4"
 
 
 def test_tbm_ohne_ring_und_station_wird_genannt():

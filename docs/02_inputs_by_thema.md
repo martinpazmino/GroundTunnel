@@ -190,6 +190,7 @@ Every route (the test `test_jede_route_steht_in_docs_02` keeps this table comple
 | `POST /api/baugrundmodell` | ZIP with `ground-package.json`, extracted safely and checked; a valid package's tables become inputs (§9) |
 | `POST /api/baugrundmodell/dateien` | the same package as single files (`dateien`, their paths in `pfade` as a JSON list, `quelle` = address of the manifest): what the page fetched with `?pkg=` |
 | `DELETE /api/baugrundmodell/{id}` | remove a package and the inputs taken from it |
+| `GET /api/paket/ground-ml` | the package for GroundML from the last run as a ZIP ([04 §5](04_ground_package.md#5-what-groundtunnel-puts-in-its-package)); 409 before the first run |
 
 Ids are sha256 (64 hex characters); anything else is refused with 400, an unknown Thema too.
 

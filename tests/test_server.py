@@ -35,7 +35,7 @@ def test_seite_und_info(client):
     assert r.status_code == 200 and "GroundTunnel" in r.text and "/static/app.js" in r.text
     assert client.get("/static/app.js").status_code == 200 and client.get("/static/stil.css").status_code == 200
     info = client.get("/api/info").json()
-    assert info["kennung"] == "ground-dict@0.3" and info["quellcode"].startswith("https://github.com/")
+    assert info["kennung"] == "ground-dict@0.4" and info["quellcode"].startswith("https://github.com/")
     wb = client.get("/api/woerterbuch").json()
     assert [t["id"] for t in wb["themen"]][:3] == ["projekt", "trasse", "laengsschnitt"]
     stuetz = next(g for g in wb["groessen"] if g["id"] == "stuetzdruck")
@@ -118,7 +118,7 @@ def _zip(dateien: dict[str, bytes]) -> bytes:
 
 def _modellpaket(ifc: bytes = b"ISO-10303-21;") -> bytes:
     m = {"package": pk.PAKET, "project": "demo-tunnel", "from": "ground-model", "next": "ground-tunnel",
-         "dictionary": "ground-dict@0.3", "crs": "EPSG:25832", "created": "2026-12-01T10:00:00Z",
+         "dictionary": "ground-dict@0.4", "crs": "EPSG:25832", "created": "2026-12-01T10:00:00Z",
          "files": [{"path": "model.ifc", "type": "IFC4X3", "sha256": pk.hashlib.sha256(b"ISO-10303-21;").hexdigest()}],
          "inherits": []}
     return _zip({"paket/ground-package.json": json.dumps(m).encode(), "paket/model.ifc": ifc})

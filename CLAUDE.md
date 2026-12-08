@@ -19,7 +19,7 @@ The Bachelorarbeit covers Ground Tunnel + Ground ML (GroundTwin as outlook).
 - `docs/06_project_section_and_model.md`: Projekt und TBM, Längsschnitt (table and vectorised PDF), axis and ring
   positions, straightened IFC 4.3 model, P00.
 - `docs/07_ring_table_and_windows.md`: Ringtabelle, boreholes, face-area weighting, borehole windows (thesis D3–D4).
-- `docs/05_decisions.md`: decisions GT1–GT23.
+- `docs/05_decisions.md`: decisions GT1–GT24.
 
 ## Working rules
 - **Rules are checks** (`tests/test_hausregeln.py`): no project data in the repository (GT7), nothing swallowed
@@ -42,7 +42,8 @@ The Bachelorarbeit covers Ground Tunnel + Ground ML (GroundTwin as outlook).
 - `python -m groundtunnel woerterbuch [--thema <id>]`, `python -m groundtunnel paket-pruefen <folder|manifest>`,
   `python -m groundtunnel vorschlag <thema> <file>`, `python -m groundtunnel server [--port 8600 --arbeit <folder>]`,
   `python -m groundtunnel export --ziel <folder>` (ifc/, frag/, json/, csv/, parquet/; `.frag` via `werkzeuge/frag`,
-  once `npm ci` there).
+  once `npm ci` there), `python -m groundtunnel paket-ml --ziel <folder>` (package for GroundML, GT24, docs/04 §5;
+  `groundtunnel/paket_ml.py`, route `GET /api/paket/ground-ml`, tests `tests/test_paket_ml.py`).
 - Inputs by Thema (docs/02, GT11): `einlesen.py` (file → raw table), `werte.py` (values), `zuordnung.py` (proposal,
   never applied by itself), `normalisieren.py` (units of the dictionary, marks in `_pruefung`), `arbeitsplatz.py`
   (workspace `GROUNDTUNNEL_ARBEIT`, Zuordnungsprofile, Baugrundmodell ZIP), `server.py` + `web/` (page, API). Every

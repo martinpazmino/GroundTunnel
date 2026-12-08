@@ -47,7 +47,7 @@ def test_tbm_einheiten_und_markierungen():
                                                           "Temperatur Hydrauliköl [°C]"]
     faktor = {z["ziel"]: z["faktor"] for z in b["zuordnung"]}
     assert faktor["vorschubkraft"] == 1000.0 and faktor["zeit"] is None
-    assert b["woerterbuch"] == "ground-dict@0.3" and b["erstellt"] == "2026-12-05T15:00:00"
+    assert b["woerterbuch"] == "ground-dict@0.4" and b["erstellt"] == "2026-12-05T15:00:00"
 
 
 def test_schichtberichte_mitternacht_und_kategorien():

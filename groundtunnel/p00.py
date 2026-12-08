@@ -15,6 +15,8 @@ from datetime import datetime, timedelta
 import numpy as np
 import pandas as pd
 
+from .woerterbuch import standard
+
 S0, S1 = 1000.0, 2000.0              # Station des Schneidrads am Start und am Ziel
 RINGE = 500
 RINGBREITE = 2.0
@@ -650,7 +652,7 @@ def groundmodel_paket(crs: str | None = "EPSG:25832", erstellt: str = "2026-12-0
             f["rows"] = inhalt.decode("utf-8").count("\n") - 1
         files.append(f)
     manifest = {"package": "ground-package/0.1", "project": "p00", "from": "ground-model", "next": "ground-tunnel",
-                "dictionary": "ground-dict@0.3", "crs": crs, "created": erstellt, "files": files, "inherits": []}
+                "dictionary": standard().kennung, "crs": crs, "created": erstellt, "files": files, "inherits": []}
     return {**dateien_, "ground-package.json": json.dumps(manifest, ensure_ascii=False).encode("utf-8")}
 
 

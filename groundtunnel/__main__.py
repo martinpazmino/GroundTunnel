@@ -132,6 +132,24 @@ def _export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _paket_ml(args: argparse.Namespace) -> int:
+    from .arbeitsplatz import Arbeitsplatz, standard_wurzel
+    from .paket_ml import PaketMlFehler, schreiben
+    ap = Arbeitsplatz(args.arbeit or standard_wurzel(), laden())
+    try:
+        e = schreiben(ap, args.ziel)
+    except (PaketMlFehler, pk.PaketFehler) as err:
+        print(str(err), file=sys.stderr)
+        return 2
+    m = e["manifest"]
+    print(f"✓ {e['ziel']}: {m['package']} von {m['from']} für {m['next']}, {len(m['files'])} Dateien, "
+          f"{len(m['inherits'])} geerbt")
+    for h in e["hinweise"]:
+        print(f"  ⚑ {h}")
+    print(f"Weiter: python -m groundml lernen {e['ziel']}  (oder in Orange: Ground-Paket → Ordner …)")
+    return 0
+
+
 def _server(args: argparse.Namespace) -> int:
     from .server import starten
     starten(port=args.port, host=args.host, arbeit=args.arbeit)
@@ -170,6 +188,10 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--titel", default="GroundTunnel", help="Titel im LIESMICH.md")
     a.add_argument("--ohne-frag", action="store_true", help="kein .frag (sonst mit werkzeuge/frag, braucht Node)")
     a.set_defaults(f=_export)
+    a = sub.add_parser("paket-ml", help="Paket fuer GroundML aus dem letzten Lauf: Ringtabelle, Bohrungsfenster, Erbe")
+    a.add_argument("--arbeit", help="Arbeitsordner (Standard: GROUNDTUNNEL_ARBEIT oder ./arbeit)")
+    a.add_argument("--ziel", required=True, help="Zielordner (neu oder leer)")
+    a.set_defaults(f=_paket_ml)
     a = sub.add_parser("server", help="Seite der Eingaben starten (http://127.0.0.1:8600)")
     a.add_argument("--port", type=int, default=8600)
     a.add_argument("--host", default="127.0.0.1")

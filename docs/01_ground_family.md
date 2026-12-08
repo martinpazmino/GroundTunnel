@@ -35,7 +35,7 @@ flowchart LR
 | Ground Model | Deterministic Baugrundmodell from Bohrprofile in PDF and plans; the base package every other app inherits | IFC 4.3, JSON, .frag | [martinpazmino/GroundModel](https://github.com/martinpazmino/GroundModel) (formerly GroundTwin) |
 | Ground Analysis | Implicit modelling (GemPy), uncertainty per unit; two-way with Ground Model | probabilities, JSON | today inside GroundModel (`services/analyse`) |
 | **Ground Tunnel** | **Ingests and cleans the TBM data of the whole drive; joins everything by Station and Ring in one CRS** | per-ring dataset, labels; Parquet, CSV, JSON | this repository |
-| Ground ML | Forecast of the ground class for the next rings; trained on the history, the geological model as prior | model, metrics; ONNX, JSON | planned |
+| Ground ML | Ground at the face from the machine data, checked at the boreholes (leave-one-borehole-out), with confidence per ring; an add-on for Orange Data Mining | prediction per ring, evaluation; Parquet, JSON | [martinpazmino/GroundML](https://github.com/martinpazmino/GroundML) (started) |
 | GroundTwin | Live integration of model, forecast and the partial drive; return packages | IFC, .frag, JSON | planned |
 | Data Dictionary | Common contract: variables, units, CRS, Station/Ring key, schema version | JSON Schema, Markdown | [`dictionary/`](../dictionary/ground-dict.json) here until a second app reads it (GT3) |
 
@@ -82,5 +82,5 @@ windows of Vortrieb per ring link the sensor time series to the ring. Details in
 | E1 | Inputs by Thema: upload Excel/CSV, mapping proposal to the predefined Größen, confirm on a click, normalise, mapping profiles; a page with one section per Thema ([02](02_inputs_by_thema.md)) | built |
 | E2 | Ringdatensatz: per ring the window of Vortrieb, aggregated sensor values and indices, the ground at the face, borehole windows ([07](07_ring_table_and_windows.md)) | built; Stillstände and labels from shift logs and face mapping next |
 | E3 | Baugrundmodell along the axis: Projekt und TBM, the Längsschnitt as table or vectorised PDF, the unit at the face per ring, the straightened IFC 4.3 model ([06](06_project_section_and_model.md)) | built; the Ground Model package arrives with `?pkg=` and becomes the inputs Bohrungen, Bohrprofile, Sondierungen (GT23); reading its IFC into the section next |
-| E4 | Handoff: write the package for Ground ML, open with `?pkg=` | planned |
-| E5 | Data Dictionary to its own repository when Ground ML reads it | planned |
+| E4 | Handoff: write the package for Ground ML (Ringtabelle, Bohrungsfenster, the Ground Model package inherited), as a folder or ZIP for Orange ([04 §5](04_ground_package.md#5-what-groundtunnel-puts-in-its-package), GT24) | built |
+| E5 | Data Dictionary to its own repository when Ground ML reads it | planned; GroundML reads a byte-identical copy pinned by sha256 until then |

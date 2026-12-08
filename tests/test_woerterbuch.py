@@ -20,7 +20,7 @@ def daten() -> dict:
 
 
 def test_standard_ist_gueltig(w):
-    assert w.version == "0.3.0" and w.kennung == "ground-dict@0.3"
+    assert w.version == "0.4.0" and w.kennung == "ground-dict@0.4"
     assert [t.id for t in w.themen] == ["projekt", "trasse", "laengsschnitt", "bohrungen", "bohrprofile",
                                         "sondierungen", "tbm_sensoren", "ringbau", "schichtberichte", "ortsbrust",
                                         "baugrundmodell", "ringtabelle", "bohrungsfenster"]
@@ -123,6 +123,15 @@ def test_regel_greift(daten, aendern, befund):
     assert any(befund in b for b in befunde), befunde
     with pytest.raises(wb.WoerterbuchFehler):
         wb.Woerterbuch(daten)
+
+
+def test_namen_im_ergebnis_thema_frei(daten):
+    """Ein Ergebnis-Thema wird nie aus einer Datei gelesen: dort darf ein Name zu zwei Groessen fuehren (Hoehe des Rings
+    und der Achse in der Ringtabelle); in einem Eingabe-Thema bleibt es ein Befund."""
+    assert wb.pruefen(daten) == []
+    assert {"ringtabelle"} <= set(_g(daten, "hoehe")["themen"]) & set(_g(daten, "achse_hoehe")["themen"])
+    _g(daten, "achse_hoehe")["themen"].append("trasse")
+    assert any("Thema trasse: Name" in b and "hoehe und achse_hoehe" in b for b in wb.pruefen(daten))
 
 
 def _g(d: dict, gid: str) -> dict:

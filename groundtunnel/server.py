@@ -26,6 +26,7 @@ from . import einlesen as el
 from . import laengsschnitt_pdf as lp
 from . import projekt as pj
 from . import normalisieren as nz
+from . import paket_ml
 from . import zuordnung as zo
 from .arbeitsplatz import Arbeitsplatz, ArbeitsplatzFehler, standard_wurzel
 from .woerterbuch import Woerterbuch, standard
@@ -339,6 +340,17 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
             raise _fehler(f"{name} gibt es nicht (erst auswerten)", 404) from e
         code = pj.laden(ap.wurzel, w).wert("projekt_code", "projekt")
         return FileResponse(p, media_type=ablauf.DATEIEN[name], filename=f"{code}_{name}")
+
+    @app.get("/api/paket/ground-ml")
+    def paket_ground_ml() -> Response:
+        """Paket fuer GroundML als ZIP (docs/04 §5): in Orange mit Ground-Paket → ZIP … oder python -m groundml lernen."""
+        try:
+            daten, e = paket_ml.zip_erzeugen(ap)
+        except paket_ml.PaketMlFehler as err:
+            raise _fehler(str(err), 409) from err
+        name = f"{e['manifest']['project']}_ground-ml.zip"
+        return Response(daten, media_type="application/zip", headers={
+            "Content-Disposition": f'attachment; filename="{name}"', "x-hinweise": str(len(e["hinweise"]))})
 
     @app.post("/api/thema/{thema}/datei")
     async def hochladen(thema: str, datei: UploadFile = File(...)) -> dict:

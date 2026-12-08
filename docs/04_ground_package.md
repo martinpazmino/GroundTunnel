@@ -28,7 +28,7 @@ python -m groundtunnel paket-pruefen <folder or ground-package.json>
   "project": "demo-tunnel",
   "from": "ground-model",
   "next": "ground-tunnel",
-  "dictionary": "ground-dict@0.3",
+  "dictionary": "ground-dict@0.4",
   "crs": "EPSG:25832",
   "vertical_crs": "EPSG:7837",
   "chainage_axis": "achse-1",
@@ -97,14 +97,31 @@ drops `?pkg=` from the address, so a reload fetches nothing twice. What Ground M
 
 Only supported values are filled: coordinates with an EPSG, a Station set in the Längsschnitt, heights in m NHN, read
 units; an empty field is completed by GroundTunnel's own Lageplan or Längsschnitt under the same Kennung. How
-GroundTunnel takes the tables over is [02 §9](02_inputs_by_thema.md#9-baugrundmodell-from-ground-model). Steps 3–4 wait
-for the other apps (roadmap in [01 §5](01_ground_family.md)).
+GroundTunnel takes the tables over is [02 §9](02_inputs_by_thema.md#9-baugrundmodell-from-ground-model).
+
+**Built between GroundTunnel and GroundML (GT24).** GroundML ([martinpazmino/GroundML](https://github.com/martinpazmino/GroundML))
+is an add-on for Orange Data Mining, a desktop program, so there is no page to open with `?pkg=`: GroundTunnel writes
+the package as a folder (`python -m groundtunnel paket-ml --ziel <ordner>`) or a ZIP (*Paket für GroundML* in the
+*Auswertung*, `GET /api/paket/ground-ml`), which GroundML opens in its widget *Ground-Paket* or with
+`python -m groundml lernen <paket>`. Its content is §5. Step 4 waits for GroundTwin (roadmap in
+[01 §5](01_ground_family.md)).
 
 ## 5. What GroundTunnel puts in its package
 
+The package for GroundML is the **last run** of `auswerten`; nothing is computed again (`groundtunnel/paket_ml.py`).
+It is built in a folder next to the target, checked against the schema and moved into place, so a failure leaves no
+half package; without a run there is none (409).
+
 | File | `type` | Content |
 |---|---|---|
-| one table per Thema | `Thema` (with `thema`) | the normalised input of the Thema (Parquet, units of the dictionary, provenance per row) |
-| `ringdatensatz.parquet` | `Ringdatensatz` | one row per ring: aggregated sensor values, times, Stillstände, labels (E2) |
-| `bericht.json` | `Bericht` | what was read, mapped, converted and marked |
-| `zuordnung/*.json` | `Zuordnungsprofil` | the confirmed column mappings, reusable for the next export of the same machine |
+| `tabellen/ringtabelle.parquet` | `Ringtabelle` (`ringtabelle`) | one row per ring: position, medians and IQR in Vortrieb, FPI, TPI, SE, the ground at the face (shares, `ortsbrust_einheit` = prediction of the Längsschnitt), next borehole and distance, learning phase, sounding context ([07](07_ring_table_and_windows.md)) |
+| `tabellen/bohrungsfenster.parquet` | `Bohrungsfenster` (`bohrungsfenster`) | per borehole and half-width (±2/±5/±10 m): station, offset, rings, valid rings, **exclusion** with its reason, the observed unit at the face (`ortsbrust_einheit` = observation here), the unit of the Längsschnitt, medians and IQR |
+| `bericht.json` | `Bericht` | the report of the run: sources, rules, windows, hints |
+| `geerbt/ground-model/…` | (in `inherits`) | every valid Ground Model package the run took tables from, with its files and `herkunft.json` (review state per Kennung) |
+
+`project` is the project code in lower case without blanks (`P00` → `p00`), `crs` the project's EPSG (empty, with a
+hint, when the ring table holds coordinates but the project names no EPSG). Without a Ground Model package the
+package says so: GroundML then cannot tell reviewed from unreviewed boreholes.
+
+Later (E2): Stillstände and labels from shift logs and face mapping as further columns, the normalised inputs per Thema
+and the confirmed Zuordnungsprofile.

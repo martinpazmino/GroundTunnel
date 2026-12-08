@@ -9,7 +9,7 @@ Trassenachse in one coordinate system, and hands a per-ring dataset with ground-
 | Ground Model | Baugrundmodell from Bodengutachten in PDF → IFC 4.3, JSON | [GroundModel](https://github.com/martinpazmino/GroundModel) |
 | Ground Analysis | Uncertainty (GemPy), two-way with Ground Model | inside GroundModel |
 | **Ground Tunnel** | **TBM data per Ring and Station** | this repository |
-| Ground ML | Forecast of the ground at the face | planned |
+| Ground ML | Ground at the face from the machine data, an add-on for Orange Data Mining | [GroundML](https://github.com/martinpazmino/GroundML) |
 | GroundTwin | Live integration and feedback | planned |
 | Data Dictionary | The common contract of all apps | [`dictionary/`](dictionary/ground-dict.json) (GT3) |
 
@@ -43,7 +43,10 @@ More in [docs/01 Ground Family](docs/01_ground_family.md).
   ([docs/06 §2.5](docs/06_project_section_and_model.md)).
 - **Export** (0.5): `python -m groundtunnel export --ziel <folder>` sorts the last run by kind (IFC, Fragments `.frag`,
   JSON, CSV, Parquet) with a `LIESMICH.md` listing the sha256 of every file ([docs/06 §4.1](docs/06_project_section_and_model.md)).
-- Next: stop classes and labels from shift logs and face mapping (E2), the package for Ground ML (E4), roadmap in
+- **Package for GroundML** (0.7): `python -m groundtunnel paket-ml --ziel <folder>` or the button in the *Auswertung*
+  (ZIP) writes the Ringtabelle, the Bohrungsfenster and the report with the Ground Model package inherited; GroundML
+  opens it in Orange ([docs/04 §5](docs/04_ground_package.md)).
+- Next: stop classes and labels from shift logs and face mapping (E2), roadmap in
   [docs/01 §5](docs/01_ground_family.md).
 
 ## Quick start

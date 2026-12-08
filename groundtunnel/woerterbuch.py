@@ -271,7 +271,11 @@ def pruefen(daten: dict) -> list[str]:
                     befunde.append(f"Thema {t['id']}: Pflichtgroesse {gid!r} gehoert nicht zum Thema")
         if set(t["formate"]) - {"ground-package"} and not eigene:
             befunde.append(f"Thema {t['id']}: keine Groessen")
-        # Ein Name fuehrt innerhalb eines Themas zu genau einer Groesse, sonst waere der Vorschlag geraten.
+        # Ein Name fuehrt innerhalb eines Themas zu genau einer Groesse, sonst waere der Vorschlag geraten. Ein
+        # Ergebnis-Thema (Ringtabelle, Bohrungsfenster) wird nie aus einer Datei gelesen, es gibt dort keinen
+        # Vorschlag: seine Spalten heissen wie die Kennung (Gradiente als Hoehe des Rings und der Achse, 0.4.0).
+        if set(t["formate"]) <= {"ergebnis"}:
+            continue
         namen: dict[str, str] = {}
         for g in daten["groessen"]:
             if t["id"] not in g["themen"]:

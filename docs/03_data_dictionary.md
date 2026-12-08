@@ -1,12 +1,12 @@
 ---
-title: "03 Data Dictionary (ground-dict 0.2)"
-date: 2026-12-05
+title: "03 Data Dictionary (ground-dict 0.4)"
+date: 2026-12-08
 tags: [data-dictionary, contract, units, keys]
 aliases: [Data Dictionary, ground-dict, Woerterbuch]
 status: accepted
 ---
 
-# 03 Data Dictionary (ground-dict 0.2)
+# 03 Data Dictionary (ground-dict 0.4)
 
 Up: [Index](README.md) · Related: [01 Ground Family](01_ground_family.md) · [04 Ground package](04_ground_package.md) ·
 [05 Decisions](05_decisions.md) · [Glossary](glossary.md)
@@ -14,8 +14,9 @@ Up: [Index](README.md) · Related: [01 Ground Family](01_ground_family.md) · [0
 The Data Dictionary is the **common contract** of the Ground Family: every app reads and writes against the same
 version. It is one JSON file, [`dictionary/ground-dict.json`](../dictionary/ground-dict.json), checked against
 [`dictionary/ground-dict.schema.json`](../dictionary/ground-dict.schema.json) and against the rules of §4 by
-`groundtunnel.woerterbuch.pruefen` (tests `tests/test_woerterbuch.py`). It lives here until a second app reads it,
-then it moves to its own repository (GroundDictionary) with the same ids (GT3).
+`groundtunnel.woerterbuch.pruefen` (tests `tests/test_woerterbuch.py`). It lives here; GroundML reads a byte-identical
+copy pinned by sha256 (GroundML docs/04 §3) until it moves to its own repository (GroundDictionary) with the same ids
+(GT3, roadmap E5).
 
 ```bash
 python -m groundtunnel woerterbuch                 # all Themen and Größen
@@ -76,8 +77,8 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | 9 | **Schichtberichte** (`schichtberichte`, shift logs) | eine Tätigkeit oder eine Schicht | Schicht- und Stillstandsberichte | ereignis | `datum` or `zeit_von` | 14 |
 | 10 | **Ortsbrustdokumentation** (`ortsbrust`, face mapping) | eine Aufnahme der Ortsbrust | Ortsbrustaufnahmen | ereignis | `ring` or `station` | 11 |
 | 11 | **Baugrundmodell** (`baugrundmodell`, ground model) | keine Tabelle | Ground Model (Paket) | statisch | — (package) | 0 |
-| 12 | **Ringtabelle (Ergebnis)** (`ringtabelle`, ring table (result)) | ein Ring | GroundTunnel (abgeleitet) | ring | `ring` | 23 |
-| 13 | **Bohrungsfenster (Ergebnis)** (`bohrungsfenster`, borehole windows (result)) | ein Fenster | GroundTunnel (abgeleitet) | statisch | `fenster_id` | 12 |
+| 12 | **Ringtabelle (Ergebnis)** (`ringtabelle`, ring table (result)) | ein Ring | GroundTunnel (abgeleitet) | ring | `ring` | 35 |
+| 13 | **Bohrungsfenster (Ergebnis)** (`bohrungsfenster`, borehole windows (result)) | ein Fenster | GroundTunnel (abgeleitet) | statisch | `fenster_id` | 24 |
 
 ## 3. Größen (predefined variables)
 
@@ -110,19 +111,19 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | `vortrieb_station_ende` | Station am Ziel | end chainage | zahl | m | -10000 … 1e+06 | vorgabe | kontext | projekt |
 | `ring_erster` | Erste Ringnummer | first ring number | ganzzahl | — | -1000 … 100000 | vorgabe | kontext | projekt |
 | `ring_anzahl` | Anzahl der Ringe | number of rings | ganzzahl | — | 1 … 100000 | vorgabe | kontext | projekt |
-| `station` | Station | chainage | zahl | m | -10000 … 1e+06 | beobachtung | schluessel | trasse, laengsschnitt, bohrungen, tbm_sensoren, ringbau, ortsbrust |
-| `rechtswert` | Rechtswert | easting | zahl | m | 0 … 1e+08 | beobachtung; trasse: vorgabe | kontext | trasse, ringbau, bohrungen |
-| `hochwert` | Hochwert | northing | zahl | m | 0 … 1e+08 | beobachtung; trasse: vorgabe | kontext | trasse, ringbau, bohrungen |
-| `hoehe` | Höhe der Gradiente | alignment elevation | zahl | m | -1000 … 5000 | beobachtung; trasse: vorgabe | kontext | trasse, ringbau |
+| `station` | Station | chainage | zahl | m | -10000 … 1e+06 | beobachtung | schluessel | trasse, laengsschnitt, bohrungen, tbm_sensoren, ringbau, ortsbrust, bohrungsfenster |
+| `rechtswert` | Rechtswert | easting | zahl | m | 0 … 1e+08 | beobachtung; trasse: vorgabe | kontext | trasse, ringbau, bohrungen, ringtabelle |
+| `hochwert` | Hochwert | northing | zahl | m | 0 … 1e+08 | beobachtung; trasse: vorgabe | kontext | trasse, ringbau, bohrungen, ringtabelle |
+| `hoehe` | Höhe der Gradiente | alignment elevation | zahl | m | -1000 … 5000 | beobachtung; trasse: vorgabe | kontext | trasse, ringbau, ringtabelle |
 | `gelaende_hoehe` | Geländehöhe | ground surface elevation | zahl | m | -1000 … 5000 | beobachtung | kontext | laengsschnitt |
-| `achse_hoehe` | Höhe der Tunnelachse | tunnel axis elevation | zahl | m | -1000 … 5000 | vorgabe | kontext | laengsschnitt |
+| `achse_hoehe` | Höhe der Tunnelachse | tunnel axis elevation | zahl | m | -1000 … 5000 | vorgabe | kontext | laengsschnitt, ringtabelle |
 | `firste_hoehe` | Höhe der Firste | crown elevation | zahl | m | -1000 … 5000 | vorgabe | kontext | laengsschnitt |
 | `sohle_hoehe` | Höhe der Sohle | invert elevation | zahl | m | -1000 … 5000 | vorgabe | kontext | laengsschnitt |
 | `grundwasser_hoehe` | Grundwasserstand | groundwater level | zahl | m | -1000 … 5000 | prognose | kontext | laengsschnitt |
 | `schichtbasis` | Unterkante der Schicht | layer base | zahl (mehrfach) | m | -1000 … 5000 | prognose | kontext | laengsschnitt |
 | `bohrung_id` | Bohrung | borehole | text | — | — | beobachtung | schluessel | bohrungen, bohrprofile, sondierungen, bohrungsfenster |
 | `datum` | Datum | date | datum | — | — | beobachtung | schluessel | bohrungen, schichtberichte, ortsbrust |
-| `versatz` | Seitlicher Versatz zur Achse | lateral offset | zahl | m | -1000 … 1000 | beobachtung | kontext | bohrungen |
+| `versatz` | Seitlicher Versatz zur Achse | lateral offset | zahl | m | -1000 … 1000 | beobachtung; ringtabelle: interpretation | kontext | bohrungen, ringtabelle, bohrungsfenster |
 | `gok_hoehe` | Ansatzhöhe | ground level at borehole | zahl | m | -1000 … 5000 | beobachtung | kontext | bohrungen |
 | `endteufe` | Endteufe | final depth | zahl | m | 0 … 2000 | beobachtung | kontext | bohrungen |
 | `aufschlussart` | Art des Aufschlusses | type of investigation | kategorie: `kernbohrung`, `rammkernbohrung`, `drucksondierung`, `rammsondierung`, `schurf`, `sonstige` | — | — | beobachtung | kontext | bohrungen, sondierungen |
@@ -139,14 +140,14 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | `bodengruppe` | Bodengruppe DIN 18196 | soil group DIN 18196 | text | — | — | interpretation | kontext | bohrprofile |
 | `zeit` | Zeitstempel | timestamp | zeit | — | — | beobachtung | schluessel | tbm_sensoren, ortsbrust |
 | `ring` | Ringnummer | ring number | ganzzahl | — | 0 … 100000 | beobachtung | schluessel | tbm_sensoren, ringbau, ortsbrust, ringtabelle |
-| `vortriebsgeschwindigkeit` | Vortriebsgeschwindigkeit | advance rate | zahl | mm/min | 0 … 300 | beobachtung | antwort (ist) | tbm_sensoren |
-| `penetration` | Penetration | penetration per revolution | zahl | mm/U | 0 … 100 | beobachtung | antwort | tbm_sensoren |
-| `schneidraddrehzahl` | Schneidraddrehzahl | cutterhead speed | zahl | U/min | 0 … 20 | beobachtung | sollwert (ist) | tbm_sensoren |
-| `schneidraddrehmoment` | Schneidraddrehmoment | cutterhead torque | zahl | MNm | 0 … 100 | beobachtung | antwort | tbm_sensoren |
-| `vorschubkraft` | Gesamtvorschubkraft | total thrust force | zahl | kN | 0 … 300000 | beobachtung | antwort | tbm_sensoren |
+| `vortriebsgeschwindigkeit` | Vortriebsgeschwindigkeit | advance rate | zahl | mm/min | 0 … 300 | beobachtung | antwort (ist) | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `penetration` | Penetration | penetration per revolution | zahl | mm/U | 0 … 100 | beobachtung | antwort | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `schneidraddrehzahl` | Schneidraddrehzahl | cutterhead speed | zahl | U/min | 0 … 20 | beobachtung | sollwert (ist) | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `schneidraddrehmoment` | Schneidraddrehmoment | cutterhead torque | zahl | MNm | 0 … 100 | beobachtung | antwort | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `vorschubkraft` | Gesamtvorschubkraft | total thrust force | zahl | kN | 0 … 300000 | beobachtung | antwort | tbm_sensoren, ringtabelle, bohrungsfenster |
 | `pressendruck` | Pressendruck | thrust cylinder pressure | zahl (mehrfach) | bar | 0 … 700 | beobachtung | antwort | tbm_sensoren |
 | `pressenweg` | Pressenweg | thrust cylinder stroke | zahl (mehrfach) | mm | 0 … 4000 | beobachtung | kontext | tbm_sensoren |
-| `stuetzdruck` | Stützdruck | face support pressure | zahl (mehrfach) | bar | 0 … 15 | beobachtung | sollwert (ist) | tbm_sensoren |
+| `stuetzdruck` | Stützdruck | face support pressure | zahl (mehrfach) | bar | 0 … 15 | beobachtung | sollwert (ist) | tbm_sensoren, ringtabelle, bohrungsfenster |
 | `schneckendrehzahl` | Schneckendrehzahl | screw conveyor speed | zahl | U/min | 0 … 40 | beobachtung | sollwert | tbm_sensoren |
 | `schneckendrehmoment` | Schneckendrehmoment | screw conveyor torque | zahl | kNm | 0 … 2000 | beobachtung | antwort | tbm_sensoren |
 | `schaum_fir` | Schauminjektionsrate (FIR) | foam injection ratio | zahl | % | 0 … 300 | beobachtung | sollwert | tbm_sensoren |
@@ -208,6 +209,11 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | `halbbreite` | Halbe Fensterbreite | window half-width | zahl | m | 0 … 100 | vorgabe | schluessel | bohrungsfenster |
 | `ringe_gueltig` | Gültige Ringe im Fenster | valid rings in the window | ganzzahl | — | 0 … 100000 | interpretation | qualitaet | bohrungsfenster |
 | `ausschluss` | Ausschlussgrund | exclusion reason | text | — | — | interpretation | qualitaet | bohrungsfenster |
+| `station_ring` | Station des Rings | ring chainage | zahl | m | -10000 … 1e+06 | interpretation | schluessel | ringtabelle |
+| `station_unsicher` | Unsicherheit der Station | chainage uncertainty | zahl | m | 0 … 10000 | interpretation | qualitaet | bohrungsfenster |
+| `ringe` | Ringe im Fenster | rings in the window | text | — | — | interpretation | kontext | bohrungsfenster |
+| `versatz_bekannt` | Versatz bekannt | offset known | kategorie: `ja`, `nein` | — | — | interpretation | qualitaet | bohrungsfenster |
+| `laengsschnitt_einheit` | Schicht des Längsschnitts an der Bohrung | layer of the section at the borehole | text | — | — | prognose | label | bohrungsfenster |
 
 Types: `zahl` (number, needs dimension, unit, range), `ganzzahl` (integer), `zeit` (timestamp), `datum` (date),
 `text`, `kategorie` (one of the listed values; each value has aliases, e.g. *Bohren*, *Boring* → `vortrieb`).
@@ -224,7 +230,9 @@ The ranges are **plausibility bounds**, not design values: a value outside is ma
    same unit (`m³` = `m3`) never has two factors.
 4. **A name leads to exactly one Größe within a Thema** (id, name, English name, aliases, compared without case,
    umlauts or punctuation). Otherwise a mapping proposal would be a guess. Names whose meaning changes from export to
-   export (`X`, `Y`, `Druck`) are therefore **not** aliases: the user picks them.
+   export (`X`, `Y`, `Druck`) are therefore **not** aliases: the user picks them. A result Thema (Ringtabelle, Bohrungsfenster) is never read
+   from a file and has no proposal; its columns are named by the id, so the rule does not apply there (0.4.0: the
+   height of the ring and of the axis both answer to *Gradiente*).
 5. A value name of a `kategorie` leads to exactly one value.
 6. A Thema with tables has at least one Größe.
 7. `klasse_thema` names only Themen of its Größe; `soll_ist` only on numbers.
@@ -253,5 +261,6 @@ aliases that are unambiguous (rule 4), the Themen, its class and its role.
 | 0.2.1 | 2026-12-05 | Bohrungen: a head table with Ansatzhöhe but no position is accepted (`bohrung_id` + `gok_hoehe`); the station then comes from another entry of the same borehole, e.g. the Längsschnitt labels ([07 §2](07_ring_table_and_windows.md)) |
 | 0.2.2 | 2026-12-06 | Bohrungen also from a Lageplan as PDF (format `pdf`): station and offset of each borehole symbol from the stationing of the axis ([06 §2.5](06_project_section_and_model.md)) |
 | 0.3.0 | 2026-12-06 | New Thema **Sondierungen** (`tiefe`, `spitzenwiderstand`, `mantelreibung`, `reibungsverhaeltnis`, `schlagzahl_n10`, `aufschlussart`; position and Ansatzhöhe from `bohrungen` under the same `bohrung_id`); dimension `schlagzahl`; units MN/m², kN/m²; results `sondierung_naechste`, `abstand_sondierung`, `spitzenwiderstand_ortsbrust`, `sondierungen_kontext` ([07 §5](07_ring_table_and_windows.md)) |
+| 0.4.0 | 2026-12-08 | The result tables are a full contract for GroundML: new Größen `station_ring` (ringtabelle), `station_unsicher`, `ringe`, `versatz_bekannt`, `laengsschnitt_einheit` (bohrungsfenster); the position (`rechtswert`, `hochwert`, `hoehe`, `achse_hoehe`, `versatz`; the offset of a ring is an interpretation) and the machine values (`vortriebsgeschwindigkeit`, `penetration`, `schneidraddrehzahl`, `schneidraddrehmoment`, `vorschubkraft`, `stuetzdruck` as `_median`/`_iqr`) now belong to the Themen `ringtabelle` and `bohrungsfenster`; `station` and `versatz` to `bohrungsfenster`. Rule 4 is not applied to result Themen. A test checks that every column of both tables is a Größe of its Thema ([07](07_ring_table_and_windows.md)) |
 
 Propose a change in a pull request; the check and the tests must pass.

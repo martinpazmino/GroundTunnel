@@ -99,11 +99,15 @@ Only supported values are filled: coordinates with an EPSG, a Station set in the
 units; an empty field is completed by GroundTunnel's own Lageplan or Längsschnitt under the same Kennung. How
 GroundTunnel takes the tables over is [02 §9](02_inputs_by_thema.md#9-baugrundmodell-from-ground-model).
 
-**Built between GroundTunnel and GroundML (GT24).** GroundML ([martinpazmino/GroundML](https://github.com/martinpazmino/GroundML))
-is an add-on for Orange Data Mining, a desktop program, so there is no page to open with `?pkg=`: GroundTunnel writes
-the package as a folder (`python -m groundtunnel paket-ml --ziel <ordner>`) or a ZIP (*Paket für GroundML* in the
-*Auswertung*, `GET /api/paket/ground-ml`), which GroundML opens in its widget *Ground-Paket* or with
-`python -m groundml lernen <paket>`. Its content is §5. Step 4 waits for GroundTwin (roadmap in
+**Built between GroundTunnel and GroundML (GT24, GT25).** GroundML ([martinpazmino/GroundML](https://github.com/martinpazmino/GroundML))
+has a page in the style of Orange Data Mining (port 8700) besides its Orange add-on. *Weiter in GroundML* in the
+*Auswertung* (`POST /api/paket/ground-ml/weitergeben`) keeps the package for one hour under a random token in memory
+(`/paket/<token>/…`, no password, CORS, the eight newest) and opens `<GroundML>/?pkg=<URL of the manifest>`; GroundML's
+page fetches the files and its inherited packages in the browser, as GroundTunnel does with GroundModel's. The address
+of GroundML comes from `GROUNDTUNNEL_GROUNDML` (default `http://localhost:8700`). For Orange on the desktop the same
+package goes as a folder (`python -m groundtunnel paket-ml --ziel <ordner>`) or a ZIP (*Paket (ZIP)*,
+`GET /api/paket/ground-ml`), opened in the widget *Ground-Paket* or with `python -m groundml lernen <paket>`. Its
+content is §5. Step 4 waits for GroundTwin (roadmap in
 [01 §5](01_ground_family.md)).
 
 ## 5. What GroundTunnel puts in its package

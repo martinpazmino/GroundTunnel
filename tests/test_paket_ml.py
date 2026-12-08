@@ -109,3 +109,52 @@ def test_kommandozeile(gerechnet, tmp_path, capsys):
                                            ("Straße_A.1", "strasse_a.1")])
 def test_projekt_kennung(code, kennung):
     assert paket_ml.projekt_kennung(code) == kennung
+
+
+# --- Weiter in GroundML (GT25): Paket eine Stunde unter einem Token, die Seite von GroundML holt es mit ?pkg= ---------
+def test_weitergeben_gibt_pkg_adresse_und_dateien_mit_cors(gerechnet, monkeypatch):
+    monkeypatch.setenv("GROUNDTUNNEL_GROUNDML", "http://groundml.test:8700/")
+    c = TestClient(app_bauen(gerechnet.wurzel))
+    u = c.post("/api/paket/ground-ml/weitergeben").json()
+    assert u["groundml"] == "http://groundml.test:8700" and u["ziel"].startswith("http://groundml.test:8700/?pkg=http%3A%2F%2F")
+    assert u["pkg"].endswith(f"/paket/{u['token']}/ground-package.json") and len(u["token"]) >= 30
+    pfad = u["pkg"].split("/", 3)[3]
+    r = c.get("/" + pfad)
+    assert r.status_code == 200 and r.headers["access-control-allow-origin"] == "*"
+    m = r.json()
+    assert m["next"] == "ground-ml" and m["inherits"][0]["manifest"] == "geerbt/ground-model/ground-package.json"
+    # jede Datei des Manifests und das Erbe sind abholbar, relativ zum Manifest
+    for f in m["files"]:
+        assert c.get(f"/paket/{u['token']}/{f['path']}").status_code == 200, f["path"]
+    assert c.get(f"/paket/{u['token']}/geerbt/ground-model/herkunft.json").json()["bohrungen"]["B2"]["geprueft"] is False
+    assert c.get(f"/paket/{u['token']}/../projekt.json").status_code == 404
+    assert c.get("/paket/falsch/ground-package.json").status_code == 404
+    assert c.get("/api/info").json()["groundml"] == "http://groundml.test:8700"
+
+
+def test_uebergabe_laeuft_ab_und_haelt_hoechstens_acht(gerechnet, monkeypatch):
+    u = paket_ml.Uebergaben()
+    erste = u.anlegen(gerechnet)["token"]
+    assert u.datei(erste, "ground-package.json")
+    jetzt = paket_ml.time.time()
+    monkeypatch.setattr(paket_ml.time, "time", lambda: jetzt + paket_ml.UEBERGABE_S + 1)
+    with pytest.raises(KeyError, match="abgelaufen"):
+        u.datei(erste, "ground-package.json")
+    monkeypatch.setattr(paket_ml.time, "time", lambda: jetzt)
+    tokens = [u.anlegen(gerechnet)["token"] for _ in range(paket_ml.UEBERGABEN_MAX + 1)]
+    with pytest.raises(KeyError):
+        u.datei(tokens[0], "ground-package.json")                 # das aelteste ist verdraengt
+    assert u.datei(tokens[-1], "ground-package.json")
+
+
+def test_uebergabe_ohne_passwort_api_mit(gerechnet, monkeypatch):
+    monkeypatch.setenv("GROUNDTUNNEL_PASSWORT", "geheim-im-test")
+    c = TestClient(app_bauen(gerechnet.wurzel))
+    assert c.post("/api/paket/ground-ml/weitergeben").status_code == 401
+    u = c.post("/api/paket/ground-ml/weitergeben", auth=("groundtunnel", "geheim-im-test")).json()
+    assert c.get(f"/paket/{u['token']}/ground-package.json").status_code == 200     # das Token ist der Zugang
+
+
+def test_weitergeben_ohne_lauf_409(tmp_path):
+    r = TestClient(app_bauen(tmp_path / "leer")).post("/api/paket/ground-ml/weitergeben")
+    assert r.status_code == 409 and "erst auswerten" in r.json()["detail"]

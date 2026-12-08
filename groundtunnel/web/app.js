@@ -133,8 +133,9 @@ function familie() {
       title: pakete.length ? `Zurück zum Projekt ${pakete[pakete.length - 1].projekt} in GroundModel` : "GroundModel: Baugrundmodell aus dem Gutachten" },
       "⛰ ", el("span", { klasse: "familie-name", text: "GroundModel" }), " ↗"),
     el("span", { klasse: "familie-app aktiv", title: "Vortrieb entlang der Achse (diese App)" }, "⛏ ", el("span", { klasse: "familie-name", text: "GroundTunnel" })),
-    el("a", { klasse: "familie-app", href: "#ringtabelle", title: "GroundML (Add-on für Orange Data Mining): das Paket steht in der Auswertung" },
-      "◆ ", el("span", { klasse: "familie-name", text: "GroundML" }), " →"));
+    el("a", { klasse: "familie-app", href: (zustand.info && zustand.info.groundml) || "http://localhost:8700", target: "_blank", rel: "noopener",
+      title: "GroundML: Baugrund aus Maschinendaten (das Paket: Auswertung → Weiter in GroundML)" },
+      "◆ ", el("span", { klasse: "familie-name", text: "GroundML" }), " ↗"));
 }
 
 // ---- Thema -------------------------------------------------------------------------------------------------

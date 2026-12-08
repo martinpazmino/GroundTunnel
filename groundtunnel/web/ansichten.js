@@ -490,8 +490,22 @@ function auswertungBlock() {
       el("a", { klasse: "knopf zweit", href: "#modell", text: "3D-Modell ansehen" })));
     inhalt.append(el("div", { klasse: "block familie-block" },
       el("h3", { text: "Weiter in GroundML" }),
-      el("p", { klasse: "leise", text: "Paket aus diesem Lauf: Ringtabelle, Bohrungsfenster, Bericht und das Paket aus GroundModel (Prüfstand der Bohrungen). GroundML ist ein Add-on für Orange Data Mining: das ZIP im Widget Ground-Paket öffnen (ZIP …) oder python -m groundml lernen <zip>." }),
-      el("div", { klasse: "leiste" }, el("a", { klasse: "knopf", href: "/api/paket/ground-ml", download: "", text: "◆ Paket für GroundML (ZIP)" }))));
+      el("p", { klasse: "leise", text: "Paket aus diesem Lauf: Ringtabelle, Bohrungsfenster, Bericht und das Paket aus GroundModel (Prüfstand der Bohrungen). »Weiter in GroundML« öffnet die Seite von GroundML mit dem Paket (eine Stunde abholbar); das ZIP geht auch in Orange (Widget Ground-Paket) oder an python -m groundml lernen." }),
+      el("div", { klasse: "leiste" },
+        el("button", { klasse: "knopf", type: "button", text: "◆ Weiter in GroundML", onclick: async (ev) => {
+          const knopf = ev.currentTarget;
+          const fenster = window.open("about:blank", "_blank");     // sofort, sonst blockt der Browser das Fenster
+          knopf.disabled = true;
+          try {
+            const u = await api("/api/paket/ground-ml/weitergeben", { method: "POST" });
+            if (fenster) { fenster.opener = null; fenster.location.href = u.ziel; } else location.href = u.ziel;
+          } catch (e) {
+            if (fenster) fenster.close();
+            inhalt.append(el("p", { klasse: "hinweis", text: "⚑ " + (e.befunde || [e.message]).join("; ") }));
+          }
+          knopf.disabled = false;
+        } }),
+        el("a", { klasse: "knopf zweit", href: "/api/paket/ground-ml", download: "", text: "Paket (ZIP)" }))));
     if (r.ansicht) {
       const an = r.ansicht;
       inhalt.append(el("h3", { text: "Längsschnitt (überhöht): Schichten, Tunnel, Bohrungen, Fenster" }), laengsschnittSvg(an), legende(an.farben));

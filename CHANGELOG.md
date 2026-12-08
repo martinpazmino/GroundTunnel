@@ -8,6 +8,9 @@
   the Ground Model packages the run took tables from as `inherits` with their files and `herkunft.json`. Built beside
   the target and moved into place after the check; 409 / exit code 2 before the first run or into a folder that is not
   empty. The family switch in the header names GroundML.
+- **Weiter in GroundML** (GT25): `POST /api/paket/ground-ml/weitergeben` keeps the package one hour under a token
+  (`/paket/<token>/…`, no password, CORS) and the button opens GroundML's page with `?pkg=`; `GROUNDTUNNEL_GROUNDML`
+  (default `http://localhost:8700`); the family switch links GroundML.
 - **Data Dictionary 0.4.0** ([docs/03 §5](docs/03_data_dictionary.md)): the Ringtabelle and the Bohrungsfenster are a
   full contract for GroundML. New Größen `station_ring`, `station_unsicher`, `ringe`, `versatz_bekannt`,
   `laengsschnitt_einheit`; position and machine values belong to both result Themen; rule 4 (one name, one Größe) only

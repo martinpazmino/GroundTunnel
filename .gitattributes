@@ -1,0 +1,3 @@
+# Das Beispiel (docs/08) ist mit sha256 im Manifest festgehalten: Git darf seine Zeilenenden nie umwandeln
+# (unter Windows mit core.autocrlf wurden die Pakete sonst ungueltig). Hausregel in tests/test_hausregeln.py.
+beispiel/** -text

@@ -61,6 +61,25 @@ def test_keine_projektdaten_im_repository():
     assert projektdaten(dateien_im_repo(), beispiel_dateien()) == []
 
 
+def umgewandelt(check_attr: str) -> list[str]:
+    """Dateien, deren Zeilenenden Git umwandeln duerfte (Ausgabe von git check-attr text)."""
+    return [z.rsplit(": text: ", 1)[0] for z in check_attr.splitlines() if not z.endswith(": text: unset")]
+
+
+def test_beispiel_ohne_zeilenumwandlung():
+    """Die Dateien des Beispiels stehen mit sha256 im Manifest; mit core.autocrlf (Windows) wandelte Git ihre
+    Zeilenenden um, und das Paket war ungueltig. .gitattributes muss text fuer jede abschalten."""
+    dateien = [d for d in dateien_im_repo() if d.startswith("beispiel/")]
+    aus = subprocess.run(["git", "check-attr", "text", "--", *dateien], cwd=WURZEL, capture_output=True, text=True,
+                         check=True).stdout
+    assert dateien and umgewandelt(aus) == []
+
+
+def test_zeilenumwandlung_pruefung_greift():
+    assert umgewandelt("beispiel/a.json: text: unset\nbeispiel/b.csv: text: unspecified\nc.md: text: set\n") == [
+        "beispiel/b.csv", "c.md"]
+
+
 def test_projektdaten_pruefung_greift():
     assert projektdaten(["a/vortrieb.XLSX", "b/schicht.csv", "c/ringe.parquet", "docs/x.md"]) == [
         "a/vortrieb.XLSX", "b/schicht.csv", "c/ringe.parquet"]

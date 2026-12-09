@@ -172,7 +172,7 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
         if z == "leer":
             try:
                 bsp.anlegen(ap.wurzel, w)
-            except FileNotFoundError as e:
+            except (FileNotFoundError, ValueError) as e:
                 raise _fehler(str(e), 500) from e
         return {"beispiel": bsp.KENNUNG, "angelegt": z == "leer", "zustand": bsp.zustand(ap.wurzel)}
 

@@ -1,0 +1,54 @@
+bohrung_id,tiefe_von,tiefe_bis,schicht_bezeichnung,homogenbereich,bodenklasse
+BK 1,0.0,2.0,"Auffüllung: Sand, schluffig, mit Ziegelresten, locker",Auffuellung,Auffuellung
+BK 1,2.0,25.32,"Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest",Geschiebemergel,Geschiebemergel
+BK 1,25.32,32.0,"Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht",Sand,Sand
+BK 2,0.0,2.0,"Auffüllung: Sand, schluffig, mit Ziegelresten, locker",Auffuellung,Auffuellung
+BK 2,2.0,26.38,"Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest",Geschiebemergel,Geschiebemergel
+BK 2,26.38,32.0,"Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht",Sand,Sand
+BK 3,0.0,2.0,"Auffüllung: Sand, schluffig, mit Ziegelresten, locker",Auffuellung,Auffuellung
+BK 3,2.0,23.28,"Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest",Geschiebemergel,Geschiebemergel
+BK 3,23.28,32.0,"Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht",Sand,Sand
+BK 4,0.0,2.0,"Auffüllung: Sand, schluffig, mit Ziegelresten, locker",Auffuellung,Auffuellung
+BK 4,2.0,14.44,"Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest",Geschiebemergel,Geschiebemergel
+BK 4,14.44,32.0,"Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht",Sand,Sand
+BK 5,0.0,2.0,"Auffüllung: Sand, schluffig, mit Ziegelresten, locker",Auffuellung,Auffuellung
+BK 5,2.0,14.06,"Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest",Geschiebemergel,Geschiebemergel
+BK 5,14.06,32.0,"Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht",Sand,Sand
+BK 6,0.0,2.0,"Auffüllung: Sand, schluffig, mit Ziegelresten, locker",Auffuellung,Auffuellung
+BK 6,2.0,15.95,"Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest",Geschiebemergel,Geschiebemergel
+BK 6,15.95,32.0,"Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht",Sand,Sand
+BK 7,0.0,2.0,"Auffüllung: Sand, schluffig, mit Ziegelresten, locker",Auffuellung,Auffuellung
+BK 7,2.0,16.17,"Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest",Geschiebemergel,Geschiebemergel
+BK 7,16.17,28.96,"Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht",Sand,Sand
+BK 7,28.96,32.0,"Beckenton (Bänderton): Ton und Schluff in Wechsellagerung, steif",Baenderton,Baenderton
+BK 8,0.0,2.0,"Auffüllung: Sand, schluffig, mit Ziegelresten, locker",Auffuellung,Auffuellung
+BK 8,2.0,12.03,"Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest",Geschiebemergel,Geschiebemergel
+BK 8,12.03,20.76,"Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht",Sand,Sand
+BK 8,20.76,32.0,"Beckenton (Bänderton): Ton und Schluff in Wechsellagerung, steif",Baenderton,Baenderton
+BK 9,0.0,2.0,"Auffüllung: Sand, schluffig, mit Ziegelresten, locker",Auffuellung,Auffuellung
+BK 9,2.0,10.24,"Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest",Geschiebemergel,Geschiebemergel
+BK 9,10.24,19.03,"Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht",Sand,Sand
+BK 9,19.03,32.0,"Beckenton (Bänderton): Ton und Schluff in Wechsellagerung, steif",Baenderton,Baenderton
+BK 10,0.0,2.0,"Auffüllung: Sand, schluffig, mit Ziegelresten, locker",Auffuellung,Auffuellung
+BK 10,2.0,11.69,"Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest",Geschiebemergel,Geschiebemergel
+BK 10,11.69,31.58,"Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht",Sand,Sand
+BK 10,31.58,32.0,"Beckenton (Bänderton): Ton und Schluff in Wechsellagerung, steif",Baenderton,Baenderton
+BK 11,0.0,2.0,"Auffüllung: Sand, schluffig, mit Ziegelresten, locker",Auffuellung,Auffuellung
+BK 11,2.0,12.09,"Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest",Geschiebemergel,Geschiebemergel
+BK 11,12.09,32.0,"Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht",Sand,Sand
+BK 12,0.0,2.0,"Auffüllung: Sand, schluffig, mit Ziegelresten, locker",Auffuellung,Auffuellung
+BK 12,2.0,10.62,"Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest",Geschiebemergel,Geschiebemergel
+BK 12,10.62,32.0,"Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht",Sand,Sand
+BK 13,0.0,2.0,"Auffüllung: Sand, schluffig, mit Ziegelresten, locker",Auffuellung,Auffuellung
+BK 13,2.0,12.94,"Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest",Geschiebemergel,Geschiebemergel
+BK 13,12.94,31.57,"Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht",Sand,Sand
+BK 13,31.57,32.0,"Beckenton (Bänderton): Ton und Schluff in Wechsellagerung, steif",Baenderton,Baenderton
+BK 14,0.0,2.0,"Auffüllung: Sand, schluffig, mit Ziegelresten, locker",Auffuellung,Auffuellung
+BK 14,2.0,25.83,"Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest, mit Sandlagen",Geschiebemergel,Geschiebemergel
+BK 14,25.83,32.0,"Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht",Sand,Sand
+BK 15,0.0,2.0,"Auffüllung: Sand, schluffig, mit Ziegelresten, locker",Auffuellung,Auffuellung
+BK 15,2.0,27.89,"Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest, mit Sandlagen",Geschiebemergel,Geschiebemergel
+BK 15,27.89,32.0,"Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht",Sand,Sand
+BK 16,0.0,2.0,"Auffüllung: Sand, schluffig, mit Ziegelresten, locker",Auffuellung,Auffuellung
+BK 16,2.0,29.83,"Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest",Geschiebemergel,Geschiebemergel
+BK 16,29.83,32.0,"Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht",Sand,Sand

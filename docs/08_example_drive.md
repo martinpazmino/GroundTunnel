@@ -48,6 +48,8 @@ checks the contracts between them: building it found that GroundModel writes soi
 as `bodenklasse` (fixed in dictionary 0.4.1) and that GroundML read the face shares as fractions where the package
 holds percent (fixed in GroundML 0.5.0).
 
+Its tables are the only data files the repository may hold: the house rule (GT7) accepts a CSV or Parquet file only under `beispiel/` and only with the sha256 listed in the example's manifest; any other file fails the check.
+
 ## 3 Seeing it
 
 | App | How |

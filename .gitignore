@@ -35,3 +35,8 @@ Thumbs.db
 
 # Node (Werkzeug .frag): Pakete nie versionieren
 node_modules/
+
+# Das erfundene Beispiel der Ground Family (GT27) gehoert ins Repository; jede Datei steht mit sha256 in seinem
+# Manifest, und die Hausregel GT7 laesst nur diese Dateien zu (tests/test_hausregeln.py)
+!beispiel/**/*.csv
+!beispiel/**/*.parquet

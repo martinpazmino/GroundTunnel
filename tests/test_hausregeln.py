@@ -5,6 +5,8 @@ Jede Regel prueft das Repository und zeigt an einem schlechten Beispiel, dass si
 from __future__ import annotations
 
 import ast
+import hashlib
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -31,17 +33,41 @@ def python_dateien() -> list[Path]:
 DATENENDUNGEN = {".xlsx", ".xlsm", ".xls", ".csv", ".parquet", ".feather", ".pdf"}
 
 
-def projektdaten(dateien: list[str]) -> list[str]:
-    return [d for d in dateien if Path(d).suffix.lower() in DATENENDUNGEN]
+# Einzige Ausnahme: die Dateien des erfundenen Beispielvortriebs (GT27) unter beispiel/, jede mit ihrer sha256 im
+# Manifest des Beispiels (dem Manifest, das die App beim Lesen prueft). Eine andere Datei, auch unter beispiel/, oder
+# eine geaenderte ist ein Fund.
+def beispiel_dateien(wurzel: Path = WURZEL) -> dict[str, str]:
+    out = {}
+    for m in sorted((wurzel / "beispiel").rglob("ground-package.json")):
+        d = json.loads(m.read_text(encoding="utf-8"))
+        if d.get("project") != "beispielvortrieb":
+            continue
+        for f in d.get("files", []):
+            out[(m.parent / f["path"]).relative_to(wurzel).as_posix()] = f["sha256"]
+    return out
+
+
+def _sha(d: str) -> str:
+    return hashlib.sha256((WURZEL / d).read_bytes()).hexdigest()
+
+
+def projektdaten(dateien: list[str], beispiel: dict[str, str] | None = None, sha=_sha) -> list[str]:
+    beispiel = beispiel or {}
+    return [d for d in dateien if Path(d).suffix.lower() in DATENENDUNGEN
+            and not (d.startswith("beispiel/") and d in beispiel and sha(d) == beispiel[d])]
 
 
 def test_keine_projektdaten_im_repository():
-    assert projektdaten(dateien_im_repo()) == []
+    assert projektdaten(dateien_im_repo(), beispiel_dateien()) == []
 
 
 def test_projektdaten_pruefung_greift():
     assert projektdaten(["a/vortrieb.XLSX", "b/schicht.csv", "c/ringe.parquet", "docs/x.md"]) == [
         "a/vortrieb.XLSX", "b/schicht.csv", "c/ringe.parquet"]
+    # unter beispiel/ nur, was das Manifest mit derselben sha256 nennt
+    erlaubt = {"beispiel/p/a.csv": "aa", "beispiel/p/b.csv": "bb", "x/c.csv": "aa"}
+    assert projektdaten(["beispiel/p/a.csv", "beispiel/p/b.csv", "beispiel/p/neu.csv", "x/c.csv"], erlaubt,
+                        sha=lambda d: "aa") == ["beispiel/p/b.csv", "beispiel/p/neu.csv", "x/c.csv"]
 
 
 # GT9: nichts still verschlucken. Ein except ohne Typ oder mit leerem Rumpf versteckt einen Fehler.

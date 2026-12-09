@@ -1,12 +1,12 @@
 ---
-title: "03 Data Dictionary (ground-dict 0.4)"
-date: 2026-12-08
+title: "03 Data Dictionary (ground-dict 0.5)"
+date: 2026-12-09
 tags: [data-dictionary, contract, units, keys]
 aliases: [Data Dictionary, ground-dict, Woerterbuch]
 status: accepted
 ---
 
-# 03 Data Dictionary (ground-dict 0.4)
+# 03 Data Dictionary (ground-dict 0.5)
 
 Up: [Index](README.md) · Related: [01 Ground Family](01_ground_family.md) · [04 Ground package](04_ground_package.md) ·
 [05 Decisions](05_decisions.md) · [Glossary](glossary.md)
@@ -77,8 +77,8 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | 9 | **Schichtberichte** (`schichtberichte`, shift logs) | eine Tätigkeit oder eine Schicht | Schicht- und Stillstandsberichte | ereignis | `datum` or `zeit_von` | 14 |
 | 10 | **Ortsbrustdokumentation** (`ortsbrust`, face mapping) | eine Aufnahme der Ortsbrust | Ortsbrustaufnahmen | ereignis | `ring` or `station` | 11 |
 | 11 | **Baugrundmodell** (`baugrundmodell`, ground model) | keine Tabelle | Ground Model (Paket) | statisch | — (package) | 0 |
-| 12 | **Ringtabelle (Ergebnis)** (`ringtabelle`, ring table (result)) | ein Ring | GroundTunnel (abgeleitet) | ring | `ring` | 35 |
-| 13 | **Bohrungsfenster (Ergebnis)** (`bohrungsfenster`, borehole windows (result)) | ein Fenster | GroundTunnel (abgeleitet) | statisch | `fenster_id` | 24 |
+| 12 | **Ringtabelle (Ergebnis)** (`ringtabelle`, ring table (result)) | ein Ring | GroundTunnel (abgeleitet) | ring | `ring` | 51 |
+| 13 | **Bohrungsfenster (Ergebnis)** (`bohrungsfenster`, borehole windows (result)) | ein Fenster | GroundTunnel (abgeleitet) | statisch | `fenster_id` | 42 |
 
 ## 3. Größen (predefined variables)
 
@@ -145,23 +145,23 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | `schneidraddrehzahl` | Schneidraddrehzahl | cutterhead speed | zahl | U/min | 0 … 20 | beobachtung | sollwert (ist) | tbm_sensoren, ringtabelle, bohrungsfenster |
 | `schneidraddrehmoment` | Schneidraddrehmoment | cutterhead torque | zahl | MNm | 0 … 100 | beobachtung | antwort | tbm_sensoren, ringtabelle, bohrungsfenster |
 | `vorschubkraft` | Gesamtvorschubkraft | total thrust force | zahl | kN | 0 … 300000 | beobachtung | antwort | tbm_sensoren, ringtabelle, bohrungsfenster |
-| `pressendruck` | Pressendruck | thrust cylinder pressure | zahl (mehrfach) | bar | 0 … 700 | beobachtung | antwort | tbm_sensoren |
-| `pressenweg` | Pressenweg | thrust cylinder stroke | zahl (mehrfach) | mm | 0 … 4000 | beobachtung | kontext | tbm_sensoren |
+| `pressendruck` | Pressendruck | thrust cylinder pressure | zahl (mehrfach) | bar | 0 … 700 | beobachtung | antwort | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `pressenweg` | Pressenweg | thrust cylinder stroke | zahl (mehrfach) | mm | 0 … 4000 | beobachtung | kontext | tbm_sensoren, ringtabelle, bohrungsfenster |
 | `stuetzdruck` | Stützdruck | face support pressure | zahl (mehrfach) | bar | 0 … 15 | beobachtung | sollwert (ist) | tbm_sensoren, ringtabelle, bohrungsfenster |
-| `schneckendrehzahl` | Schneckendrehzahl | screw conveyor speed | zahl | U/min | 0 … 40 | beobachtung | sollwert | tbm_sensoren |
-| `schneckendrehmoment` | Schneckendrehmoment | screw conveyor torque | zahl | kNm | 0 … 2000 | beobachtung | antwort | tbm_sensoren |
-| `schaum_fir` | Schauminjektionsrate (FIR) | foam injection ratio | zahl | % | 0 … 300 | beobachtung | sollwert | tbm_sensoren |
-| `schaum_fer` | Schaumexpansionsrate (FER) | foam expansion ratio | zahl | - | 1 … 40 | beobachtung | sollwert | tbm_sensoren |
-| `schaum_cf` | Tensidkonzentration (cf) | surfactant concentration | zahl | % | 0 … 10 | beobachtung | sollwert | tbm_sensoren |
-| `suspension_dichte_zulauf` | Dichte Zulauf | feed line density | zahl | t/m³ | 0.9 … 2.5 | beobachtung | sollwert | tbm_sensoren |
-| `suspension_dichte_ablauf` | Dichte Ablauf | discharge line density | zahl | t/m³ | 0.9 … 2.5 | beobachtung | antwort | tbm_sensoren |
-| `suspension_durchfluss_zulauf` | Durchfluss Zulauf | feed flow | zahl | m³/h | 0 … 5000 | beobachtung | sollwert | tbm_sensoren |
-| `suspension_durchfluss_ablauf` | Durchfluss Ablauf | discharge flow | zahl | m³/h | 0 … 5000 | beobachtung | antwort | tbm_sensoren |
-| `foerdermasse` | Abbaumasse | excavated mass | zahl | t | 0 … 10000 | beobachtung | antwort | tbm_sensoren, ringbau |
-| `ringspalt_verpressmenge` | Verpressmenge Ringspalt | annular grout volume | zahl | m³ | 0 … 100 | beobachtung | kontext | tbm_sensoren, ringbau |
-| `ringspalt_verpressdruck` | Verpressdruck Ringspalt | annular grout pressure | zahl (mehrfach) | bar | 0 … 20 | beobachtung | kontext | tbm_sensoren, ringbau |
-| `lageabweichung_horizontal` | Lageabweichung horizontal | horizontal deviation | zahl | mm | -2000 … 2000 | beobachtung | kontext | tbm_sensoren, ringbau |
-| `lageabweichung_vertikal` | Lageabweichung vertikal | vertical deviation | zahl | mm | -2000 … 2000 | beobachtung | kontext | tbm_sensoren, ringbau |
+| `schneckendrehzahl` | Schneckendrehzahl | screw conveyor speed | zahl | U/min | 0 … 40 | beobachtung | sollwert | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `schneckendrehmoment` | Schneckendrehmoment | screw conveyor torque | zahl | kNm | 0 … 2000 | beobachtung | antwort | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `schaum_fir` | Schauminjektionsrate (FIR) | foam injection ratio | zahl | % | 0 … 300 | beobachtung | sollwert | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `schaum_fer` | Schaumexpansionsrate (FER) | foam expansion ratio | zahl | - | 1 … 40 | beobachtung | sollwert | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `schaum_cf` | Tensidkonzentration (cf) | surfactant concentration | zahl | % | 0 … 10 | beobachtung | sollwert | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `suspension_dichte_zulauf` | Dichte Zulauf | feed line density | zahl | t/m³ | 0.9 … 2.5 | beobachtung | sollwert | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `suspension_dichte_ablauf` | Dichte Ablauf | discharge line density | zahl | t/m³ | 0.9 … 2.5 | beobachtung | antwort | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `suspension_durchfluss_zulauf` | Durchfluss Zulauf | feed flow | zahl | m³/h | 0 … 5000 | beobachtung | sollwert | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `suspension_durchfluss_ablauf` | Durchfluss Ablauf | discharge flow | zahl | m³/h | 0 … 5000 | beobachtung | antwort | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `foerdermasse` | Abbaumasse | excavated mass | zahl | t | 0 … 10000 | beobachtung | antwort | tbm_sensoren, ringbau, ringtabelle, bohrungsfenster |
+| `ringspalt_verpressmenge` | Verpressmenge Ringspalt | annular grout volume | zahl | m³ | 0 … 100 | beobachtung | kontext | tbm_sensoren, ringbau, ringtabelle, bohrungsfenster |
+| `ringspalt_verpressdruck` | Verpressdruck Ringspalt | annular grout pressure | zahl (mehrfach) | bar | 0 … 20 | beobachtung | kontext | tbm_sensoren, ringbau, ringtabelle, bohrungsfenster |
+| `lageabweichung_horizontal` | Lageabweichung horizontal | horizontal deviation | zahl | mm | -2000 … 2000 | beobachtung | kontext | tbm_sensoren, ringbau, ringtabelle, bohrungsfenster |
+| `lageabweichung_vertikal` | Lageabweichung vertikal | vertical deviation | zahl | mm | -2000 … 2000 | beobachtung | kontext | tbm_sensoren, ringbau, ringtabelle, bohrungsfenster |
 | `betriebsart` | Betriebsart | operating mode | kategorie: `vortrieb`, `ringbau`, `stillstand` | — | — | beobachtung | kontext | tbm_sensoren |
 | `vortrieb_beginn` | Beginn Vortrieb | excavation start | zeit | — | — | beobachtung | schluessel | ringbau, ringtabelle |
 | `vortrieb_ende` | Ende Vortrieb | excavation end | zeit | — | — | beobachtung | schluessel | ringbau, ringtabelle |
@@ -188,8 +188,8 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | `standfestigkeit` | Standfestigkeit der Ortsbrust | face stability | kategorie: `standfest`, `nachbruechig`, `instabil` | — | — | beobachtung | label | ortsbrust |
 | `foto` | Foto | photo | text | — | — | beobachtung | kontext | ortsbrust |
 | `station_schneidrad` | Station des Schneidrads | cutterhead chainage | zahl | m | -10000 … 1e+06 | interpretation | schluessel | ringtabelle |
-| `penetration_abgeleitet` | Penetration (abgeleitet) | penetration (derived) | zahl | mm/U | 0 … 100 | interpretation | antwort | ringtabelle |
-| `drehzahl_abgeleitet` | Schneidraddrehzahl (abgeleitet) | cutterhead speed (derived) | zahl | U/min | 0 … 20 | interpretation | sollwert | ringtabelle |
+| `penetration_abgeleitet` | Penetration (abgeleitet) | penetration (derived) | zahl | mm/U | 0 … 100 | interpretation | antwort | ringtabelle, bohrungsfenster |
+| `drehzahl_abgeleitet` | Schneidraddrehzahl (abgeleitet) | cutterhead speed (derived) | zahl | U/min | 0 … 20 | interpretation | sollwert | ringtabelle, bohrungsfenster |
 | `fpi` | Vorschubkraft je Penetration (FPI) | field penetration index | zahl | kN/(mm/U) | 0 … 100000 | interpretation | antwort | ringtabelle, bohrungsfenster |
 | `tpi` | Drehmoment je Penetration (TPI) | torque penetration index | zahl | kNm/(mm/U) | 0 … 100000 | interpretation | antwort | ringtabelle, bohrungsfenster |
 | `se_rot` | Spezifische Energie (Rotation) | rotational specific energy | zahl | MJ/m³ | 0 … 1000 | interpretation | antwort | ringtabelle, bohrungsfenster |
@@ -263,5 +263,6 @@ aliases that are unambiguous (rule 4), the Themen, its class and its role.
 | 0.3.0 | 2026-12-06 | New Thema **Sondierungen** (`tiefe`, `spitzenwiderstand`, `mantelreibung`, `reibungsverhaeltnis`, `schlagzahl_n10`, `aufschlussart`; position and Ansatzhöhe from `bohrungen` under the same `bohrung_id`); dimension `schlagzahl`; units MN/m², kN/m²; results `sondierung_naechste`, `abstand_sondierung`, `spitzenwiderstand_ortsbrust`, `sondierungen_kontext` ([07 §5](07_ring_table_and_windows.md)) |
 | 0.4.0 | 2026-12-08 | The result tables are a full contract for GroundML: new Größen `station_ring` (ringtabelle), `station_unsicher`, `ringe`, `versatz_bekannt`, `laengsschnitt_einheit` (bohrungsfenster); the position (`rechtswert`, `hochwert`, `hoehe`, `achse_hoehe`, `versatz`; the offset of a ring is an interpretation) and the machine values (`vortriebsgeschwindigkeit`, `penetration`, `schneidraddrehzahl`, `schneidraddrehmoment`, `vorschubkraft`, `stuetzdruck` as `_median`/`_iqr`) now belong to the Themen `ringtabelle` and `bohrungsfenster`; `station` and `versatz` to `bohrungsfenster`. Rule 4 is not applied to result Themen. A test checks that every column of both tables is a Größe of its Thema ([07](07_ring_table_and_windows.md)) |
 | 0.4.1 | 2026-12-09 | `bodenklasse`: the soil classes GroundModel writes (Geschiebemergel, Geschiebelehm, Mergel, Löss, Lösslehm, Bänderton, Beckenton, Glimmerton, Lauenburger Ton → `bindig`; Blöcke → `kies_steine`) are aliases of the grouped classes; before, the package of GroundModel left them marked *kategorie_unbekannt* (seen with the Beispielvortrieb, [08](08_example_drive.md)) |
+| 0.5.0 | 2026-12-09 | Every number of the TBM data belongs to the result Themen: the analysis writes `<größe>_median` / `_iqr` for each numeric Größe of `tbm_sensoren` ([07 §1](07_ring_table_and_windows.md)), so `pressendruck`, `pressenweg`, `schneckendrehzahl`, `schneckendrehmoment`, `schaum_fir`, `schaum_fer`, `schaum_cf`, `suspension_dichte_zulauf`, `suspension_dichte_ablauf`, `suspension_durchfluss_zulauf`, `suspension_durchfluss_ablauf`, `foerdermasse`, `ringspalt_verpressmenge`, `ringspalt_verpressdruck`, `lageabweichung_horizontal` and `lageabweichung_vertikal` now belong to `ringtabelle` and `bohrungsfenster`, and the derived `penetration_abgeleitet` and `drehzahl_abgeleitet` also to `bohrungsfenster`. The role decides in GroundML whether a column may be a feature (`antwort`, `sollwert`) or stays a meta (`kontext`). Before, GroundML kept such columns as metas with the hint *nicht im Thema* (seen with the slurry sensors of the Beispielvortrieb, [08](08_example_drive.md)). A test runs the analysis with every sensor of `tbm_sensoren` and checks both tables |
 
 Propose a change in a pull request; the check and the tests must pass.

@@ -20,7 +20,7 @@ def daten() -> dict:
 
 
 def test_standard_ist_gueltig(w):
-    assert w.version == "0.4.1" and w.kennung == "ground-dict@0.4"
+    assert w.version == "0.5.0" and w.kennung == "ground-dict@0.5"
     assert [t.id for t in w.themen] == ["projekt", "trasse", "laengsschnitt", "bohrungen", "bohrprofile",
                                         "sondierungen", "tbm_sensoren", "ringbau", "schichtberichte", "ortsbrust",
                                         "baugrundmodell", "ringtabelle", "bohrungsfenster"]
@@ -44,6 +44,28 @@ def test_jede_groesse_hat_klasse_und_rolle_jedes_thema_quelle_und_zeitbasis(w):
     assert w.groesse("schichtbasis").klasse == "prognose" and w.groesse("tpi").klasse == "interpretation"
     assert w.groesse("ortsbrust_anteil").klasse_in("bohrungsfenster") == "beobachtung"
     assert w.groesse("schneidraddrehzahl").rolle == "sollwert" and w.groesse("schneidraddrehmoment").rolle == "antwort"
+
+
+ERGEBNISTHEMEN = ("ringtabelle", "bohrungsfenster")
+
+
+def ohne_ergebnisthema(w: wb.Woerterbuch) -> list[str]:
+    """Zahlen der TBM-Daten, die nicht zu beiden Ergebnisthemen gehoeren. Die Auswertung schreibt fuer jede Zahl der
+    TBM-Daten ausser den Schluesseln Median und IQR je Ring in Ringtabelle und Bohrungsfenster (docs/07 §1)."""
+    return [g.id for g in w.groessen("tbm_sensoren")
+            if g.typ in ("zahl", "ganzzahl") and g.id not in w.schluessel and not set(ERGEBNISTHEMEN) <= set(g.themen)]
+
+
+def test_jede_zahl_der_tbm_daten_steht_in_den_ergebnisthemen(w, daten):
+    """Woerterbuch 0.5.0: sonst laesst GroundML die Spalte nur als Meta zu ("nicht im Thema"); die Rolle entscheidet
+    dort, ob sie Merkmal sein darf (antwort, sollwert) oder Meta bleibt (kontext)."""
+    assert ohne_ergebnisthema(w) == []
+    zahlen = [g for g in w.groessen("tbm_sensoren") if g.typ == "zahl" and g.id not in w.schluessel]
+    assert len(zahlen) == 22 and {g.rolle for g in zahlen} == {"antwort", "sollwert", "kontext"}
+    assert {"penetration_abgeleitet", "drehzahl_abgeleitet", "fpi", "tpi", "se_rot"} <= {
+        g.id for g in w.groessen("bohrungsfenster")}                       # Kennzahlen aus auswertung.kennzahlen
+    _g(daten, "pressenweg")["themen"].remove("bohrungsfenster")           # die Pruefung greift
+    assert ohne_ergebnisthema(wb.Woerterbuch(daten)) == ["pressenweg"]
 
 
 def test_katalog_eine_zeile_je_thema_und_groesse(w):

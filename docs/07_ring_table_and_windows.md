@@ -30,7 +30,7 @@ python -m groundtunnel auswerten --arbeit <folder>     # or the button on the pa
 | `station_schneidrad` | station of the cutterhead while the ring is bored; the ground is taken here |
 | `achse_hoehe` | height of the axis at the cutterhead |
 | `datensaetze_vortrieb` | records of the ring **in boring only**: `betriebsart = vortrieb`, else `vortriebsgeschwindigkeit > 0`, else all (the rule is in the report) |
-| `<größe>_median`, `<größe>_iqr` | for every numeric Größe of the TBM data (and every instance, e.g. `stuetzdruck[oben]`): median and interquartile range over the boring records of the ring (D2.3) |
+| `<größe>_median`, `<größe>_iqr` | for every numeric Größe of the TBM data (and every instance, e.g. `stuetzdruck[oben]`): median and interquartile range over the boring records of the ring (D2.3). Every numeric Größe of `tbm_sensoren` therefore belongs to the Themen `ringtabelle` and `bohrungsfenster` (dictionary 0.5.0, a test runs the analysis with all of them); its role decides in GroundML whether it may be a feature (`antwort`, `sollwert`) or stays a meta (`kontext`) |
 | `penetration_abgeleitet`, `drehzahl_abgeleitet` | v / n or v / p per record where the logger has no penetration or no speed (D1.3) |
 | `fpi`, `tpi`, `se_rot` | per record, then median per ring: FPI = F / p [kN/(mm/U)], TPI = T / p [kNm/(mm/U)], SE_rot = 2πT / (A·p) [MJ/m³] with A the face area from the excavation diameter; only where p ≥ 1 mm/U (no division by almost zero) |
 | `vortrieb_beginn`, `vortrieb_ende` | first and last boring record |

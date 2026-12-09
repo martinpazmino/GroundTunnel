@@ -53,6 +53,33 @@ def test_ergebnisspalten_stehen_im_woerterbuch_und_ihrem_thema(ergebnis):
             "fenster_id", "naechste_bohrung", "abstand_bohrung", "anlaufphase", "geo_quelle"} <= set(ringe.columns)
 
 
+@pytest.mark.parametrize("ohne,abgeleitet", [("penetration", "penetration_abgeleitet"),
+                                             ("schneidraddrehzahl", "drehzahl_abgeleitet")])
+def test_jeder_sensor_der_tbm_daten_ist_eine_groesse_beider_ergebnisthemen(p00, ohne, abgeleitet):
+    """Woerterbuch 0.5.0: ein Datenlogger mit jeder Zahl des Themas tbm_sensoren (eine mehrfache mit zwei Instanzen)
+    gibt Ringtabelle und Bohrungsfenster nur Spalten ihres Themas, auch die Kennzahl, die ohne Penetration oder ohne
+    Drehzahl abgeleitet wird. Vorher blieben Pressendruck, Suspension, Schnecke, Schaum … in GroundML nur Meta."""
+    from groundtunnel import projekt as pj
+    w = standard()
+    d = aw.daten_laden(p00)
+    tbm = d.tbm.drop(columns=[ohne])
+    rng = np.random.default_rng(3)
+    neu = []
+    for g in w.groessen("tbm_sensoren"):
+        if g.typ != "zahl" or g.id in w.schluessel or g.id in d.tbm.columns:     # P00 hat die sechs Hauptwerte
+            continue
+        for name in ([f"{g.id}[A]", f"{g.id}[B]"] if g.mehrfach else [g.id]):
+            tbm[name] = rng.uniform(*g.bereich, len(tbm))
+            neu.append(name)
+    assert len(neu) >= 12
+    d.tbm = tbm
+    a = aw.auswerten(pj.laden(p00.wurzel, p00.w), d)
+    assert fremde_spalten(a.ringe.columns, "ringtabelle", w) == []
+    assert fremde_spalten(a.fenster.columns, "bohrungsfenster", w) == []
+    for c in neu + [abgeleitet]:                          # die Auswertung hat jede Zahl wirklich je Ring verdichtet
+        assert f"{c}_median" in a.ringe and f"{c}_iqr" in a.fenster, c
+
+
 def test_ringtabelle_inhalt(ergebnis):
     ringe, _ = ergebnis
     assert len(ringe) == 500 and ringe["ring"].is_monotonic_increasing
@@ -89,7 +116,7 @@ def test_bericht_nennt_quellen_und_regeln(p00):
     b = json.loads((p00.wurzel / "auswertung" / "bericht.json").read_text(encoding="utf-8"))
     assert b["lage_der_ringe"] == "Ringkoordinaten auf die Trasse projiziert" and b["vortrieb_regel"] == "Betriebsart = vortrieb"
     assert b["boden_klasse"] == "prognose" and b["fenster"]["±5"] == {"gesamt": 10, "referenz": 8}
-    assert b["parameter"]["max_versatz"] == 25.0 and b["woerterbuch"] == "ground-dict@0.4"
+    assert b["parameter"]["max_versatz"] == 25.0 and b["woerterbuch"] == "ground-dict@0.5"
 
 
 def test_tbm_ohne_ring_und_station_wird_genannt():

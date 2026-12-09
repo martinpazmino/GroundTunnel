@@ -3,14 +3,14 @@
  "project": "beispielvortrieb",
  "from": "ground-model",
  "next": "ground-tunnel",
- "dictionary": "ground-dict@0.4",
+ "dictionary": "ground-dict@0.5",
  "crs": "EPSG:25832",
  "created": "2026-12-09T12:00:00+00:00",
  "files": [
   {
    "path": "modell/baugrundmodell.ifc",
    "type": "IFC4X3",
-   "sha256": "1d5221ef7ea1f35175ddc70dd661b0009b2daaeecd7d378c1e4769df91dbcee2"
+   "sha256": "ab63428ca9fb0dba67f9db2583151910f74a7a49ac60e042353df31124d7ad6d"
   },
   {
    "path": "modell/pruefbericht.json",

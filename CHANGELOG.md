@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.0 – 2026-12-09
+
+- **Data Dictionary 0.5.0** ([docs/03 §5](docs/03_data_dictionary.md)): every number of the TBM data belongs to the
+  result Themen `ringtabelle` and `bohrungsfenster`, because the analysis writes its median and IQR per ring and window
+  ([docs/07 §1](docs/07_ring_table_and_windows.md)): `pressendruck`, `pressenweg`, `schneckendrehzahl`,
+  `schneckendrehmoment`, `schaum_fir`, `schaum_fer`, `schaum_cf`, `suspension_dichte_zulauf`, `suspension_dichte_ablauf`,
+  `suspension_durchfluss_zulauf`, `suspension_durchfluss_ablauf`, `foerdermasse`, `ringspalt_verpressmenge`,
+  `ringspalt_verpressdruck`, `lageabweichung_horizontal`, `lageabweichung_vertikal`; `penetration_abgeleitet` and
+  `drehzahl_abgeleitet` also in the windows. The role decides in GroundML whether a column may be a feature; before,
+  GroundML kept these columns as metas (*nicht im Thema*). Packages name `ground-dict@0.5`; a package with 0.4 is
+  refused (below 1.0 the minor version must match), so GroundModel and GroundML move with it.
+- Tests: the analysis runs with every sensor of `tbm_sensoren` (one with several instances, without penetration or
+  without speed) and each column of both tables is a Größe of its Thema; the dictionary test checks the rule itself.
+- Beispielvortrieb: the Datenlogger has the slurry circuit of the Mixschild again (density and flow of feed and
+  discharge; mass balance with the ground at the face, bypass in Ringbau), from its own random stream so every other
+  value stays the same; the chain is rebuilt (`beispiel/groundmodel/` names `ground-dict@0.5`).
+
 ## 0.8.0 – 2026-12-09
 
 - **Beispielvortrieb, the main example of the Ground Family** ([docs/08](docs/08_example_drive.md), GT27): an

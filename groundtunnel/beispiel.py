@@ -5,9 +5,10 @@ es mit den Daten der Maschine, GroundML lernt daraus. Alles ist erfunden (GT7): 
 Maschinenwerte stammen aus keinem Projekt. Nachgebildet ist nur die Art der Daten, wie ein echter Vortrieb sie liefert:
 ein Mixschild im norddeutschen Lockergestein, Bohrungen in unregelmaessigem Abstand (zwei weit neben der Achse), ein
 Laengsschnitt als Prognose, der vom angetroffenen Boden abweicht, eine Sandlinse, die er nicht zeichnet, ein
-Datenlogger (Kennwerte der Schneidradseite und Stuetzdruck), Vermessung der Ringe mit Verpressmenge, Schichtberichte als Excel-Datei mit Werkzeugwechsel,
-Wartung und Stillstand, ein Bediener, der den Stuetzdruck nach dem Laengsschnitt einstellt und einmal anhebt, eine
-Luecke im Datenlogger und eine in den Schichtberichten.
+Datenlogger (Kennwerte der Schneidradseite, Stuetzdruck und Suspensionskreislauf), Vermessung der Ringe mit
+Verpressmenge, Schichtberichte als Excel-Datei mit Werkzeugwechsel, Wartung und Stillstand, ein Bediener, der den
+Stuetzdruck nach dem Laengsschnitt einstellt und einmal anhebt, eine Luecke im Datenlogger und eine in den
+Schichtberichten.
 
 Die Kette (werkzeuge/beispiel_kette.py): diese Wahrheit → `groundmodel_json()` (Beispiel in GroundModel) →
 GroundModel schreibt das Paket fuer GroundTunnel (abgelegt in `beispiel/groundmodel/`) → `anlegen()` hier →
@@ -89,6 +90,11 @@ STILLSTAND = 660
 DREHZAHL_STUFEN = (90, 240, 300, 440, 610, 690, 840)   # Ringe, ab denen der Fahrer die Drehzahl wechselt
 DREHZAHLEN = (1.9, 2.15, 2.4)
 LOGGER_LUECKE = (700, 702)                   # keine Daten im Logger
+# Suspensionskreislauf des Mixschilds: Speisung im Vortrieb und im Bypass (m³/h), Dichte der Speisung (t/m³) und
+# Feuchtdichte des Bodens je Einheit (t/m³, erfunden); die Ablaufdichte folgt aus der Massenbilanz
+SPEISUNG, SPEISUNG_BYPASS = 750.0, 450.0
+DICHTE_SPEISUNG = 1.10
+DICHTE_BODEN = {"Auffuellung": 1.90, "Geschiebemergel": 2.25, "Sand": 2.05, "Baenderton": 2.00}
 BERICHT_LUECKE = (715, 730)                  # keine Schichtberichte
 
 
@@ -299,14 +305,33 @@ def _klasse_prognose(s: float) -> str:
     return NAMEN[-1]
 
 
+def _suspension(rng: np.random.Generator, rho_zu: float, v: float | None, rho_boden: float) -> dict:
+    """Suspensionskreislauf eines Datensatzes (Massenbilanz): die Ablaufleitung foerdert die Speisung und den
+    abgebauten Boden (Ortsbrustflaeche mal Vortriebsgeschwindigkeit); v None = Ringbau, Kreislauf im Bypass."""
+    if v is None:
+        q_zu = SPEISUNG_BYPASS * rng.normal(1, 0.01)
+        q_ab, rho_ab = q_zu * rng.normal(1, 0.005), rho_zu + rng.normal(0, 0.003)
+    else:
+        q_zu = SPEISUNG * rng.normal(1, 0.01)
+        q_boden = math.pi * DURCHMESSER ** 2 / 4 * v * 0.06               # mm/min → m³/h
+        q_ab = q_zu + q_boden * rng.normal(1, 0.03)
+        rho_ab = (rho_zu * q_zu + rho_boden * q_boden) / (q_zu + q_boden) + rng.normal(0, 0.004)
+    return {"Dichte Zulauf [t/m3]": round(rho_zu + rng.normal(0, 0.003), 3), "Dichte Ablauf [t/m3]": round(rho_ab, 3),
+            "Durchfluss Zulauf [m3/h]": round(q_zu, 1), "Durchfluss Ablauf [m3/h]": round(q_ab, 1)}
+
+
 def tbm_csv(je_ring: int = 20) -> bytes:
     """Datenlogger: je Ring `je_ring` Datensaetze im Vortrieb und zwei im Ringbau (v = 0). Drehmoment und
     Vorschubkraft je Penetration folgen dem Boden an der Ortsbrust und reagieren auf den Stuetzdruck; Verschleiss vor
-    dem Werkzeugwechsel, eine Druckstufe des Bedieners, Wiederanlauf nach dem Stillstand, eine Luecke im Logger."""
+    dem Werkzeugwechsel, eine Druckstufe des Bedieners, Wiederanlauf nach dem Stillstand, eine Luecke im Logger. Dazu
+    der Suspensionskreislauf des Mixschilds (Dichte und Durchfluss in Zu- und Ablauf), aus einem eigenen Zufallsstrom,
+    damit die Werte der Schneidradseite dieselben bleiben."""
     rng = np.random.default_rng(17)
+    rng_s = np.random.default_rng(29)                                   # Suspensionskreislauf
     para = {e[0]: e for e in EINHEITEN}
     zeilen = []
     druck_rauschen = 0.0
+    dichte_rauschen = 0.0
     for r in range(1, RINGE + 1):
         if LOGGER_LUECKE[0] <= r <= LOGGER_LUECKE[1]:
             continue
@@ -320,6 +345,9 @@ def tbm_csv(je_ring: int = 20) -> bytes:
         firste = float(achse(s_brust)) + DURCHMESSER / 2
         p_ueblich = 0.1 * (float(grundwasser(s_brust)) - firste) + 0.4 + (0.2 if _klasse_prognose(s_brust) == "Sand" else 0)
         druck_rauschen = 0.8 * druck_rauschen + rng.normal(0, 0.05)
+        dichte_rauschen = 0.85 * dichte_rauschen + rng_s.normal(0, 0.006)    # Separieranlage regelt die Speisung nach
+        rho_zu = DICHTE_SPEISUNG + dichte_rauschen
+        rho_boden = sum(a[n] * DICHTE_BODEN[n] for n in NAMEN) / max(sum(a.values()), 1e-9)
         mehr = DRUCKSTUFE_BAR if DRUCKSTUFE[0] <= r <= DRUCKSTUFE[1] else 0.0
         p_firste = p_ueblich + mehr + druck_rauschen
         verschleiss = 1.3 if VERSCHLEISS[0] <= r <= VERSCHLEISS[1] else 1.0
@@ -339,14 +367,16 @@ def tbm_csv(je_ring: int = 20) -> bytes:
                 "Ring Nr": r, "Station [m]": round(s_cutter, 3), "Betriebsart": "Vortrieb",
                 "Vorschubgeschwindigkeit [mm/min]": round(v, 2), "Penetration [mm/U]": round(p, 3),
                 "Drehzahl Schneidrad [U/min]": round(n, 3), "Drehmoment Schneidrad [MNm]": round(m, 4),
-                "Vorschubkraft [kN]": round(f, 1), "Stützdruck Firste [bar]": round(p_firste + rng.normal(0, 0.02), 3)})
+                "Vorschubkraft [kN]": round(f, 1), "Stützdruck Firste [bar]": round(p_firste + rng.normal(0, 0.02), 3),
+                **_suspension(rng_s, rho_zu, v, rho_boden)})
         for i in range(2):
             zeilen.append({
                 "Datum/Uhrzeit": (beginn + timedelta(minutes=55 + 10 * i)).strftime("%d.%m.%Y %H:%M:%S"),
                 "Ring Nr": r, "Station [m]": round(s_brust + RINGBREITE / 2, 3), "Betriebsart": "Ringbau",
                 "Vorschubgeschwindigkeit [mm/min]": 0.0, "Penetration [mm/U]": 0.0, "Drehzahl Schneidrad [U/min]": 0.0,
                 "Drehmoment Schneidrad [MNm]": 0.0, "Vorschubkraft [kN]": round(rng.normal(6000, 200), 1),
-                "Stützdruck Firste [bar]": round(p_ueblich + druck_rauschen, 3)})
+                "Stützdruck Firste [bar]": round(p_ueblich + druck_rauschen, 3),
+                **_suspension(rng_s, rho_zu, None, rho_boden)})
     return _csv(pd.DataFrame(zeilen))
 
 

@@ -26,7 +26,7 @@ modelled on what a real drive delivers:
 | Ground | Auffüllung, Geschiebemergel, Schmelzwassersand (`Sand`), Beckenton (`Baenderton`); at the face Geschiebemergel → Sand → Baenderton in a sag of the alignment → Sand → Geschiebemergel |
 | Bohrungen | 16 Kernbohrungen (BK 1 … BK 16) at irregular spacing, BK 5 and BK 12 far off the axis (windows excluded), BK 7 not reviewed in GroundModel |
 | Längsschnitt | the prediction of the report as a table; it agrees at the Bohrungen and drifts between them, and it does not draw a **Sandlinse** in the Geschiebemergel between BK 14 and BK 15 |
-| Datenlogger | 20 records per ring in Vortrieb and two in Ringbau: speed, penetration, cutterhead speed and torque, thrust, support pressure; torque and thrust per penetration follow the ground at the face and react to the support pressure |
+| Datenlogger | 20 records per ring in Vortrieb and two in Ringbau: speed, penetration, cutterhead speed and torque, thrust, support pressure; torque and thrust per penetration follow the ground at the face and react to the support pressure; the slurry circuit (density and flow in the feed and discharge lines): the discharge carries the feed and the excavated ground (mass balance with an invented wet density per unit), in Ringbau the circuit runs in bypass |
 | Operation | the operator sets the support pressure after the Längsschnitt (a little more in predicted sand) and raises it by 1.2 bar for rings 580–586; the cutterhead speed changes in steps; tools wear before a **tool change** at ring 337, a maintenance at ring 452, a **downtime** at ring 660 |
 | Gaps | no logger data for rings 700–702, no shift logs for rings 715–730 |
 | Shift logs | an Excel workbook as site offices keep it (title rows, one row per shift, activity, tools changed, downtime reason, remark); shift, remark and reason stay in GroundTunnel (GT26) |
@@ -45,8 +45,9 @@ groundtunnel/beispiel.py (the invented truth)
 `python werkzeuge/beispiel_kette.py --groundmodel <repo> --groundmodel-python <python> --groundml <repo>` runs it
 again; the three repositories are then committed together. Each stage is the real code of its app, so the example also
 checks the contracts between them: building it found that GroundModel writes soil classes the dictionary did not know
-as `bodenklasse` (fixed in dictionary 0.4.1) and that GroundML read the face shares as fractions where the package
-holds percent (fixed in GroundML 0.5.0).
+as `bodenklasse` (fixed in dictionary 0.4.1), that GroundML read the face shares as fractions where the package
+holds percent (fixed in GroundML 0.5.0), and that the slurry sensors reached GroundML only as metas because they were
+not Größen of the result Themen (fixed in dictionary 0.5.0: every number of the TBM data belongs to them).
 
 Its tables are the only data files the repository may hold: the house rule (GT7) accepts a CSV or Parquet file only under `beispiel/` and only with the sha256 listed in the example's manifest; any other file fails the check.
 

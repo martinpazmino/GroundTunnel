@@ -68,6 +68,13 @@ def test_eingaben_und_fenster(ap):
     assert len(gueltig) == 12 and set(gueltig["ortsbrust_einheit"]) >= {"Geschiebemergel", "Sand", "Baenderton"}
     assert "Versatz" in f5.loc["BK 5", "ausschluss"] and "Versatz" in f5.loc["BK 12", "ausschluss"]
     assert "Anlaufphase" in f5.loc["BK 1", "ausschluss"]
+    # Suspensionskreislauf: je Ring und Fenster verdichtet, Groessen beider Ergebnisthemen (Woerterbuch 0.5.0)
+    r = pd.read_parquet(ap.wurzel / "auswertung" / "ringtabelle.parquet")
+    for g in ("suspension_dichte_zulauf", "suspension_dichte_ablauf", "suspension_durchfluss_zulauf",
+              "suspension_durchfluss_ablauf"):
+        assert f"{g}_median" in r and f"{g}_iqr" in f
+        assert {"ringtabelle", "bohrungsfenster"} <= set(ap.w.groesse(g).themen)
+    assert r["suspension_dichte_ablauf_median"].median() > r["suspension_dichte_zulauf_median"].median()
     sb = [pd.read_parquet(pq) for _, _, pq in ap.ergebnisse("schichtberichte")][0]
     assert {"werkzeugwechsel", "wartung", "stillstand", "vortrieb"} <= set(sb["taetigkeit"].dropna())
     luecke = set(range(beispiel.BERICHT_LUECKE[0], beispiel.BERICHT_LUECKE[1] + 1))

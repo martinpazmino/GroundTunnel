@@ -120,6 +120,7 @@ half package; without a run there is none (409).
 |---|---|---|
 | `tabellen/ringtabelle.parquet` | `Ringtabelle` (`ringtabelle`) | one row per ring: position, medians and IQR in Vortrieb, FPI, TPI, SE, the ground at the face (shares, `ortsbrust_einheit` = prediction of the Längsschnitt), next borehole and distance, learning phase, sounding context ([07](07_ring_table_and_windows.md)) |
 | `tabellen/bohrungsfenster.parquet` | `Bohrungsfenster` (`bohrungsfenster`) | per borehole and half-width (±2/±5/±10 m): station, offset, rings, valid rings, **exclusion** with its reason, the observed unit at the face (`ortsbrust_einheit` = observation here), the unit of the Längsschnitt, medians and IQR |
+| `tabellen/schichtberichte.parquet` | `Schichtberichte` (`schichtberichte`) | every accepted shift log, reduced to **time, ring, station and activity** (`datum`, `zeit_von`, `zeit_bis`, `dauer`, `ring_von`, `ring_bis`, `station_von`, `station_bis`, `taetigkeit`, `werkzeugwechsel_anzahl`) and the kind of each mark without the value read (GT26); GroundML uses it to attribute a deviation from the expected band to the machine or the operation. Missing when no shift log was taken (with a hint) |
 | `bericht.json` | `Bericht` | the report of the run: sources, rules, windows, hints |
 | `geerbt/ground-model/…` | (in `inherits`) | every valid Ground Model package the run took tables from, with its files and `herkunft.json` (review state per Kennung) |
 
@@ -127,5 +128,9 @@ half package; without a run there is none (409).
 hint, when the ring table holds coordinates but the project names no EPSG). Without a Ground Model package the
 package says so: GroundML then cannot tell reviewed from unreviewed boreholes.
 
-Later (E2): Stillstände and labels from shift logs and face mapping as further columns, the normalised inputs per Thema
-and the confirmed Zuordnungsprofile.
+Shift, remark, downtime reason and observed geology never leave the workspace: they are free text or name a shift
+(GDPR, § 87 BetrVG; the thesis vault's rule for shift logs). A mark keeps its kind and column
+(`kategorie_unbekannt:taetigkeit`), never the value read, because that value can be free text.
+
+Later (E2): labels from face mapping as further columns, the normalised inputs per Thema and the confirmed
+Zuordnungsprofile.

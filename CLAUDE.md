@@ -19,7 +19,8 @@ The Bachelorarbeit covers Ground Tunnel + Ground ML (GroundTwin as outlook).
 - `docs/06_project_section_and_model.md`: Projekt und TBM, Längsschnitt (table and vectorised PDF), axis and ring
   positions, straightened IFC 4.3 model, P00.
 - `docs/07_ring_table_and_windows.md`: Ringtabelle, boreholes, face-area weighting, borehole windows (thesis D3–D4).
-- `docs/05_decisions.md`: decisions GT1–GT25.
+- `docs/05_decisions.md`: decisions GT1–GT27.
+- `docs/08_example_drive.md`: the Beispielvortrieb, the main example of the whole family (`groundtunnel/beispiel.py`, `beispiel/groundmodel/`, `werkzeuge/beispiel_kette.py`).
 
 ## Working rules
 - **Rules are checks** (`tests/test_hausregeln.py`): no project data in the repository (GT7), nothing swallowed
@@ -43,7 +44,8 @@ The Bachelorarbeit covers Ground Tunnel + Ground ML (GroundTwin as outlook).
   `python -m groundtunnel vorschlag <thema> <file>`, `python -m groundtunnel server [--port 8600 --arbeit <folder>]`,
   `python -m groundtunnel export --ziel <folder>` (ifc/, frag/, json/, csv/, parquet/; `.frag` via `werkzeuge/frag`,
   once `npm ci` there), `python -m groundtunnel paket-ml --ziel <folder>` (package for GroundML, GT24, docs/04 §5;
-  `groundtunnel/paket_ml.py`, route `GET /api/paket/ground-ml`, tests `tests/test_paket_ml.py`); *Weiter in GroundML*
+  `groundtunnel/paket_ml.py`, route `GET /api/paket/ground-ml`, tests `tests/test_paket_ml.py`; shift logs only
+  with time, ring, station and activity, GT26); *Weiter in GroundML*
   (GT25): `POST /api/paket/ground-ml/weitergeben` → `/paket/<token>/…` one hour, no password, CORS → GroundML `?pkg=`
   (`GROUNDTUNNEL_GROUNDML`, default :8700).
 - Inputs by Thema (docs/02, GT11): `einlesen.py` (file → raw table), `werte.py` (values), `zuordnung.py` (proposal,
@@ -57,7 +59,7 @@ The Bachelorarbeit covers Ground Tunnel + Ground ML (GroundTwin as outlook).
   projection), `bohrungen.py`, `sondierungen.py` (CPT/DPH values at the face, context in rings and windows, GT22),
   `auswertung.py` (ring table, windows), `modell.py` (closed meshes, IFC 4.3, preview),
   `ablauf.py` (workspace: PDF takeover, `auswerten`), `p00.py` + `demo.py` (synthetic drive; `python -m groundtunnel
-  demo --arbeit <dir> --rechnen`). Web: `web/app.js` (five steps in the header like GroundModel, Themen of the step
+  demo --arbeit <dir> --rechnen`). Main example: `python -m groundtunnel server --beispiel` (GT27, docs/08). Web: `web/app.js` (five steps in the header like GroundModel, Themen of the step
   in the side panel, family switch, `?pkg=` handoff), `web/ansichten.js` (Projekt, PDF, Auswertung, 3D-Modell),
   `web/stil.css` (the dark colours of the Ground Family), three.js vendored in `web/vendor/` (no CDN, GT10).
 - Ground Model package (GT23, docs/04 §4, 02 §9): `?pkg=<manifest>` → the page fetches the files →

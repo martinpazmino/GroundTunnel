@@ -312,7 +312,9 @@ dictionary (CSV) is linked in the footer.
 vector PDF (grid, labels, borehole columns, title block), a Trasse with an 800 m curve in plan, surveyed ring
 centres, ten boreholes (one 40 m off the axis) whose layers deviate from the section with the distance to the
 boreholes (the section is a prediction), and TBM data whose torque and thrust per penetration follow the ground at
-the face (Mergel about 420 kNm/(mm/U), sand about 170) while the operator changes the cutterhead speed.
+the face (Mergel about 420 kNm/(mm/U), sand about 170) while the operator changes the cutterhead speed, and shift
+logs (Vortrieb in blocks of five rings, a tool change at ring 210, a maintenance at 320, a downtime at 400; shift and
+remark are in the file only to show that they stay in the workspace, GT26).
 `python -m groundtunnel demo` takes every proposal over as a click would and, with `--rechnen`, computes everything.
 The tests use the same drive.
 

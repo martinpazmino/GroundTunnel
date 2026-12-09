@@ -3,8 +3,14 @@
     <ziel>/ground-package.json                       from ground-tunnel, next ground-ml
     <ziel>/tabellen/ringtabelle.parquet              Thema ringtabelle (eine Zeile je Ring)
     <ziel>/tabellen/bohrungsfenster.parquet          Thema bohrungsfenster (je Bohrung und Halbbreite, mit Ausschluss)
+    <ziel>/tabellen/schichtberichte.parquet          Thema schichtberichte, nur Zeit, Ring, Station und Taetigkeit
     <ziel>/bericht.json                              Bericht der Auswertung (Quellen, Regeln, Fenster)
     <ziel>/geerbt/<app>/...                          die Pakete aus GroundModel, aus denen der Lauf Tabellen hat
+
+Die Schichtberichte braucht GroundML, um eine Abweichung vom Erwartungsband der Maschine oder dem Betrieb
+zuzuordnen (Vault: Procedure Plan D8.2–D8.3). Aus ihnen geht nur hinaus, was dafuer noetig ist: Zeit, Ring, Station,
+Taetigkeit und die Zahl gewechselter Werkzeuge. Schicht, Bemerkung, Stillstandsgrund und beobachtete Geologie (Freitext)
+bleiben im Arbeitsplatz (DSGVO, § 87 BetrVG; GT26); von den Markierungen nur die Art, nie der gelesene Wert.
 
 Gerechnet wird nichts Neues. Ein Paket aus GroundModel wird mit seinen Dateien mitgegeben (inherits), damit GroundML
 den Pruefstand der Bohrungen (herkunft.json) kennt; ungepruefte Bohrungen bleiben drin und sind dort markiert.
@@ -37,6 +43,11 @@ UEBERGABEN_MAX = 8
 TABELLEN = (("ringtabelle", "ringtabelle.parquet", "tabellen/ringtabelle.parquet", "Ringtabelle"),
             ("bohrungsfenster", "fenster.parquet", "tabellen/bohrungsfenster.parquet", "Bohrungsfenster"))
 
+SCHICHTBERICHTE = "tabellen/schichtberichte.parquet"
+SCHICHTBERICHT_SPALTEN = ("datum", "zeit_von", "zeit_bis", "dauer", "ring_von", "ring_bis", "station_von", "station_bis",
+                          "taetigkeit", "werkzeugwechsel_anzahl")
+WERT_DER_MARKE = re.compile(r"=[^;]*")
+
 
 class PaketMlFehler(ValueError):
     pass
@@ -50,6 +61,18 @@ def projekt_kennung(code: object) -> str:
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
     s = re.sub(r"[^a-z0-9._-]+", "-", s).strip("-._")
     return s or "projekt"
+
+
+def schichtberichte(ap: Arbeitsplatz) -> pd.DataFrame | None:
+    """Alle uebernommenen Schichtberichte, reduziert auf SCHICHTBERICHT_SPALTEN; None ohne Schichtberichte."""
+    teile = []
+    for _id, _bericht, pq in ap.ergebnisse("schichtberichte"):
+        d = pd.read_parquet(pq)
+        t = d[[c for c in SCHICHTBERICHT_SPALTEN if c in d.columns]].copy()
+        if "_pruefung" in d.columns:                      # nur die Art der Marke, nie der gelesene Wert
+            t["_pruefung"] = [WERT_DER_MARKE.sub("", m) if isinstance(m, str) else None for m in d["_pruefung"]]
+        teile.append(t)
+    return pd.concat(teile, ignore_index=True) if teile else None
 
 
 def _uebernommene_pakete(ap: Arbeitsplatz) -> list[tuple[Path, dict]]:
@@ -106,6 +129,15 @@ def _bauen(ap: Arbeitsplatz, o: Path, ziel: Path) -> dict:
         shutil.copyfile(o / quelle, ziel / pfad)
         zeilen = len(pd.read_parquet(ziel / pfad, columns=[]))
         dateien.append(pk.datei_eintrag(ziel, pfad, typ, thema=thema, zeilen=zeilen))
+    sb = schichtberichte(ap)
+    if sb is None or sb.empty:
+        hinweise.append("keine Schichtberichte im Arbeitsplatz: GroundML kann eine Abweichung weder der Maschine noch "
+                        "dem Betrieb zuordnen (nicht prüfbar)")
+    else:
+        (ziel / SCHICHTBERICHTE).parent.mkdir(parents=True, exist_ok=True)
+        sb.to_parquet(ziel / SCHICHTBERICHTE, index=False)
+        dateien.append(pk.datei_eintrag(ziel, SCHICHTBERICHTE, "Schichtberichte", thema="schichtberichte",
+                                        zeilen=len(sb)))
     shutil.copyfile(o / "bericht.json", ziel / "bericht.json")
     dateien.append(pk.datei_eintrag(ziel, "bericht.json", "Bericht"))
 

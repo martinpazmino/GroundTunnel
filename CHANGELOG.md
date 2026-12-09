@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.8.0 – 2026-12-09
+
+- **Beispielvortrieb, the main example of the Ground Family** ([docs/08](docs/08_example_drive.md), GT27): an
+  invented Mixschild drive of 900 rings with 16 Bohrungen from GroundModel's real package (`beispiel/groundmodel/`),
+  a Längsschnitt that misses a Sandlinse, a Datenlogger that reacts to the support pressure, tool change, maintenance,
+  downtime, a pressure step of the operator, gaps in logger and shift logs, shift logs as Excel. `python -m groundtunnel
+  server --beispiel` (own workspace `./arbeit_beispiel`), `python -m groundtunnel beispiel --arbeit <dir>`,
+  `POST /api/beispiel`, `?beispiel=beispielvortrieb`; an empty workspace offers it; the family switch opens the same
+  example in GroundModel and GroundML. `werkzeuge/beispiel_kette.py` rebuilds the chain across the three repositories.
+- 3D model and IFC: a unit whose class colour is taken gets the next palette colour that is visibly different from those already given (two cohesive units were both brown-yellow).
+- **Data Dictionary 0.4.1**: the soil classes GroundModel writes (Geschiebemergel, Bänderton, …) are aliases of the
+  grouped `bodenklasse`; before, they were marked *kategorie_unbekannt*.
+
+## 0.7.1 – 2026-12-09
+
+- **Shift logs in the package for GroundML** (GT26, [docs/04 §5](docs/04_ground_package.md)): Thema `schichtberichte`
+  with time, ring, station, activity and tools changed only; shift, remark, downtime reason and observed geology stay
+  in the workspace; marks keep their kind, not the value read. Without shift logs the package says so. GroundML uses
+  them to attribute a deviation from the expected band to the machine or the operation.
+- P00 has synthetic shift logs (`p00.schichtberichte_csv`, in the demo): Vortrieb in blocks of five rings, a tool
+  change, a maintenance and a downtime.
+
 ## 0.7.0 – 2026-12-08
 
 - **Package for GroundML** ([docs/04 §5](docs/04_ground_package.md), GT24): `python -m groundtunnel paket-ml --ziel

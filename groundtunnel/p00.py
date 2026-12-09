@@ -656,6 +656,38 @@ def groundmodel_paket(crs: str | None = "EPSG:25832", erstellt: str = "2026-12-0
     return {**dateien_, "ground-package.json": json.dumps(manifest, ensure_ascii=False).encode("utf-8")}
 
 
+WERKZEUGWECHSEL_RING = 210           # Schichtberichte von P00: Werkzeugwechsel, Wartung und ein Stillstand
+WARTUNG_RING = 320
+STILLSTAND_RING = 400
+
+
+def schichtberichte_csv(ringe: int = RINGE) -> bytes:
+    """Schichtberichte zum Datenlogger von tbm_csv (ein Ring alle 90 Minuten ab dem 5.1.2026, 7 Uhr): Vortrieb in
+    Bloecken von fuenf Ringen, dazu Werkzeugwechsel, Wartung und ein Stillstand. Schicht, Stillstandsgrund und
+    Bemerkung stehen drin, damit sich pruefen laesst, dass sie den Arbeitsplatz nicht verlassen."""
+    t0 = datetime(2026, 1, 5, 7, 0)
+
+    def schicht(t: datetime) -> str:
+        return "Früh" if 6 <= t.hour < 14 else "Spät" if 14 <= t.hour < 22 else "Nacht"
+
+    zeilen = []
+    for r0 in range(1, ringe + 1, 5):
+        r1 = min(ringe, r0 + 4)
+        a, b = t0 + timedelta(minutes=90 * (r0 - 1)), t0 + timedelta(minutes=90 * r1 - 30)
+        zeilen.append({"Datum": a.strftime("%d.%m.%Y"), "Schicht": schicht(a), "von": a.strftime("%H:%M"),
+                       "bis": b.strftime("%H:%M"), "Ring von": r0, "Ring bis": r1, "Tätigkeit": "Vortrieb",
+                       "Anzahl Werkzeugwechsel": "", "Stillstandsgrund": "", "Bemerkung": "synthetisch"})
+    for ring, taetigkeit, grund, anzahl in ((WERKZEUGWECHSEL_RING, "Werkzeugwechsel", "", 6),
+                                            (WARTUNG_RING, "Wartung", "", ""),
+                                            (STILLSTAND_RING, "Stillstand", "Förderband", "")):
+        a = t0 + timedelta(minutes=90 * (ring - 1) + 60)
+        zeilen.append({"Datum": a.strftime("%d.%m.%Y"), "Schicht": schicht(a), "von": a.strftime("%H:%M"),
+                       "bis": (a + timedelta(minutes=25)).strftime("%H:%M"), "Ring von": ring, "Ring bis": ring,
+                       "Tätigkeit": taetigkeit, "Anzahl Werkzeugwechsel": anzahl, "Stillstandsgrund": grund,
+                       "Bemerkung": "synthetisch"})
+    return _csv(pd.DataFrame(zeilen))
+
+
 def dateien() -> dict[str, tuple[str, bytes]]:
     """Alle Eingaben von P00: Thema → (Dateiname, Inhalt)."""
     return {"laengsschnitt": ("P00_laengsschnitt.csv", laengsschnitt_csv()),
@@ -664,4 +696,5 @@ def dateien() -> dict[str, tuple[str, bytes]]:
             "bohrprofile": ("P00_bohrprofile.csv", bohrprofile_csv()),
             "sondierungen": ("P00_sondierungen.csv", sondierungen_csv()),
             "ringbau": ("P00_ringe.csv", ringbau_csv()),
-            "tbm_sensoren": ("P00_tbm.csv", tbm_csv())}
+            "tbm_sensoren": ("P00_tbm.csv", tbm_csv()),
+            "schichtberichte": ("P00_schichtberichte.csv", schichtberichte_csv())}

@@ -1,0 +1,187 @@
+{
+ "app": "ground-model",
+ "version": "3.0",
+ "projekt": "Beispielvortrieb",
+ "signatur": "2e87a22b76c1",
+ "ruecklink": "http://localhost:8500/?beispiel=beispielvortrieb",
+ "erstellt": "2026-12-09T12:00:00+00:00",
+ "uebersicht": {
+  "bohrungen": 16,
+  "geprueft": 15,
+  "schichten": 53,
+  "sondierungen": 0,
+  "sondierwerte": 0,
+  "lage": {
+   "koordinaten": 16,
+   "station": 0,
+   "keine": 0
+  },
+  "ohne_gok": 0,
+  "crs": "EPSG:25832",
+  "station": false,
+  "hinweise": []
+ },
+ "bohrungen": {
+  "BK 1": {
+   "geprueft": true,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  },
+  "BK 2": {
+   "geprueft": true,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  },
+  "BK 3": {
+   "geprueft": true,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  },
+  "BK 4": {
+   "geprueft": true,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  },
+  "BK 5": {
+   "geprueft": true,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  },
+  "BK 6": {
+   "geprueft": true,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  },
+  "BK 7": {
+   "geprueft": false,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  },
+  "BK 8": {
+   "geprueft": true,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  },
+  "BK 9": {
+   "geprueft": true,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  },
+  "BK 10": {
+   "geprueft": true,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  },
+  "BK 11": {
+   "geprueft": true,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  },
+  "BK 12": {
+   "geprueft": true,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  },
+  "BK 13": {
+   "geprueft": true,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  },
+  "BK 14": {
+   "geprueft": true,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  },
+  "BK 15": {
+   "geprueft": true,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  },
+  "BK 16": {
+   "geprueft": true,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  }
+ },
+ "sondierungen": {}
+}

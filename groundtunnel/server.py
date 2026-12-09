@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 from . import __version__
 from . import ablauf
 from . import auswertung as aw
+from . import beispiel as bsp
 from . import einlesen as el
 from . import laengsschnitt_pdf as lp
 from . import projekt as pj
@@ -157,7 +158,23 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
         return {"app": "ground-tunnel", "version": __version__, "woerterbuch": w.version, "kennung": w.kennung,
                 "quellcode": os.environ.get("GROUNDTUNNEL_QUELLCODE", QUELLCODE),
                 "groundmodel": (os.environ.get("GROUNDTUNNEL_GROUNDMODEL") or GROUNDMODEL).rstrip("/"),
-                "groundml": groundml}
+                "groundml": groundml,
+                "beispiel": {"kennung": bsp.KENNUNG, "name": bsp.NAME, "zustand": bsp.zustand(ap.wurzel)}}
+
+    @app.post("/api/beispiel")
+    def beispiel_anlegen() -> dict:
+        """Den Beispielvortrieb der Ground Family (docs/08) in diesem Arbeitsplatz anlegen und rechnen, wenn er leer
+        ist; haelt er das Beispiel schon, bleibt alles, wie es ist. Ueber ein anderes Projekt nie (409)."""
+        z = bsp.zustand(ap.wurzel)
+        if z == "anderes":
+            raise _fehler("Dieser Arbeitsplatz hält ein anderes Projekt. Das Beispiel kommt in einen eigenen: "
+                          "python -m groundtunnel server --beispiel", 409)
+        if z == "leer":
+            try:
+                bsp.anlegen(ap.wurzel, w)
+            except FileNotFoundError as e:
+                raise _fehler(str(e), 500) from e
+        return {"beispiel": bsp.KENNUNG, "angelegt": z == "leer", "zustand": bsp.zustand(ap.wurzel)}
 
     @app.get("/api/woerterbuch")
     def woerterbuch() -> dict:

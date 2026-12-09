@@ -127,15 +127,49 @@ const zuletzt = {};   // je Schritt das zuletzt gezeigte Thema
 function familie() {
   const f = $("familie");
   f.textContent = "";
+  const info = zustand.info || {};
   const pakete = (zustand.stand.baugrundmodell || []).filter((p) => p.gueltig && p.ruecklink);
-  const ziel = pakete.length ? pakete[pakete.length - 1].ruecklink : (zustand.info && zustand.info.groundmodel) || "http://localhost:8500";
+  // Mit dem Beispielvortrieb oeffnet der Schalter dasselbe Beispiel in der anderen App (?beispiel=, docs/08)
+  const bsp = info.beispiel && info.beispiel.zustand === "beispiel" ? `/?beispiel=${encodeURIComponent(info.beispiel.kennung)}` : "";
+  const gm = info.groundmodel || "http://localhost:8500", gml = info.groundml || "http://localhost:8700";
+  const ziel = bsp ? gm + bsp : pakete.length ? pakete[pakete.length - 1].ruecklink : gm;
   f.append(el("a", { klasse: "familie-app", href: ziel, target: "_blank", rel: "noopener",
-      title: pakete.length ? `Zurück zum Projekt ${pakete[pakete.length - 1].projekt} in GroundModel` : "GroundModel: Baugrundmodell aus dem Gutachten" },
+      title: bsp ? `${info.beispiel.name} in GroundModel: die Bohrungen und das Baugrundmodell` : pakete.length ? `Zurück zum Projekt ${pakete[pakete.length - 1].projekt} in GroundModel` : "GroundModel: Baugrundmodell aus dem Gutachten" },
       "⛰ ", el("span", { klasse: "familie-name", text: "GroundModel" }), " ↗"),
     el("span", { klasse: "familie-app aktiv", title: "Vortrieb entlang der Achse (diese App)" }, "⛏ ", el("span", { klasse: "familie-name", text: "GroundTunnel" })),
-    el("a", { klasse: "familie-app", href: (zustand.info && zustand.info.groundml) || "http://localhost:8700", target: "_blank", rel: "noopener",
-      title: "GroundML: Baugrund aus Maschinendaten (das Paket: Auswertung → Weiter in GroundML)" },
+    el("a", { klasse: "familie-app", href: gml + bsp, target: "_blank", rel: "noopener",
+      title: bsp ? `${info.beispiel.name} in GroundML: gelernt und geprüft an den Bohrungen` : "GroundML: Baugrund aus Maschinendaten (das Paket: Auswertung → Weiter in GroundML)" },
       "◆ ", el("span", { klasse: "familie-name", text: "GroundML" }), " ↗"));
+}
+
+// ---- Beispielvortrieb der Ground Family (docs/08): ?beispiel=<kennung> oder der Knopf im leeren Arbeitsplatz ------
+async function beispielLaden() {
+  band([el("span", { klasse: "kreisel" }), el("span", { text: "Beispielvortrieb wird angelegt und gerechnet (etwa eine halbe Minute) …" })]);
+  try {
+    const r = await api("/api/beispiel", { method: "POST" });
+    zustand.info = await api("/api/info");
+    history.replaceState(null, "", location.pathname + "#ringtabelle");
+    await standLaden();
+    route();
+    band([el("strong", { klasse: "ok-text", text: `✓ ${zustand.info.beispiel.name}` }),
+      el("span", { text: r.angelegt ? "angelegt: Projekt, Längsschnitt, Trasse, Ringe, Datenlogger und Schichtberichte, Bohrungen aus GroundModel; Ringtabelle, Fenster und Modell gerechnet"
+        : "ist in diesem Arbeitsplatz" }),
+      el("span", { klasse: "fueller" }),
+      el("button", { klasse: "knopf zweit klein", type: "button", text: "✕", "aria-label": "Schließen", onclick: () => { $("uebergabe").hidden = true; } })]);
+  } catch (e) {
+    history.replaceState(null, "", location.pathname + location.hash);
+    band([el("strong", { text: "✗ Beispiel nicht angelegt: " }), el("span", { text: e.message })], true);
+  }
+}
+
+function beispielAngebot() {
+  const b = zustand.info && zustand.info.beispiel;
+  if (!b || b.zustand !== "leer" || !$("uebergabe").hidden) return;
+  band([el("strong", { text: "Arbeitsplatz leer." }),
+    el("span", { text: `Den ${b.name} der Ground Family ansehen: dieselben Bohrungen in GroundModel, der Vortrieb hier, gelernt in GroundML (synthetisch).` }),
+    el("span", { klasse: "fueller" }),
+    el("button", { klasse: "knopf klein", type: "button", text: "Beispielvortrieb laden", onclick: beispielLaden }),
+    el("button", { klasse: "knopf zweit klein", type: "button", text: "✕", "aria-label": "Schließen", onclick: () => { $("uebergabe").hidden = true; } })]);
 }
 
 // ---- Thema -------------------------------------------------------------------------------------------------
@@ -581,8 +615,11 @@ async function start() {
     await standLaden();
     window.addEventListener("hashchange", route);
     route();
-    const pkg = new URLSearchParams(location.search).get("pkg");
+    const suche = new URLSearchParams(location.search);
+    const pkg = suche.get("pkg");
     if (pkg) await uebergabeAbholen(pkg);
+    else if (suche.get("beispiel")) await beispielLaden();
+    else beispielAngebot();
   } catch (e) {
     $("inhalt").textContent = "";
     $("inhalt").append(el("p", { klasse: "fehler-text", text: "Start fehlgeschlagen: " + e.message }));

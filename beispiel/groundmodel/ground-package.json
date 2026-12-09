@@ -1,0 +1,41 @@
+{
+ "package": "ground-package/0.1",
+ "project": "beispielvortrieb",
+ "from": "ground-model",
+ "next": "ground-tunnel",
+ "dictionary": "ground-dict@0.4",
+ "crs": "EPSG:25832",
+ "created": "2026-12-09T12:00:00+00:00",
+ "files": [
+  {
+   "path": "modell/baugrundmodell.ifc",
+   "type": "IFC4X3",
+   "sha256": "1d5221ef7ea1f35175ddc70dd661b0009b2daaeecd7d378c1e4769df91dbcee2"
+  },
+  {
+   "path": "modell/pruefbericht.json",
+   "type": "Pruefbericht",
+   "sha256": "5f38e0317e51a2d66552978bfd39165f3a891182bacacba6f005319ca9c99ed8"
+  },
+  {
+   "path": "themen/bohrungen.csv",
+   "type": "Thema",
+   "sha256": "fe34429ed5c59cdae1988f40746390bfca1d94e89ba7918da9fa32146d330bdd",
+   "thema": "bohrungen",
+   "rows": 16
+  },
+  {
+   "path": "themen/bohrprofile.csv",
+   "type": "Thema",
+   "sha256": "14fb8a9c69578d8a5958882ff067eb396975c969b8ef8676e75d0ad2a5eb37c5",
+   "thema": "bohrprofile",
+   "rows": 53
+  },
+  {
+   "path": "herkunft.json",
+   "type": "Herkunft",
+   "sha256": "2acd5502525082b72fb73136322bbcf52f7950b4d1558722f312ec9994c416e3"
+  }
+ ],
+ "inherits": []
+}

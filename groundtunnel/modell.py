@@ -156,14 +156,26 @@ def _saeule(x, y, z_oben, z_unten, r=0.4, n=10):
 
 
 # --- Farben ---------------------------------------------------------------------------------------------------------
+def _abstand(a, b) -> float:
+    return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5
+
+
 def farben(namen: list[str], klassen: dict[str, str]) -> dict[str, tuple[float, float, float]]:
+    """Farbe je Einheit: die ihrer Bodenklasse, sonst die naechste der Palette, die sich von den schon vergebenen
+    sichtbar unterscheidet (zwei bindige Einheiten sollen nicht beide braun-gelb sein)."""
     out, i = {}, 0
     for n in namen:
         if klassen.get(n) in FARBEN_KLASSE and FARBEN_KLASSE[klassen[n]] not in out.values():
             out[n] = FARBEN_KLASSE[klassen[n]]
-        else:
-            out[n] = PALETTE[i % len(PALETTE)]
-            i += 1
+            continue
+        kandidat = PALETTE[i % len(PALETTE)]
+        for k in range(len(PALETTE)):
+            kandidat = PALETTE[(i + k) % len(PALETTE)]
+            if all(_abstand(kandidat, f) >= 0.25 for f in out.values()):
+                i += k
+                break
+        out[n] = kandidat
+        i += 1
     out["gemischt"] = GRAU
     return out
 

@@ -179,7 +179,8 @@ Every route (the test `test_jede_route_steht_in_docs_02` keeps this table comple
 | Route | Purpose |
 |---|---|
 | `GET /gesund` | liveness, without password |
-| `GET /api/info` | app, version, dictionary, *Quellcode* link (AGPL), address of GroundModel |
+| `GET /api/info` | app, version, dictionary, *Quellcode* link (AGPL), address of GroundModel and GroundML, the example drive and whether this workspace is empty, holds it or another project |
+| `POST /api/beispiel` | create and compute the Beispielvortrieb ([08](08_example_drive.md)) in an empty workspace; unchanged when it is already there; 409 when the workspace holds another project |
 | `GET /api/woerterbuch` | Themen and Größen with units, ranges, values |
 | `GET /api/stand` | per Thema the files with state, rows, range, marks; the packages of the Baugrundmodell |
 | `POST /api/thema/{thema}/datei` | upload (form field `datei`); answers with the preview and proposal |

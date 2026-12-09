@@ -57,6 +57,7 @@ pip install -r requirements.txt -c constraints.txt     # Python 3.13; with anoth
 python -m groundtunnel woerterbuch                      # Themen and Größen of the Data Dictionary
 python -m groundtunnel paket-pruefen <folder>           # check a ground-package.json
 python -m groundtunnel server                           # the page of the inputs, http://127.0.0.1:8600
+python -m groundtunnel server --beispiel                # the Beispielvortrieb of the Ground Family (docs/08)
 python -m groundtunnel vorschlag tbm_sensoren export.xlsx   # the mapping proposal on the console
 python -m groundtunnel demo --arbeit p00 --rechnen      # synthetic drive P00 with all inputs, computed
 python -m groundtunnel server --arbeit p00              # … and shown on the page

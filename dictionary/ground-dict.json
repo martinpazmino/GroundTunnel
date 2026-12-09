@@ -1,7 +1,7 @@
 {
   "$schema": "./ground-dict.schema.json",
   "woerterbuch": "ground-dict",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "stand": "2026-12-08",
   "beschreibung": "Gemeinsamer Vertrag der Ground Family: Größen mit Typ und Einheit, Schlüssel (Zeit, Ring, Station), Koordinatenregel und die Themen der Eingaben. Jede App liest und schreibt gegen dieselbe Version.",
   "schluessel": ["zeit", "ring", "station"],
@@ -410,7 +410,7 @@
      "themen": ["bohrprofile"], "typ": "kategorie", "aliase": ["Klasse", "Bodengruppe grob", "Ground class"],
      "beschreibung": "Gruppierte Klasse für die Auswertung (bindig, Sand, Kies und Steine, Fels, organisch, Auffüllung).",
      "klasse": "interpretation", "rolle": "label",
-     "werte": {"bindig": ["bindig", "Ton", "Schluff", "Lehm", "Clay", "Silt", "cohesive"], "sand": ["Sand", "Sande", "sandy"], "kies_steine": ["Kies", "Steine", "Kies und Steine", "Geröll", "Gravel", "Cobbles"], "fels": ["Fels", "Festgestein", "Rock"], "organisch": ["organisch", "Torf", "Mudde", "Organic", "Peat"], "auffuellung": ["Auffüllung", "Anschüttung", "Fill", "Made ground"]}},
+     "werte": {"bindig": ["bindig", "Ton", "Schluff", "Lehm", "Geschiebemergel", "Geschiebelehm", "Mergel", "Löss", "Lösslehm", "Bänderton", "Beckenton", "Glimmerton", "Lauenburger Ton", "Clay", "Silt", "cohesive"], "sand": ["Sand", "Sande", "sandy"], "kies_steine": ["Kies", "Steine", "Blöcke", "Kies und Steine", "Geröll", "Gravel", "Cobbles"], "fels": ["Fels", "Festgestein", "Rock"], "organisch": ["organisch", "Torf", "Mudde", "Organic", "Peat"], "auffuellung": ["Auffüllung", "Anschüttung", "Fill", "Made ground"]}},
     {"id": "homogenbereich", "name": "Homogenbereich", "name_en": "homogeneous zone", "themen": ["bohrprofile"],
      "typ": "text",
      "aliase": ["Homogenbereich", "Einheit", "Geologische Einheit", "Schicht", "Homogeneous zone", "Unit"],

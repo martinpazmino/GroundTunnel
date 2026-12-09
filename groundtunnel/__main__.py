@@ -152,7 +152,32 @@ def _paket_ml(args: argparse.Namespace) -> int:
 
 def _server(args: argparse.Namespace) -> int:
     from .server import starten
-    starten(port=args.port, host=args.host, arbeit=args.arbeit)
+    arbeit = args.arbeit
+    if args.beispiel:                          # eigener Arbeitsordner fuer das Beispiel, angelegt, wenn er leer ist
+        from . import beispiel
+        arbeit = arbeit or "arbeit_beispiel"
+        if beispiel.zustand(arbeit) == "leer":
+            print(f"{beispiel.NAME} wird in {arbeit} angelegt und gerechnet (etwa eine halbe Minute) …")
+            beispiel.anlegen(arbeit)
+        elif beispiel.zustand(arbeit) == "anderes":
+            print(f"{arbeit} hält ein anderes Projekt: das Beispiel bleibt draußen", file=sys.stderr)
+            return 2
+    starten(port=args.port, host=args.host, arbeit=arbeit)
+    return 0
+
+
+def _beispiel(args: argparse.Namespace) -> int:
+    from . import ablauf, beispiel
+    if beispiel.zustand(args.arbeit) == "anderes":
+        print(f"{args.arbeit} hält ein anderes Projekt: das Beispiel kommt nur in einen leeren Arbeitsordner",
+              file=sys.stderr)
+        return 2
+    ap = beispiel.anlegen(args.arbeit) if beispiel.zustand(args.arbeit) == "leer" else None
+    b = ablauf.bericht(ap) if ap else None
+    if b:
+        print(f"{beispiel.NAME} in {ap.wurzel}: {b['ringe']} Ringe, {b['bohrungen']} Bohrungen aus GroundModel, "
+              f"Modell mit {b['modell']['koerper']} Körpern")
+    print(f"Ansehen: python -m groundtunnel server --arbeit {args.arbeit}")
     return 0
 
 
@@ -196,7 +221,12 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--port", type=int, default=8600)
     a.add_argument("--host", default="127.0.0.1")
     a.add_argument("--arbeit", help="Arbeitsordner (Standard: GROUNDTUNNEL_ARBEIT oder ./arbeit)")
+    a.add_argument("--beispiel", action="store_true",
+                   help="mit dem Beispielvortrieb (Arbeitsordner ./arbeit_beispiel, angelegt, wenn leer)")
     a.set_defaults(f=_server)
+    a = sub.add_parser("beispiel", help="den Beispielvortrieb der Ground Family in einem leeren Arbeitsordner anlegen")
+    a.add_argument("--arbeit", required=True, help="Arbeitsordner (neu oder leer)")
+    a.set_defaults(f=_beispiel)
     args = ap.parse_args(argv)
     try:
         return args.f(args)

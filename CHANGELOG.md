@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.1 – 2026-12-09
+
+- **Shift logs in the package for GroundML** (GT26, [docs/04 §5](docs/04_ground_package.md)): Thema `schichtberichte`
+  with time, ring, station, activity and tools changed only; shift, remark, downtime reason and observed geology stay
+  in the workspace; marks keep their kind, not the value read. Without shift logs the package says so. GroundML uses
+  them to attribute a deviation from the expected band to the machine or the operation.
+- P00 has synthetic shift logs (`p00.schichtberichte_csv`, in the demo): Vortrieb in blocks of five rings, a tool
+  change, a maintenance and a downtime.
+
 ## 0.7.0 – 2026-12-08
 
 - **Package for GroundML** ([docs/04 §5](docs/04_ground_package.md), GT24): `python -m groundtunnel paket-ml --ziel

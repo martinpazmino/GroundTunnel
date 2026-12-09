@@ -47,7 +47,7 @@ def test_paket_ist_gueltig_mit_themen_und_erbe(gerechnet, tmp_path):
     assert (m["from"], m["next"], m["project"], m["crs"]) == ("ground-tunnel", "ground-ml", "p00", "EPSG:25832")
     assert pk.pruefen(m, tmp_path / "ml") == []
     themen = {f.get("thema"): f for f in m["files"]}
-    assert set(themen) == {"ringtabelle", "bohrungsfenster", None}
+    assert set(themen) == {"ringtabelle", "bohrungsfenster", "schichtberichte", None}
     ringe = pd.read_parquet(tmp_path / "ml" / themen["ringtabelle"]["path"])
     fenster = pd.read_parquet(tmp_path / "ml" / themen["bohrungsfenster"]["path"])
     assert themen["ringtabelle"]["rows"] == len(ringe) > 0 and themen["bohrungsfenster"]["rows"] == len(fenster) > 0
@@ -62,6 +62,30 @@ def test_paket_ist_gueltig_mit_themen_und_erbe(gerechnet, tmp_path):
     assert e["hinweise"] == []
 
 
+def test_schichtberichte_nur_zeit_ring_und_taetigkeit(gerechnet, tmp_path):
+    """GT26: Schicht, Bemerkung, Stillstandsgrund und Geologie (Freitext) verlassen den Arbeitsplatz nicht; die
+    Ereignisse, die GroundML zum Erklaeren einer Abweichung braucht, schon."""
+    paket_ml.schreiben(gerechnet, tmp_path / "ml")
+    sb = pd.read_parquet(tmp_path / "ml" / paket_ml.SCHICHTBERICHTE)
+    assert set(sb.columns) <= set(paket_ml.SCHICHTBERICHT_SPALTEN) | {"_pruefung"}
+    assert not {"schicht", "bemerkung", "stillstandsgrund", "geologie_beobachtet"} & set(sb.columns)
+    roh = p00.schichtberichte_csv().decode("utf-8", "replace")
+    assert "Förderband" in roh and "Förderband" not in sb.astype(str).to_csv()
+    ww = sb[sb["taetigkeit"] == "werkzeugwechsel"]
+    assert list(ww["ring_von"]) == [p00.WERKZEUGWECHSEL_RING] and list(ww["werkzeugwechsel_anzahl"]) == [6]
+    assert {"vortrieb", "wartung", "stillstand"} <= set(sb["taetigkeit"])
+    assert sb["ring_von"].min() == 1 and sb["ring_bis"].max() == p00.RINGE
+
+
+def test_marken_ohne_gelesenen_wert(tmp_path):
+    """Eine Marke nennt die Art und die Spalte, nie den gelesenen Wert (er kann Freitext sein)."""
+    ap = Arbeitsplatz(tmp_path / "arbeit", standard())
+    csv = "Datum;von;bis;Ring von;Ring bis;Tätigkeit\n05.01.2026;07:00;08:00;1;2;Pause laut Notiz\n".encode()
+    vorschlag_uebernehmen(ap, "schichtberichte", "s.csv", csv)
+    sb = paket_ml.schichtberichte(ap)
+    assert list(sb["_pruefung"]) == ["kategorie_unbekannt:taetigkeit"] and "Notiz" not in sb.astype(str).to_csv()
+
+
 def test_ohne_lauf_kein_paket_und_ziel_muss_leer_sein(tmp_path, gerechnet):
     leer = Arbeitsplatz(tmp_path / "leer", standard())
     with pytest.raises(paket_ml.PaketMlFehler, match="erst auswerten"):
@@ -74,14 +98,17 @@ def test_ohne_lauf_kein_paket_und_ziel_muss_leer_sein(tmp_path, gerechnet):
     assert sorted(p.name for p in tmp_path.iterdir() if p.name.startswith(".")) == []      # kein halbes Paket
 
 
-def test_ohne_paket_aus_groundmodel_ein_hinweis(tmp_path):
+def test_ohne_paket_aus_groundmodel_und_ohne_schichtberichte_je_ein_hinweis(tmp_path):
     ap = Arbeitsplatz(tmp_path / "arbeit", standard())
     pj.speichern(ap.wurzel, pj.pruefen(p00.PROJEKT, p00.AUSWERTUNG, ap.w), ap.w)
     for thema, (name, daten) in p00.dateien().items():
-        vorschlag_uebernehmen(ap, thema, name, p00.tbm_csv(je_ring=4) if thema == "tbm_sensoren" else daten)
+        if thema != "schichtberichte":
+            vorschlag_uebernehmen(ap, thema, name, p00.tbm_csv(je_ring=4) if thema == "tbm_sensoren" else daten)
     ablauf.auswerten(ap)
     e = paket_ml.schreiben(ap, tmp_path / "ml")
     assert e["manifest"]["inherits"] == [] and any("Prüfstand" in h for h in e["hinweise"])
+    assert any("keine Schichtberichte" in h for h in e["hinweise"])
+    assert "schichtberichte" not in {f.get("thema") for f in e["manifest"]["files"]}
 
 
 def test_route_gibt_zip_und_409_ohne_lauf(gerechnet, tmp_path):

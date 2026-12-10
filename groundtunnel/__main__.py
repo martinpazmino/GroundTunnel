@@ -158,7 +158,11 @@ def _server(args: argparse.Namespace) -> int:
         arbeit = arbeit or "arbeit_beispiel"
         if beispiel.zustand(arbeit) == "leer":
             print(f"{beispiel.NAME} wird in {arbeit} angelegt und gerechnet (etwa eine halbe Minute) …")
-            beispiel.anlegen(arbeit)
+            try:
+                beispiel.anlegen(arbeit)
+            except (FileNotFoundError, ValueError) as e:
+                print(f"Beispiel nicht angelegt: {e}", file=sys.stderr)
+                return 2
         elif beispiel.zustand(arbeit) == "anderes":
             print(f"{arbeit} hält ein anderes Projekt: das Beispiel bleibt draußen", file=sys.stderr)
             return 2
@@ -172,7 +176,11 @@ def _beispiel(args: argparse.Namespace) -> int:
         print(f"{args.arbeit} hält ein anderes Projekt: das Beispiel kommt nur in einen leeren Arbeitsordner",
               file=sys.stderr)
         return 2
-    ap = beispiel.anlegen(args.arbeit) if beispiel.zustand(args.arbeit) == "leer" else None
+    try:
+        ap = beispiel.anlegen(args.arbeit) if beispiel.zustand(args.arbeit) == "leer" else None
+    except (FileNotFoundError, ValueError) as e:
+        print(f"Beispiel nicht angelegt: {e}", file=sys.stderr)
+        return 2
     b = ablauf.bericht(ap) if ap else None
     if b:
         print(f"{beispiel.NAME} in {ap.wurzel}: {b['ringe']} Ringe, {b['bohrungen']} Bohrungen aus GroundModel, "

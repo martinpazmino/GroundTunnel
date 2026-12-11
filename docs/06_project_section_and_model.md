@@ -318,6 +318,16 @@ remark are in the file only to show that they stay in the workspace, GT26).
 `python -m groundtunnel demo` takes every proposal over as a click would and, with `--rechnen`, computes everything.
 The tests use the same drive.
 
+**Logger with time only** (`p00.tbm_nur_zeit`, `p00.tbm_csv_nur_zeit`, GT28): the same drive as many real exports
+deliver it, without ring, station and operating mode, only the time and the state signals `Vortrieb aktiv` /
+`Ringbau aktiv` (1/0). The time runs in UTC and is written as local time without a zone, so across the change to
+winter time one hour repeats (`beginn` e.g. 24.10.2026). The disturbances are fixed and listed in
+`p00.STOERUNGEN`: the spacing of the records changes, a halt in the middle of boring, standstills after the ring
+build, one record with both signals on, five duplicated records, the error value −1 in the support pressure, two
+records swapped, and the logger off from the middle of ring 300 to ring 302. The truth (`_ring`, `_zustand`,
+`_zeit_utc`) stays in the frame for tests and is not written to the CSV. It is the test bed for assigning rings by
+time and from the machine cycles (still to be built).
+
 ## 7. Limits
 
 - The PDF reader needs vectors and text; a scanned Längsschnitt goes in as a table.

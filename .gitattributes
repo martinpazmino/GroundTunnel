@@ -1,0 +1,3 @@
+# Das Beispiel (docs/08) ist mit sha256 im Manifest festgehalten: Git darf seine Zeilenenden nie umwandeln
+# (unter Windows mit core.autocrlf wurde das Paket sonst ungueltig), wie in GroundML.
+beispiel/** -text

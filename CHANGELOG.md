@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0 – unreleased
+
+- **Operating mode from the state signals of the control** (GT28, [docs/07 §1](docs/07_ring_table_and_windows.md#1-ringtabelle)):
+  `vortrieb_aktiv` / `ringbau_aktiv` give *vortrieb*, *ringbau*, *stillstand* or a marked *widerspruch* per record when
+  the TBM data have no column `betriebsart`; the rule used is in the report.
+- **Data Dictionary 0.5.0**: Größen `vortrieb_aktiv`, `ringbau_aktiv` (Thema `tbm_sensoren`). GroundModel and GroundML
+  must name `ground-dict@0.5` too.
+- **P00 logger with time only** (`p00.tbm_nur_zeit`, `p00.tbm_csv_nur_zeit`, [docs/06 §6](docs/06_project_section_and_model.md#6-p00-and-the-demo)):
+  no ring, station or operating mode; changing record spacing, change to winter time, halt during boring,
+  standstills, contradictory signals, duplicates, error value −1, swapped records and a logger gap, with the truth
+  for tests.
+- `.gitattributes`: `beispiel/** -text`, so a checkout or commit under Windows never changes the bytes the
+  manifest of the example pins (as in GroundML).
+
 ## 0.8.0 – 2026-12-09
 
 - **Beispielvortrieb, the main example of the Ground Family** ([docs/08](docs/08_example_drive.md), GT27): an

@@ -72,7 +72,7 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | 4 | **Bohrungen** (`bohrungen`, boreholes) | eine Bohrung | Baugrundgutachten (Schichtenverzeichnisse, Lageplan) | statisch | `bohrung_id` + `station` or `bohrung_id` + `rechtswert` + `hochwert` or `bohrung_id` + `gok_hoehe` | 9 |
 | 5 | **Bohrprofile** (`bohrprofile`, borehole logs) | eine Schicht einer Bohrung | Baugrundgutachten (Schichtenverzeichnisse) | statisch | `bohrung_id` + `tiefe_bis` | 7 |
 | 6 | **Sondierungen** (`sondierungen`, soundings (CPT, DPH)) | ein Messwert einer Sondierung in einer Tiefe | Baugrundgutachten (Sondierdiagramme, z. B. von Ground Model gelesen) | statisch | `bohrung_id` + `tiefe` + `spitzenwiderstand` or `bohrung_id` + `tiefe` + `schlagzahl_n10` | 7 |
-| 7 | **TBM-Sensordaten** (`tbm_sensoren`, TBM sensor data) | ein Zeitschritt oder ein Ring | Datenerfassung der TBM | datensatz | `zeit` or `ring` or `station` | 26 |
+| 7 | **TBM-Sensordaten** (`tbm_sensoren`, TBM sensor data) | ein Zeitschritt oder ein Ring | Datenerfassung der TBM | datensatz | `zeit` or `ring` or `station` | 28 |
 | 8 | **Ringbau und Vermessung** (`ringbau`, ring build and survey) | ein Ring | Ringtabelle und Vermessung der TBM | ring | `ring` | 18 |
 | 9 | **Schichtberichte** (`schichtberichte`, shift logs) | eine Tätigkeit oder eine Schicht | Schicht- und Stillstandsberichte | ereignis | `datum` or `zeit_von` | 14 |
 | 10 | **Ortsbrustdokumentation** (`ortsbrust`, face mapping) | eine Aufnahme der Ortsbrust | Ortsbrustaufnahmen | ereignis | `ring` or `station` | 11 |
@@ -163,6 +163,8 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | `lageabweichung_horizontal` | Lageabweichung horizontal | horizontal deviation | zahl | mm | -2000 … 2000 | beobachtung | kontext | tbm_sensoren, ringbau |
 | `lageabweichung_vertikal` | Lageabweichung vertikal | vertical deviation | zahl | mm | -2000 … 2000 | beobachtung | kontext | tbm_sensoren, ringbau |
 | `betriebsart` | Betriebsart | operating mode | kategorie: `vortrieb`, `ringbau`, `stillstand` | — | — | beobachtung | kontext | tbm_sensoren |
+| `vortrieb_aktiv` | Vortrieb aktiv | advance active | kategorie: `ja`, `nein` | — | — | beobachtung | kontext | tbm_sensoren |
+| `ringbau_aktiv` | Ringbau aktiv | ring build active | kategorie: `ja`, `nein` | — | — | beobachtung | kontext | tbm_sensoren |
 | `vortrieb_beginn` | Beginn Vortrieb | excavation start | zeit | — | — | beobachtung | schluessel | ringbau, ringtabelle |
 | `vortrieb_ende` | Ende Vortrieb | excavation end | zeit | — | — | beobachtung | schluessel | ringbau, ringtabelle |
 | `ringbau_beginn` | Beginn Ringbau | ring build start | zeit | — | — | beobachtung | kontext | ringbau |
@@ -263,5 +265,6 @@ aliases that are unambiguous (rule 4), the Themen, its class and its role.
 | 0.3.0 | 2026-12-06 | New Thema **Sondierungen** (`tiefe`, `spitzenwiderstand`, `mantelreibung`, `reibungsverhaeltnis`, `schlagzahl_n10`, `aufschlussart`; position and Ansatzhöhe from `bohrungen` under the same `bohrung_id`); dimension `schlagzahl`; units MN/m², kN/m²; results `sondierung_naechste`, `abstand_sondierung`, `spitzenwiderstand_ortsbrust`, `sondierungen_kontext` ([07 §5](07_ring_table_and_windows.md)) |
 | 0.4.0 | 2026-12-08 | The result tables are a full contract for GroundML: new Größen `station_ring` (ringtabelle), `station_unsicher`, `ringe`, `versatz_bekannt`, `laengsschnitt_einheit` (bohrungsfenster); the position (`rechtswert`, `hochwert`, `hoehe`, `achse_hoehe`, `versatz`; the offset of a ring is an interpretation) and the machine values (`vortriebsgeschwindigkeit`, `penetration`, `schneidraddrehzahl`, `schneidraddrehmoment`, `vorschubkraft`, `stuetzdruck` as `_median`/`_iqr`) now belong to the Themen `ringtabelle` and `bohrungsfenster`; `station` and `versatz` to `bohrungsfenster`. Rule 4 is not applied to result Themen. A test checks that every column of both tables is a Größe of its Thema ([07](07_ring_table_and_windows.md)) |
 | 0.4.1 | 2026-12-09 | `bodenklasse`: the soil classes GroundModel writes (Geschiebemergel, Geschiebelehm, Mergel, Löss, Lösslehm, Bänderton, Beckenton, Glimmerton, Lauenburger Ton → `bindig`; Blöcke → `kies_steine`) are aliases of the grouped classes; before, the package of GroundModel left them marked *kategorie_unbekannt* (seen with the Beispielvortrieb, [08](08_example_drive.md)) |
+| 0.5.0 | 2026-12-11 | `tbm_sensoren`: the state signals of the control, `vortrieb_aktiv` and `ringbau_aktiv` (`ja`/`nein`; 1/0, true/false, ein/aus read as such). Without a column `betriebsart` they give the operating mode of each record ([07 §1](07_ring_table_and_windows.md#1-ringtabelle), GT28) |
 
 Propose a change in a pull request; the check and the tests must pass.

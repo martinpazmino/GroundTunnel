@@ -109,6 +109,28 @@ def _stapel(args: argparse.Namespace) -> int:
     return 0
 
 
+def _berichte(args: argparse.Namespace) -> int:
+    """Maschinenberichte (PDF) → Ringliste fuer das Thema ringbau (GT36)."""
+    from . import maschinenberichte as mb
+    berichte, uebergangen = mb.ordner_lesen(args.quellen)
+    df = mb.ringliste(berichte, nummer_ist_ring=args.nummer_ist_ring, versatz=args.versatz)
+    if df.empty:
+        print("keine Maschinenberichte erkannt", file=sys.stderr)
+        return 2
+    ziel = Path(args.ziel)
+    ziel.parent.mkdir(parents=True, exist_ok=True)
+    aus = df.copy()
+    for c in ("Vortrieb Beginn", "Vortrieb Ende", "Ringbau Beginn", "Ringbau Ende"):
+        aus[c] = aus[c].map(lambda v: v.strftime("%d.%m.%Y %H:%M:%S") if hasattr(v, "strftime") else "")
+    aus.to_csv(ziel, index=False, encoding="utf-8")
+    zweifel = int((df["Zweifel"] != "").sum())
+    ringe = df["Ring"].dropna()
+    print(f"{len(df)} Berichte gelesen, {len(uebergangen)} PDF übergangen, "
+          + (f"Ringe {int(ringe.min())}–{int(ringe.max())}" if len(ringe) else "ohne Ringnummer (--nummer-ist-ring "
+             "oder --versatz)") + f", {zweifel} mit Zweifel → {ziel}")
+    return 0
+
+
 def _zyklen(args: argparse.Namespace) -> int:
     """Ringliste (Thema ringbau) aus den Zyklen eines Datenloggers mit Zeit und Betriebsart oder Signalen (GT31)."""
     from datetime import datetime as dt
@@ -257,6 +279,12 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--profil", help="Zuordnungsprofil (JSON aus zuordnung/<thema>/); sonst der Vorschlag")
     a.add_argument("--block", type=int, default=200_000, help="Zeilen je Block")
     a.set_defaults(f=_stapel)
+    a = sub.add_parser("berichte", help="Maschinenberichte je Vortrieb (PDF) als Ringliste fuer das Thema ringbau")
+    a.add_argument("quellen", nargs="+", help="PDF-Dateien oder Ordner mit PDF")
+    a.add_argument("--ziel", required=True, help="CSV der Ringliste")
+    a.add_argument("--nummer-ist-ring", action="store_true", help="die Nummer des Berichts ist der Ring")
+    a.add_argument("--versatz", type=int, help="Ring = Nummer des Berichts + Versatz")
+    a.set_defaults(f=_berichte)
     a = sub.add_parser("zyklen", help="Ringliste (Thema ringbau) aus den Zyklen eines Datenloggers nur mit Zeit")
     a.add_argument("datei", help="Datenlogger (CSV/Excel) mit Zeit und Betriebsart oder Signalen Vortrieb/Ringbau aktiv")
     a.add_argument("--anker", action="append", required=True, metavar="RING=ZEIT",

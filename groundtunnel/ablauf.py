@@ -378,6 +378,7 @@ def auswerten(ap: Arbeitsplatz) -> dict:
         raise ValueError("im Projekt fehlt der Ausbruchdurchmesser")
     d = aw.daten_laden(ap)
     a = aw.auswerten(p, d)
+    _stillstaende(ap, a)
     o = ap.wurzel / "auswertung"
     o.mkdir(parents=True, exist_ok=True)
     for name, df in (("ringtabelle", a.ringe), ("fenster", a.fenster)):
@@ -396,6 +397,19 @@ def auswerten(ap: Arbeitsplatz) -> dict:
     _json(o / "bericht.json", bericht)
     _json(o / "ansicht.json", ansicht(a, p))
     return bericht
+
+
+def _stillstaende(ap: Arbeitsplatz, a: aw.Auswertung) -> None:
+    """Stillstaende je Ring aus Schichtberichten und Ereignissen an die Ringtabelle (GT40)."""
+    from . import ereignisse as er, paket_ml as pm, stillstaende as st
+    teile = [pd.read_parquet(pq) for _id, _b, pq in ap.ergebnisse("ereignisse")]
+    ev = pd.concat(teile, ignore_index=True) if teile else None
+    sb = pm.schichtberichte(ap)
+    if sb is None and ev is None:
+        return
+    a.ringe, hinweise, zusammen = st.je_ring(a.ringe, sb, ev, er.profil_laden(ap.wurzel))
+    a.bericht.setdefault("hinweise", []).extend(hinweise)
+    a.bericht["stillstaende"] = zusammen
 
 
 def datei(ap: Arbeitsplatz, name: str) -> Path:

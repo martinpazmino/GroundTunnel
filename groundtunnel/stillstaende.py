@@ -1,0 +1,115 @@
+"""Stillstaende je Ring nach Art (GT40): aus den Schichtberichten und den klassifizierten Ereignissen der Maschine.
+
+RQ3 fragt nach den ungeplanten Stillstaenden je Ring. Zwei Quellen, getrennt gezaehlt (sie ueberschneiden sich, eine
+Summe waere doppelt):
+
+- **Schichtberichte**: je Bericht mit Taetigkeit stillstand, wartung oder werkzeugwechsel die Dauer (ohne Dauer: Zeit
+  bis − Zeit von), gleichmaessig auf
+  die Ringe ring_von … ring_bis verteilt (ein Bericht nennt nur den Ringbereich, nicht die Zeit je Ring) →
+  ``taetigkeit_dauer[<taetigkeit>]``. ``schichtbericht_deckung`` sagt, ob ein Ring ueberhaupt in einem Bericht steht:
+  0 min ohne Deckung heisst "nicht berichtet", nicht "kein Stillstand".
+- **Ereignisse**: je Ereignis mit Beginn und Ende die Zeit im Intervall jedes Rings (Ueberlappung, aus der
+  Ringtabelle: Vortrieb bis zum Vortrieb des naechsten Rings) → ``ereignis_dauer[<klasse>]``; ohne Ende zaehlt es nicht
+  zur Dauer. Klassen aus dem Klassifikationsprofil (GT34).
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+TAETIGKEITEN = ("stillstand", "wartung", "werkzeugwechsel")
+
+
+def aus_schichtberichten(ringe: pd.Series, sb: pd.DataFrame | None) -> tuple[pd.DataFrame, list[str]]:
+    """Minuten je Ring und Taetigkeit und die Deckung; Index = Ring."""
+    nummern = pd.Index(sorted(int(r) for r in ringe.dropna()), name="ring")
+    out = pd.DataFrame(index=nummern)
+    if sb is None or sb.empty or not {"ring_von", "taetigkeit"} <= set(sb.columns):
+        return out, []
+    hinweise = []
+    von = pd.to_numeric(sb["ring_von"], errors="coerce")
+    bis = pd.to_numeric(sb.get("ring_bis", sb["ring_von"]), errors="coerce").fillna(von)
+    gedeckt = np.zeros(len(nummern), dtype=bool)
+    arr = nummern.to_numpy()
+    for a, b in zip(von, bis):
+        if np.isfinite(a):
+            gedeckt |= (arr >= min(a, b)) & (arr <= max(a, b))
+    out["schichtbericht_deckung"] = np.where(gedeckt, "ja", "nein")
+    dauer = pd.to_numeric(sb["dauer"], errors="coerce") if "dauer" in sb else pd.Series(np.nan, index=sb.index)
+    if {"zeit_von", "zeit_bis"} <= set(sb.columns):         # ohne Dauer: Zeit bis − Zeit von
+        aus_zeit = (pd.to_datetime(sb["zeit_bis"]) - pd.to_datetime(sb["zeit_von"])).dt.total_seconds() / 60.0
+        dauer = dauer.fillna(aus_zeit.where(aus_zeit >= 0))
+    art = sb["taetigkeit"].astype("string").str.strip().str.lower()
+    ohne_dauer = 0
+    for t in TAETIGKEITEN:
+        spalte = f"taetigkeit_dauer[{t}]"
+        werte = pd.Series(0.0, index=nummern)
+        for a, b, d in zip(von[art == t], bis[art == t], dauer[art == t]):
+            if not np.isfinite(a):
+                continue
+            if not np.isfinite(d):
+                ohne_dauer += 1
+                continue
+            lo, hi = int(min(a, b)), int(max(a, b))
+            treffer = werte.index[(werte.index >= lo) & (werte.index <= hi)]
+            if len(treffer):
+                werte[treffer] += d / (hi - lo + 1)          # gleichmaessig ueber den Ringbereich des Berichts
+        werte[~gedeckt] = np.nan                            # nicht berichtet ist nicht 0
+        out[spalte] = werte.round(2)
+    if ohne_dauer:
+        hinweise.append(f"{ohne_dauer} Schichtberichte mit Stillstand, Wartung oder Werkzeugwechsel ohne Dauer: "
+                        "nicht gezählt")
+    if (~gedeckt).any():
+        hinweise.append(f"{int((~gedeckt).sum())} Ringe ohne Schichtbericht: Stillstand dort nicht berichtet (leer)")
+    return out, hinweise
+
+
+def aus_ereignissen(iv: pd.DataFrame, ereignisse: pd.DataFrame | None, profil: dict | None
+                    ) -> tuple[pd.DataFrame, list[str]]:
+    """Minuten je Ring und Klasse aus der Ueberlappung jedes Ereignisses mit den Ringintervallen; Index = Ring."""
+    from .ereignisse import klassifizieren
+    out = pd.DataFrame(index=pd.Index(iv["ring"].astype(int).to_numpy(), name="ring"))
+    if ereignisse is None or ereignisse.empty or "zeit_von" not in ereignisse or iv.empty:
+        return out, []
+    e = ereignisse.copy()
+    e["_klasse"] = klassifizieren(e, profil)
+    a = pd.to_datetime(e["zeit_von"])
+    b = pd.to_datetime(e["zeit_bis"]) if "zeit_bis" in e else pd.Series(pd.NaT, index=e.index)
+    beginn = pd.to_datetime(iv["beginn"]).to_numpy()[:, None]
+    ende = pd.to_datetime(iv["ende"]).to_numpy()[:, None]
+    ohne_ende = int(b.isna().sum())
+    gezaehlt = b.notna() & (b >= a)
+    min_ueber = (np.minimum(ende, b[gezaehlt].to_numpy()[None, :]) - np.maximum(beginn, a[gezaehlt].to_numpy()[None, :]))
+    min_ueber = np.clip(min_ueber / np.timedelta64(1, "s"), 0, None) / 60.0           # Ringe × Ereignisse [min]
+    klassen = e.loc[gezaehlt, "_klasse"].to_numpy()
+    for k in sorted(set(klassen)):
+        out[f"ereignis_dauer[{k}]"] = np.round(min_ueber[:, klassen == k].sum(axis=1), 2)
+    hinweise = []
+    if ohne_ende:
+        hinweise.append(f"{ohne_ende} Ereignisse ohne Ende: nicht in der Dauer je Ring")
+    gesamt = float(((b - a)[gezaehlt]).dt.total_seconds().sum() / 60.0)
+    zugeordnet = float(min_ueber.sum())
+    if gesamt - zugeordnet > 0.5:
+        hinweise.append(f"{gesamt - zugeordnet:.0f} min Ereignisse außerhalb der Ringintervalle: ohne Ring")
+    return out, hinweise
+
+
+def je_ring(ringe: pd.DataFrame, schichtberichte: pd.DataFrame | None, ereignisse: pd.DataFrame | None,
+            profil: dict | None) -> tuple[pd.DataFrame, list[str], dict]:
+    """Die Ringtabelle mit den Spalten der Stillstaende, die Hinweise und eine Zusammenfassung fuer den Bericht."""
+    from .ereignisse import ring_intervalle_aus_ringtabelle
+    sb, h1 = aus_schichtberichten(ringe["ring"], schichtberichte)
+    iv = ring_intervalle_aus_ringtabelle(ringe) if "vortrieb_beginn" in ringe else pd.DataFrame(
+        columns=["ring", "beginn", "ende"])
+    ev, h2 = aus_ereignissen(iv, ereignisse, profil)
+    neu = ringe.drop(columns=[c for c in ringe.columns if c.startswith(("taetigkeit_dauer[", "ereignis_dauer["))
+                              or c == "schichtbericht_deckung"])
+    for teil in (sb, ev):
+        if len(teil.columns):
+            neu = neu.merge(teil, left_on="ring", right_index=True, how="left")
+    spalten = [c for c in neu.columns if c.startswith(("taetigkeit_dauer[", "ereignis_dauer["))]
+    zusammen = {"spalten": spalten,
+                "summe_min": {c: float(np.nansum(neu[c])) for c in spalten},
+                "ringe_mit_schichtbericht": int((neu.get("schichtbericht_deckung") == "ja").sum())
+                if "schichtbericht_deckung" in neu else 0}
+    return neu, h1 + h2, zusammen

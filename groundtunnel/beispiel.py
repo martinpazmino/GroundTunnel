@@ -396,13 +396,39 @@ def schichtberichte_xlsx() -> bytes:
     return puffer.getvalue()
 
 
+# Meldungen der Steuerung (GT34): zu Werkzeugwechsel, Wartung und Stillstand, dazu Brecher in Steinen und ein Hinweis
+# ohne Klasse. Codes wie bei vielen Herstellern: M Maschine, S Sicherheit, L Logistik.
+EREIGNIS_PROFIL = {"profil": "groundtunnel-ereignisklassen/0.1",
+                   "regeln": [{"code": "^M", "klasse": "maschine"}, {"code": "^S", "klasse": "sicherheit"},
+                              {"code": "^L", "klasse": "logistik"}]}
+
+
+def ereignisse_csv() -> bytes:
+    """Alarmprotokoll der Steuerung: Beginn, Ende, Meldungsnummer, Meldung (Text bleibt im Arbeitsplatz)."""
+    meldungen = [(WERKZEUGWECHSEL, 5, 30, "M120", "Verschleiß Abbauwerkzeug Grenzwert"),
+                 (WARTUNG, 2, 15, "M110", "Wartungsintervall Hauptantrieb erreicht"),
+                 (STILLSTAND, 1, 470, "L305", "Förderpumpe P2 Störung"),
+                 (STILLSTAND, 3, 2, "S210", "Not-Halt Nachläufer quittiert"),
+                 (RINGE // 3, -30, 4, "M101", "Brecher Überdruck"),
+                 (RINGE // 3 + 1, -25, 3, "M101", "Brecher Überdruck"),
+                 (RINGE // 2, -20, 1, "X900", "Hinweis Bediener")]
+    zeilen = []
+    for ring, minute, dauer, code, text in meldungen:
+        a = _ring_beginn(ring) + timedelta(minutes=MINUTEN_JE_RING + minute)
+        zeilen.append({"Beginn": a.strftime("%d.%m.%Y %H:%M:%S"),
+                       "Ende": (a + timedelta(minutes=dauer)).strftime("%d.%m.%Y %H:%M:%S"),
+                       "Meldungsnummer": code, "Meldung": text})
+    return _csv(pd.DataFrame(zeilen))
+
+
 def dateien() -> dict[str, tuple[str, bytes]]:
     """Die Eingaben von GroundTunnel: Thema → (Dateiname, Inhalt). Bohrungen und Profile kommen aus GroundModel."""
     return {"laengsschnitt": ("Beispielvortrieb_Laengsschnitt.csv", laengsschnitt_csv()),
             "trasse": ("Beispielvortrieb_Trasse.csv", trasse_csv()),
             "ringbau": ("Beispielvortrieb_Ringvermessung.csv", ringbau_csv()),
             "tbm_sensoren": ("Beispielvortrieb_Datenlogger.csv", tbm_csv()),
-            "schichtberichte": ("Beispielvortrieb_Schichtberichte.xlsx", schichtberichte_xlsx())}
+            "schichtberichte": ("Beispielvortrieb_Schichtberichte.xlsx", schichtberichte_xlsx()),
+            "ereignisse": ("Beispielvortrieb_Alarmprotokoll.csv", ereignisse_csv())}
 
 
 def wahr_je_ring() -> list[str]:
@@ -454,6 +480,8 @@ def anlegen(arbeit: Path | str, w=None, *, rechnen: bool = True):
     pj.speichern(ap.wurzel, pj.pruefen(PROJEKT, AUSWERTUNG, w), w)
     for thema, (name, daten) in dateien().items():
         vorschlag_uebernehmen(ap, thema, name, daten)
+    from .ereignisse import profil_speichern
+    profil_speichern(ap.wurzel, EREIGNIS_PROFIL)
     puffer = io.BytesIO()
     with zipfile.ZipFile(puffer, "w", zipfile.ZIP_DEFLATED) as z:
         for pfad, inhalt in groundmodel_paket_dateien().items():

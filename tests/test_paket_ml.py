@@ -31,6 +31,8 @@ def gerechnet(tmp_path_factory):
     for thema, (name, daten) in p00.dateien().items():
         if thema not in OHNE_BAUGRUND:
             vorschlag_uebernehmen(ap, thema, name, p00.tbm_csv(je_ring=4) if thema == "tbm_sensoren" else daten)
+    from groundtunnel.ereignisse import profil_speichern
+    profil_speichern(ap.wurzel, p00.EREIGNIS_PROFIL)
     c = TestClient(app_bauen(wurzel))
     dateien = p00.groundmodel_paket()
     r = c.post("/api/baugrundmodell/dateien",
@@ -47,7 +49,7 @@ def test_paket_ist_gueltig_mit_themen_und_erbe(gerechnet, tmp_path):
     assert (m["from"], m["next"], m["project"], m["crs"]) == ("ground-tunnel", "ground-ml", "p00", "EPSG:25832")
     assert pk.pruefen(m, tmp_path / "ml") == []
     themen = {f.get("thema"): f for f in m["files"]}
-    assert set(themen) == {"ringtabelle", "bohrungsfenster", "schichtberichte", None}
+    assert set(themen) == {"ringtabelle", "bohrungsfenster", "schichtberichte", "ereignisse", None}
     ringe = pd.read_parquet(tmp_path / "ml" / themen["ringtabelle"]["path"])
     fenster = pd.read_parquet(tmp_path / "ml" / themen["bohrungsfenster"]["path"])
     assert themen["ringtabelle"]["rows"] == len(ringe) > 0 and themen["bohrungsfenster"]["rows"] == len(fenster) > 0
@@ -59,7 +61,7 @@ def test_paket_ist_gueltig_mit_themen_und_erbe(gerechnet, tmp_path):
     assert pk.pruefen(em, erbe) == []
     herkunft = json.loads((erbe / "herkunft.json").read_text(encoding="utf-8"))
     assert herkunft["bohrungen"]["B2"]["geprueft"] is False
-    assert e["hinweise"] == []
+    assert e["hinweise"] == ["1 Ereignisse ohne Klasse (unklassifiziert): Regel im Klassifikationsprofil ergänzen"]
 
 
 def test_schichtberichte_nur_zeit_ring_und_taetigkeit(gerechnet, tmp_path):

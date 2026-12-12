@@ -72,13 +72,14 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | 4 | **Bohrungen** (`bohrungen`, boreholes) | eine Bohrung | Baugrundgutachten (Schichtenverzeichnisse, Lageplan) | statisch | `bohrung_id` + `station` or `bohrung_id` + `rechtswert` + `hochwert` or `bohrung_id` + `gok_hoehe` | 9 |
 | 5 | **Bohrprofile** (`bohrprofile`, borehole logs) | eine Schicht einer Bohrung | Baugrundgutachten (Schichtenverzeichnisse) | statisch | `bohrung_id` + `tiefe_bis` | 7 |
 | 6 | **Sondierungen** (`sondierungen`, soundings (CPT, DPH)) | ein Messwert einer Sondierung in einer Tiefe | Baugrundgutachten (Sondierdiagramme, z. B. von Ground Model gelesen) | statisch | `bohrung_id` + `tiefe` + `spitzenwiderstand` or `bohrung_id` + `tiefe` + `schlagzahl_n10` | 7 |
-| 7 | **TBM-Sensordaten** (`tbm_sensoren`, TBM sensor data) | ein Zeitschritt oder ein Ring | Datenerfassung der TBM | datensatz | `zeit` or `ring` or `station` | 28 |
+| 7 | **TBM-Sensordaten** (`tbm_sensoren`, TBM sensor data) | ein Zeitschritt oder ein Ring | Datenerfassung der TBM | datensatz | `zeit` or `ring` or `station` | 37 |
 | 8 | **Ringbau und Vermessung** (`ringbau`, ring build and survey) | ein Ring | Ringtabelle und Vermessung der TBM | ring | `ring` | 18 |
 | 9 | **Schichtberichte** (`schichtberichte`, shift logs) | eine Tätigkeit oder eine Schicht | Schicht- und Stillstandsberichte | ereignis | `datum` or `zeit_von` | 14 |
-| 10 | **Ortsbrustdokumentation** (`ortsbrust`, face mapping) | eine Aufnahme der Ortsbrust | Ortsbrustaufnahmen | ereignis | `ring` or `station` | 11 |
-| 11 | **Baugrundmodell** (`baugrundmodell`, ground model) | keine Tabelle | Ground Model (Paket) | statisch | — (package) | 0 |
-| 12 | **Ringtabelle (Ergebnis)** (`ringtabelle`, ring table (result)) | ein Ring | GroundTunnel (abgeleitet) | ring | `ring` | 35 |
-| 13 | **Bohrungsfenster (Ergebnis)** (`bohrungsfenster`, borehole windows (result)) | ein Fenster | GroundTunnel (abgeleitet) | statisch | `fenster_id` | 24 |
+| 10 | **Ereignisse der Maschine** (`ereignisse`, machine events) | eine Meldung oder ein Alarm | Alarm- und Meldungsprotokoll der Steuerung | ereignis | `zeit_von` | 9 |
+| 11 | **Ortsbrustdokumentation** (`ortsbrust`, face mapping) | eine Aufnahme der Ortsbrust | Ortsbrustaufnahmen | ereignis | `ring` or `station` | 11 |
+| 12 | **Baugrundmodell** (`baugrundmodell`, ground model) | keine Tabelle | Ground Model (Paket) | statisch | — (package) | 0 |
+| 13 | **Ringtabelle (Ergebnis)** (`ringtabelle`, ring table (result)) | ein Ring | GroundTunnel (abgeleitet) | ring | `ring` | 43 |
+| 14 | **Bohrungsfenster (Ergebnis)** (`bohrungsfenster`, borehole windows (result)) | ein Fenster | GroundTunnel (abgeleitet) | statisch | `fenster_id` | 32 |
 
 ## 3. Größen (predefined variables)
 
@@ -122,7 +123,7 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | `grundwasser_hoehe` | Grundwasserstand | groundwater level | zahl | m | -1000 … 5000 | prognose | kontext | laengsschnitt |
 | `schichtbasis` | Unterkante der Schicht | layer base | zahl (mehrfach) | m | -1000 … 5000 | prognose | kontext | laengsschnitt |
 | `bohrung_id` | Bohrung | borehole | text | — | — | beobachtung | schluessel | bohrungen, bohrprofile, sondierungen, bohrungsfenster |
-| `datum` | Datum | date | datum | — | — | beobachtung | schluessel | bohrungen, schichtberichte, ortsbrust |
+| `datum` | Datum | date | datum | — | — | beobachtung | schluessel | bohrungen, schichtberichte, ereignisse, ortsbrust |
 | `versatz` | Seitlicher Versatz zur Achse | lateral offset | zahl | m | -1000 … 1000 | beobachtung; ringtabelle: interpretation | kontext | bohrungen, ringtabelle, bohrungsfenster |
 | `gok_hoehe` | Ansatzhöhe | ground level at borehole | zahl | m | -1000 … 5000 | beobachtung | kontext | bohrungen |
 | `endteufe` | Endteufe | final depth | zahl | m | 0 … 2000 | beobachtung | kontext | bohrungen |
@@ -165,6 +166,18 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | `betriebsart` | Betriebsart | operating mode | kategorie: `vortrieb`, `ringbau`, `stillstand` | — | — | beobachtung | kontext | tbm_sensoren |
 | `vortrieb_aktiv` | Vortrieb aktiv | advance active | kategorie: `ja`, `nein` | — | — | beobachtung | kontext | tbm_sensoren |
 | `ringbau_aktiv` | Ringbau aktiv | ring build active | kategorie: `ja`, `nein` | — | — | beobachtung | kontext | tbm_sensoren |
+| `vortriebsgeschwindigkeit_soll` | Vortriebsgeschwindigkeit Soll | advance rate set-point | zahl | mm/min | 0 … 300 | vorgabe | sollwert (soll) | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `schneidraddrehzahl_soll` | Schneidraddrehzahl Soll | cutterhead speed set-point | zahl | U/min | 0 … 20 | vorgabe | sollwert (soll) | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `stuetzdruck_soll` | Stützdruck Soll | support pressure set-point | zahl (mehrfach) | bar | 0 … 15 | vorgabe | sollwert (soll) | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `kammer_niveau` | Niveau Arbeitskammer | working chamber level | zahl | m | -20 … 20 | beobachtung | sollwert (ist) | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `trockenmasse_ist` | Trockenmasse Ist | dry mass, measured | zahl | t | 0 … 10000 | beobachtung | antwort (ist) | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `trockenmasse_soll` | Trockenmasse Soll | dry mass, theoretical | zahl | t | 0 … 10000 | prognose | kontext (soll) | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `antriebsstrom` | Strom Hauptantrieb | main drive current | zahl (mehrfach) | A | 0 … 100000 | beobachtung | antwort | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `brecherdruck` | Brecherdruck | crusher pressure | zahl | bar | 0 … 500 | beobachtung | antwort | tbm_sensoren, ringtabelle, bohrungsfenster |
+| `nachlaeuferzugkraft` | Zugkraft Nachläufer | backup pulling force | zahl | kN | 0 … 50000 | beobachtung | kontext | tbm_sensoren |
+| `ereignis_text` | Meldetext | event text | text | — | — | beobachtung | kontext | ereignisse |
+| `ereignis_code` | Meldungsnummer | event code | text | — | — | beobachtung | kontext | ereignisse |
+| `ereignis_klasse` | Ereignisklasse | event class | kategorie: `maschine`, `sicherheit`, `logistik`, `betrieb`, `sonstiges`, `unklassifiziert` | — | — | interpretation | label | ereignisse |
 | `vortrieb_beginn` | Beginn Vortrieb | excavation start | zeit | — | — | beobachtung | schluessel | ringbau, ringtabelle |
 | `vortrieb_ende` | Ende Vortrieb | excavation end | zeit | — | — | beobachtung | schluessel | ringbau, ringtabelle |
 | `ringbau_beginn` | Beginn Ringbau | ring build start | zeit | — | — | beobachtung | kontext | ringbau |
@@ -173,11 +186,11 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | `schlusssteinlage` | Schlusssteinlage | key segment position | text | — | — | beobachtung | kontext | ringbau |
 | `bemerkung` | Bemerkung | remark | text | — | — | beobachtung | kontext | ringbau, schichtberichte, ortsbrust |
 | `schicht` | Schicht | shift | kategorie: `frueh`, `spaet`, `nacht`, `tag` | — | — | beobachtung | kontext | schichtberichte |
-| `zeit_von` | Zeit von | start time | zeit | — | — | beobachtung | schluessel | schichtberichte |
-| `zeit_bis` | Zeit bis | end time | zeit | — | — | beobachtung | schluessel | schichtberichte |
-| `dauer` | Dauer | duration | zahl | min | 0 … 1440 | beobachtung | label | schichtberichte |
-| `ring_von` | Ring von | ring from | ganzzahl | — | 0 … 100000 | beobachtung | schluessel | schichtberichte |
-| `ring_bis` | Ring bis | ring to | ganzzahl | — | 0 … 100000 | beobachtung | schluessel | schichtberichte |
+| `zeit_von` | Zeit von | start time | zeit | — | — | beobachtung | schluessel | schichtberichte, ereignisse |
+| `zeit_bis` | Zeit bis | end time | zeit | — | — | beobachtung | schluessel | schichtberichte, ereignisse |
+| `dauer` | Dauer | duration | zahl | min | 0 … 1440 | beobachtung | label | schichtberichte, ereignisse |
+| `ring_von` | Ring von | ring from | ganzzahl | — | 0 … 100000 | beobachtung | schluessel | schichtberichte, ereignisse |
+| `ring_bis` | Ring bis | ring to | ganzzahl | — | 0 … 100000 | beobachtung | schluessel | schichtberichte, ereignisse |
 | `station_von` | Station von | chainage from | zahl | m | -10000 … 1e+06 | beobachtung | schluessel | schichtberichte, ringtabelle |
 | `station_bis` | Station bis | chainage to | zahl | m | -10000 … 1e+06 | beobachtung | schluessel | schichtberichte, ringtabelle |
 | `taetigkeit` | Tätigkeit | activity | kategorie: `vortrieb`, `ringbau`, `stillstand`, `wartung`, `werkzeugwechsel`, `sonstiges` | — | — | beobachtung | label | schichtberichte |
@@ -266,5 +279,6 @@ aliases that are unambiguous (rule 4), the Themen, its class and its role.
 | 0.4.0 | 2026-12-08 | The result tables are a full contract for GroundML: new Größen `station_ring` (ringtabelle), `station_unsicher`, `ringe`, `versatz_bekannt`, `laengsschnitt_einheit` (bohrungsfenster); the position (`rechtswert`, `hochwert`, `hoehe`, `achse_hoehe`, `versatz`; the offset of a ring is an interpretation) and the machine values (`vortriebsgeschwindigkeit`, `penetration`, `schneidraddrehzahl`, `schneidraddrehmoment`, `vorschubkraft`, `stuetzdruck` as `_median`/`_iqr`) now belong to the Themen `ringtabelle` and `bohrungsfenster`; `station` and `versatz` to `bohrungsfenster`. Rule 4 is not applied to result Themen. A test checks that every column of both tables is a Größe of its Thema ([07](07_ring_table_and_windows.md)) |
 | 0.4.1 | 2026-12-09 | `bodenklasse`: the soil classes GroundModel writes (Geschiebemergel, Geschiebelehm, Mergel, Löss, Lösslehm, Bänderton, Beckenton, Glimmerton, Lauenburger Ton → `bindig`; Blöcke → `kies_steine`) are aliases of the grouped classes; before, the package of GroundModel left them marked *kategorie_unbekannt* (seen with the Beispielvortrieb, [08](08_example_drive.md)) |
 | 0.5.0 | 2026-12-11 | `tbm_sensoren`: the state signals of the control, `vortrieb_aktiv` and `ringbau_aktiv` (`ja`/`nein`; 1/0, true/false, ein/aus read as such). Without a column `betriebsart` they give the operating mode of each record ([07 §1](07_ring_table_and_windows.md#1-ringtabelle), GT28) |
+| 0.6.0 | 2026-12-12 | New Thema `ereignisse` (machine events: `zeit_von`, `zeit_bis`, `dauer`, `ring_von`, `ring_bis`, `ereignis_text`, `ereignis_code`, `ereignis_klasse`; GT34). `tbm_sensoren` (and the result tables): set-points `vortriebsgeschwindigkeit_soll`, `schneidraddrehzahl_soll`, `stuetzdruck_soll` (class *vorgabe*, role *sollwert*, *soll*), `kammer_niveau`, `trockenmasse_ist`, `trockenmasse_soll`, `antriebsstrom` (new dimension `strom`, A), `brecherdruck`, and `nachlaeuferzugkraft` (input only) (GT35). The Themen after `schichtberichte` move up by one |
 
 Propose a change in a pull request; the check and the tests must pass.

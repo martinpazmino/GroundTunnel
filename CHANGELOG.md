@@ -2,6 +2,10 @@
 
 ## 0.9.0 – unreleased
 
+- **Data Dictionary 0.6.0**: Thema `ereignisse` (machine events, GT34) with a classification profile and a table in the
+  package for GroundML (time, duration, ring, class, code; never the text); P00 has seven events. New machine Größen:
+  set-points, chamber level, dry mass, drive current, crusher pressure, backup pulling force (GT35). GroundModel and
+  GroundML must name `ground-dict@0.6`.
 - **Large exports in batches** (GT33, [docs/02 §6a](docs/02_inputs_by_thema.md)): `python -m groundtunnel stapel`
   reads CSV or a ZIP of CSV in blocks into Parquet parts with one report; normalisation about 12 × faster (caches for
   category names, unit factors and name normalisation).

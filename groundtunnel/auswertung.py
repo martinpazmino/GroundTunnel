@@ -175,10 +175,76 @@ def kennzahlen(d: pd.DataFrame, flaeche: float | None) -> pd.DataFrame:
     return d
 
 
-def _ring_zuordnen(tbm: pd.DataFrame, ringe: pd.DataFrame) -> pd.Series:
-    """Ring je Datensatz: die Spalte Ring, sonst ueber die Station (Schneidrad im Bereich des Rings)."""
+RING_REGELN = {"ring": "Spalte Ring der TBM-Daten", "station": "Station des Schneidrads",
+               "zeit": "Zeit im Intervall Beginn Vortrieb – Ende Ringbau (Thema ringbau)"}
+
+
+def _ohne_zone(t: pd.Series) -> pd.Series:
+    """Zeit ohne Zone (Ortszeit), damit Logger und Ringliste vergleichbar sind."""
+    t = pd.to_datetime(t, errors="coerce")
+    return t.dt.tz_localize(None) if getattr(t.dt, "tz", None) is not None else t
+
+
+def ring_intervalle(ringbau: pd.DataFrame | None) -> tuple[pd.DataFrame, list[str]]:
+    """Je Ring das Intervall [beginn, ende] aus dem Thema ringbau (GT29): Beginn = Beginn Vortrieb, sonst Beginn
+    Ringbau; Ende = Ende Ringbau, sonst Ende Vortrieb, sonst der Beginn des naechsten Rings. Ringe ohne Beginn und
+    Intervalle mit Ende vor Beginn werden genannt und nicht genutzt."""
+    leer = pd.DataFrame(columns=["ring", "beginn", "ende"])
+    if ringbau is None or "ring" not in ringbau or not len(ringbau):
+        return leer, []
+    def erste(*namen: str) -> pd.Series:
+        s = pd.Series(pd.NaT, index=ringbau.index, dtype="datetime64[ns]")
+        for n in namen:
+            if n in ringbau:
+                s = s.fillna(_ohne_zone(ringbau[n]))
+        return s
+    iv = pd.DataFrame({"ring": pd.to_numeric(ringbau["ring"], errors="coerce"),
+                       "beginn": erste("vortrieb_beginn", "ringbau_beginn"),
+                       "ende": erste("ringbau_ende", "vortrieb_ende")}).dropna(subset=["ring"])
+    iv = iv.drop_duplicates().sort_values("ring").reset_index(drop=True)
+    if iv["beginn"].isna().all():
+        return leer, []
+    hinweise = []
+    naechster = iv["beginn"].shift(-1)
+    ergaenzt = iv["ende"].isna() & naechster.notna()
+    if ergaenzt.any():
+        hinweise.append(f"{int(ergaenzt.sum())} Ringe ohne Ende: bis zum Beginn des nächsten Rings")
+    iv["ende"] = iv["ende"].fillna(naechster)
+    ohne = iv["beginn"].isna() | iv["ende"].isna()
+    verkehrt = ~ohne & (iv["ende"] < iv["beginn"])
+    if ohne.any():
+        hinweise.append(f"{int(ohne.sum())} Ringe ohne Beginn oder Ende: keine Zuordnung über die Zeit")
+    if verkehrt.any():
+        hinweise.append(f"{int(verkehrt.sum())} Ringe mit Ende vor Beginn nicht genutzt: "
+                        f"{iv.loc[verkehrt, 'ring'].astype(int).tolist()[:5]}")
+    return iv[~ohne & ~verkehrt].reset_index(drop=True), hinweise
+
+
+def _ring_nach_zeit(zeit: pd.Series, iv: pd.DataFrame) -> tuple[pd.Series, int, int]:
+    """Ring je Datensatz ueber die Zeit. Liegt ein Datensatz in zwei Intervallen (ueberlappende Ringe), bleibt er ohne
+    Ring; ebenso ausserhalb jedes Intervalls. Gibt (Ring, ausserhalb, in Ueberlappung) zurueck."""
+    t = _ohne_zone(zeit).to_numpy("datetime64[ns]")
+    iv = iv.sort_values(["beginn", "ende"]).reset_index(drop=True)
+    b = iv["beginn"].to_numpy("datetime64[ns]")
+    e = iv["ende"].to_numpy("datetime64[ns]")
+    idx = np.searchsorted(b, t, side="right") - 1
+    gueltig = (idx >= 0) & ~np.isnat(t)
+    j = np.clip(idx, 0, max(len(iv) - 1, 0))
+    drin = gueltig & (t <= e[j])
+    # ein frueheres Intervall reicht ueber den Beginn dieses Rings hinaus und enthaelt t
+    vorher = np.concatenate([[np.datetime64("NaT")], np.maximum.accumulate(e)[:-1]]) if len(e) else e
+    doppelt = gueltig & (j > 0) & (t < vorher[j])
+    ring = np.where(drin & ~doppelt, iv["ring"].to_numpy(float)[j], np.nan)
+    return pd.Series(ring, index=zeit.index), int((~np.isnat(t) & ~drin).sum()), int(doppelt.sum())
+
+
+def _ring_zuordnen(tbm: pd.DataFrame, ringe: pd.DataFrame, iv: pd.DataFrame | None = None) -> pd.Series:
+    """Ring je Datensatz: die Spalte Ring, sonst ueber die Station (Schneidrad im Bereich des Rings), sonst ueber die
+    Zeit in den Intervallen der Ringliste (iv aus ring_intervalle)."""
     if "ring" in tbm.columns and tbm["ring"].notna().any():
         return pd.to_numeric(tbm["ring"], errors="coerce")
+    if "station" not in tbm.columns and iv is not None and "zeit" in tbm.columns:
+        return _ring_nach_zeit(tbm["zeit"], iv)[0]
     s = pd.to_numeric(tbm.get("station"), errors="coerce").to_numpy()
     r = ringe.sort_values("station_schneidrad")
     grenzen = r["station_schneidrad"].to_numpy()
@@ -223,13 +289,34 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
     ringe["anlaufphase"] = np.where(ringe["ring"] < erster + anlauf, "ja", "nein")
     # --- Maschinenwerte -------------------------------------------------------------------------------------------
     regel = "keine TBM-Daten"
+    ring_regel = None
     werte_spalten: list[str] = []
-    if d.tbm is not None and len(d.tbm) and not {"ring", "station"} & set(d.tbm.columns):
-        hinweise.append("TBM-Daten ohne Ring und ohne Station: keinem Ring zuzuordnen")
+    iv = None
+    if d.tbm is not None and len(d.tbm):
+        spalten = set(d.tbm.columns)
+        if "ring" in spalten and d.tbm["ring"].notna().any():
+            ring_regel = "ring"
+        elif "station" in spalten:
+            ring_regel = "station"
+        elif "zeit" in spalten:
+            iv, h = ring_intervalle(d.ringbau)
+            hinweise += h
+            ring_regel = "zeit" if len(iv) else None
+    if d.tbm is not None and len(d.tbm) and ring_regel is None:
+        hinweise.append("TBM-Daten ohne Ring und ohne Station und keine Ringliste mit Zeiten: keinem Ring zuzuordnen")
     elif d.tbm is not None and len(d.tbm):
         vt, regel = _vortrieb(d.tbm)
         vt = kennzahlen(vt, projekt.ortsbrustflaeche)
-        vt = vt.assign(_ring=_ring_zuordnen(vt, ringe)).dropna(subset=["_ring"])
+        if ring_regel == "zeit":
+            zr, ausserhalb, doppelt = _ring_nach_zeit(vt["zeit"], iv)
+            vt = vt.assign(_ring=zr)
+            if ausserhalb:
+                hinweise.append(f"{ausserhalb} Datensätze im Vortrieb außerhalb jedes Ringintervalls: ohne Ring")
+            if doppelt:
+                hinweise.append(f"{doppelt} Datensätze im Vortrieb in überlappenden Ringintervallen: ohne Ring")
+        else:
+            vt = vt.assign(_ring=_ring_zuordnen(vt, ringe))
+        vt = vt.dropna(subset=["_ring"])
         zahlen = [c for c in vt.columns if not c.startswith("_") and c not in ("ring", "station", "zeit")
                   and pd.api.types.is_numeric_dtype(vt[c])]
         g = vt.groupby(vt["_ring"].astype(int))
@@ -362,7 +449,7 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
     bericht = {
         "profil": "groundtunnel-auswertung/0.1",
         "ringe": int(len(ringe)), "lage_der_ringe": ringquelle, "achshoehe": achse.quelle_hoehe,
-        "vortrieb_regel": regel, "boden": (ls.quelle.get("art", "tabelle") if ls else None),
+        "vortrieb_regel": regel, "ring_regel": RING_REGELN.get(ring_regel) if ring_regel else None, "boden": (ls.quelle.get("art", "tabelle") if ls else None),
         "boden_legende": ls.legende if isinstance(ls, Flaechenschnitt) else None,
         "boden_klasse": ls.klasse if ls else None, "schichten": ls.namen if ls else [],
         "unterkante": unterkante, "bohrungen": len(bohr) - len(nur_sondierung), "bohrungen_mit_station": len(mit_station),

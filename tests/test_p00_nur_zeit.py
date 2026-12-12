@@ -102,3 +102,56 @@ def test_vortrieb_regel_reihenfolge(ergebnis):
                                 "vortriebsgeschwindigkeit": [5.0, 5.0]})
     vt, regel = aw._vortrieb(nur_ringbau)
     assert len(vt) == 1 and regel == "Vortriebsgeschwindigkeit > 0 und Ringbau nicht aktiv"
+
+
+# --- Ring ueber die Zeit (GT29) ---------------------------------------------------------------------------------------
+
+def test_ring_intervalle_und_zuordnung():
+    t = pd.to_datetime
+    rb = pd.DataFrame({"ring": [1, 2, 3, 4, 5],
+                       "vortrieb_beginn": t(["2026-01-01 08:00", "2026-01-01 09:00", "2026-01-01 10:00",
+                                             "2026-01-01 12:00", "2026-01-01 14:00"]),
+                       "ringbau_ende": t(["2026-01-01 09:00", "2026-01-01 10:30", None,
+                                          "2026-01-01 11:00", "2026-01-01 15:00"])})
+    iv, h = aw.ring_intervalle(rb)
+    assert list(iv["ring"]) == [1, 2, 3, 5]                                    # Ring 4: Ende vor Beginn
+    assert iv.loc[iv["ring"] == 3, "ende"].iloc[0] == t("2026-01-01 12:00")    # ohne Ende: bis zum naechsten Ring
+    assert any("Ende vor Beginn" in x for x in h) and any("ohne Ende" in x for x in h)
+    zeit = pd.Series(t(["2026-01-01 07:59", "2026-01-01 08:30", "2026-01-01 09:00", "2026-01-01 10:15",
+                        "2026-01-01 11:00", "2026-01-01 14:30", "2026-01-01 16:00"]))
+    ring, ausserhalb, doppelt = aw._ring_nach_zeit(zeit, iv)
+    # 09:00 ist Ende von 1 und Beginn von 2 -> der neue Ring; 10:15 liegt in 2 (bis 10:30) und 3 -> ohne Ring
+    assert ring.tolist()[:4] == [pytest.approx(float("nan"), nan_ok=True), 1.0, 2.0,
+                                 pytest.approx(float("nan"), nan_ok=True)]
+    assert ring.tolist()[4:6] == [3.0, 5.0] and pd.isna(ring.iloc[6])
+    assert (ausserhalb, doppelt) == (2, 1)
+
+
+def test_ringtabelle_aus_logger_nur_zeit_gleich_wie_mit_ring(p00, tmp_path):
+    """P00 mit Ringliste und Logger nur mit Zeit gibt dieselbe Ringtabelle wie P00 mit Ring im Logger
+    (bis auf die Ringe, die die Luecke des Loggers trifft)."""
+    from groundtunnel import projekt as pj
+    projekt = pj.laden(p00.wurzel, p00.w)
+    d = aw.daten_laden(p00)
+    mit_ring = aw.auswerten(projekt, d).ringe.set_index("ring")
+    daten = p00_nur_zeit_normalisiert(len(mit_ring))
+    d.tbm = daten
+    a = aw.auswerten(projekt, d)
+    assert a.bericht["ring_regel"].startswith("Zeit im Intervall")
+    assert a.bericht["vortrieb_regel"].startswith("Signal Vortrieb aktiv")
+    nur_zeit = a.ringe.set_index("ring")
+    luecke = set(range(300, 303))
+    ok = [r for r in nur_zeit.index if r not in luecke]
+    assert (nur_zeit.loc[ok, "datensaetze_vortrieb"] > 0).all()
+    # die Ringe liegen gleich und tragen Werte aus ihrem eigenen Vortrieb (Drehmoment folgt dem Boden)
+    assert (nur_zeit.loc[ok, "station_ring"] == mit_ring.loc[ok, "station_ring"]).all()
+    korr = nur_zeit.loc[ok, "tpi_median"].corr(mit_ring.loc[ok, "tpi_median"])
+    assert korr > 0.9
+
+
+def p00_nur_zeit_normalisiert(ringe: int) -> pd.DataFrame:
+    daten = p00.tbm_csv_nur_zeit(je_ring=8, ringe=ringe)
+    t = el.lesen(daten, "P00_logger_nur_zeit.csv", W)
+    zs = [zo.Zuordnung(v.spalte, v.groesse, v.einheit, v.instanz) for v in zo.vorschlagen(t, "tbm_sensoren", W)
+          if v.groesse]
+    return nz.anwenden(t, "tbm_sensoren", zs, W, erstellt=datetime(2026, 12, 12, 12, 0)).daten

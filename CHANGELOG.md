@@ -2,6 +2,9 @@
 
 ## 0.9.0 – unreleased
 
+- **Rings by time** (GT29, [docs/07 §1](docs/07_ring_table_and_windows.md#1-ringtabelle)): TBM data with time only are
+  assigned to the rings of the ring list by the interval Beginn Vortrieb – Ende Ringbau; records outside or in
+  overlapping intervals stay without ring and are counted; `ring_regel` in the report.
 - **Operating mode from the state signals of the control** (GT28, [docs/07 §1](docs/07_ring_table_and_windows.md#1-ringtabelle)):
   `vortrieb_aktiv` / `ringbau_aktiv` give *vortrieb*, *ringbau*, *stillstand* or a marked *widerspruch* per record when
   the TBM data have no column `betriebsart`; the rule used is in the report.

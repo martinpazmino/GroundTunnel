@@ -76,6 +76,26 @@ def test_fehlwert_wird_markiert_nicht_geloescht(ergebnis):
     assert len(fehl) == 3 and fehl["_pruefung"].str.contains(f"ausserhalb:{sp}").all()
 
 
+def test_fehlwert_der_zuordnung_wird_leer_mit_rohwert():
+    """GT37: mit dem Fehlwert des Exports in der Zuordnung wird −1 leer (kein Median mit −1), der Rohwert steht in
+    der Markierung; ohne bleibt es wie bisher (ausserhalb)."""
+    t = el.lesen(p00.tbm_csv_nur_zeit(je_ring=8, ringe=RINGE), "P00_logger_nur_zeit.csv", W)
+    zs = [zo.Zuordnung(v.spalte, v.groesse, v.einheit, v.instanz,
+                       ("-1",) if v.groesse == "stuetzdruck" else ()) for v in zo.vorschlagen(t, "tbm_sensoren", W)
+          if v.groesse]
+    d = nz.anwenden(t, "tbm_sensoren", zs, W).daten
+    sp = [c for c in d.columns if c.startswith("stuetzdruck")][0]
+    marke = d["_pruefung"].str.contains(f"fehlwert:{sp}=-1", regex=False)
+    assert marke.sum() == 3 and d.loc[marke, sp].isna().all()
+    assert not (d[sp] == -1).any() and not d["_pruefung"].str.contains(f"ausserhalb:{sp}").any()
+
+
+@pytest.mark.parametrize("roh,ja", [("-1", True), ("-1,0", True), ("-1.00", True), (-1, True), ("---", True),
+                                    ("-10", False), ("", False), (None, False)])
+def test_ist_fehlwert(roh, ja):
+    assert nz.ist_fehlwert(roh, ("-1", "---")) is ja
+
+
 def test_betriebsart_aus_signalen_wie_die_wahrheit(ergebnis, wahr):
     art = aw.betriebsart_aus_signalen(ergebnis.daten)
     assert art is not None

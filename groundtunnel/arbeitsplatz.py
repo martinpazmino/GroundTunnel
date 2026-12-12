@@ -158,7 +158,8 @@ class Arbeitsplatz:
         _json_schreiben(p, {
             "profil": PROFIL, "thema": thema, "woerterbuch": self.w.kennung, "kopf_signatur": sig,
             "blatt": tabelle.blatt, "kopfzeile": tabelle.kopfzeile, "koepfe": [sp.kopf for sp in tabelle.spalten],
-            "zuordnung": [{"spalte": z.spalte, "groesse": z.groesse, "einheit": z.einheit, "instanz": z.instanz}
+            "zuordnung": [{"spalte": z.spalte, "groesse": z.groesse, "einheit": z.einheit, "instanz": z.instanz,
+                           **({"fehlwerte": list(z.fehlwerte)} if z.fehlwerte else {})}
                           for z in zuordnungen],
             "erstellt": _jetzt(),
         })

@@ -46,6 +46,7 @@ class ZuordnungEin(BaseModel):
     groesse: str
     einheit: str | None = None
     instanz: str | None = Field(default=None, max_length=60)
+    fehlwerte: list[str] = Field(default_factory=list, max_length=10)
 
 
 class ProjektEin(BaseModel):
@@ -416,7 +417,8 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
     @app.post("/api/thema/{thema}/datei/{id}/uebernehmen")
     def uebernehmen(thema: str, id: str, ein: Uebernahme) -> JSONResponse:
         t = tabelle(thema, id, ein.blatt, ein.kopfzeile)
-        zuordnungen = [zo.Zuordnung(z.spalte, z.groesse, z.einheit or None, (z.instanz or "").strip() or None)
+        zuordnungen = [zo.Zuordnung(z.spalte, z.groesse, z.einheit or None, (z.instanz or "").strip() or None,
+                                    tuple(s.strip()[:20] for s in z.fehlwerte if s.strip()))
                        for z in ein.zuordnung]
         try:
             e = nz.anwenden(t, thema, zuordnungen, w)

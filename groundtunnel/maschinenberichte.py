@@ -93,11 +93,10 @@ def _zeile_suchen(seiten: list[str], beschriftungen: tuple[str, ...]) -> tuple[s
 
 def _zeit(wert: str, g: Gestalt) -> datetime | None:
     for f in g.zeitformate:
-        try:
-            return datetime.strptime(wert.strip(), f)
-        except ValueError:
-            continue
-    return None
+        v = pd.to_datetime(wert.strip(), format=f, errors="coerce")
+        if not pd.isna(v):
+            return v.to_pydatetime()
+    return None                                       # der Aufrufer markiert nicht_lesbar
 
 
 def _zahl(wert: str) -> float | None:

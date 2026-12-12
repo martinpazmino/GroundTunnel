@@ -202,3 +202,67 @@ def ordner_lesen(pfade: list[Path | str]) -> tuple[list[Bericht], list[str]]:
         b = lesen(d.read_bytes(), d.name)
         (berichte.append(b) if b is not None else uebergangen.append(d.name))
     return berichte, uebergangen
+
+
+# --- Alarmberichte (GT39): eine Meldung je Zeile → Thema ereignisse ----------------------------------------------------
+
+ALARM_ERKENNUNG = ("alarm report", "message report", "alarmprotokoll", "meldeprotokoll", "störmeldungen")
+_ZEIT = r"\d{1,4}[./-]\d{1,2}[./-]\d{2,4}[ T]\d{1,2}:\d{2}(?::\d{2})?"
+_MELDUNG = re.compile(rf"^\s*(?P<beginn>{_ZEIT})\s+(?:(?P<ende>{_ZEIT}|-{{1,3}})\s+)?(?P<code>[A-Za-z]*\d+[A-Za-z0-9._-]*)"
+                      r"\s*(?P<text>.*?)\s*$")
+_ANFANG = re.compile(rf"^\s*{_ZEIT}")
+_RAHMEN = re.compile(r"^\s*(?:page|seite)\s*\d+|^\s*(?:start|beginn|kommt)\b.*\b(?:code|nr|nummer|text|meldung|message)\b",
+                     re.I)
+ALARM_SPALTEN = ("Beginn", "Ende", "Meldungsnummer", "Meldung", "Datei", "Seite", "Zeile im Bericht")
+
+
+def ist_alarmbericht(seite1: str) -> bool:
+    t = seite1.lower()
+    return any(e in t for e in ALARM_ERKENNUNG)
+
+
+def alarme_lesen(daten: bytes, datei: str, gestalt: Gestalt = VORTRIEBSBERICHT_EN) -> tuple[pd.DataFrame, list[str]]:
+    """Meldungen eines Alarmberichts: (Tabelle mit ALARM_SPALTEN, nicht lesbare Zeilen). Eine Meldung beginnt mit einer
+    Zeit; dann optional die Zeit des Endes (oder ---), der Code und der Text. Folgezeilen derselben Seite haengen am
+    Text (umbrochener Text, Zellen zeilenweise); Kopf- und Fusszeilen jeder Seite werden uebersprungen. Eine Zeile mit
+    Zeit, die nicht als Meldung lesbar ist, wird gelistet, nie still verworfen. Leer, wenn kein Alarmbericht."""
+    seiten = _seiten(daten)
+    if not seiten or not ist_alarmbericht(seiten[0]):
+        return pd.DataFrame(columns=list(ALARM_SPALTEN)), []
+    saetze: list[dict] = []
+    unlesbar: list[str] = []
+    for n, text in enumerate(seiten, 1):
+        offen: list[str] | None = None                       # Zeilen der laufenden Meldung (nur auf dieser Seite)
+        start = 0
+
+        def abschliessen() -> None:
+            if offen is None:
+                return
+            roh = " ".join(z.strip() for z in offen if z.strip())
+            m = _MELDUNG.match(roh)
+            beginn = _zeit(m["beginn"], gestalt) if m else None
+            ende = _zeit(m["ende"], gestalt) if m and m["ende"] and not m["ende"].startswith("-") else None
+            if m is None or beginn is None:
+                unlesbar.append(f"{datei} S. {n} Z. {start}: {roh[:60]}")
+                return
+            saetze.append({"Beginn": beginn, "Ende": ende, "Meldungsnummer": m["code"], "Meldung": m["text"],
+                           "Datei": datei, "Seite": n, "Zeile im Bericht": start})
+
+        for i, z in enumerate(text.splitlines(), 1):
+            if _ANFANG.match(z):
+                abschliessen()
+                offen, start = [z], i
+            elif offen is not None and z.strip() and not _RAHMEN.match(z):
+                offen.append(z)
+        abschliessen()
+    df = pd.DataFrame(saetze, columns=list(ALARM_SPALTEN))
+    return df, unlesbar
+
+
+def alarme_csv(df: pd.DataFrame) -> bytes:
+    """Die Meldungen als CSV, die die Zuordnung ohne Handarbeit dem Thema ereignisse zuordnet."""
+    aus = df.copy()
+    for c in ("Beginn", "Ende"):
+        aus[c] = aus[c].map(lambda v: v.strftime("%d.%m.%Y %H:%M:%S") if hasattr(v, "strftime") and not pd.isna(v)
+                            else "")
+    return aus.to_csv(index=False).encode("utf-8")

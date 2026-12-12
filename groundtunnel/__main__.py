@@ -131,6 +131,35 @@ def _berichte(args: argparse.Namespace) -> int:
     return 0
 
 
+def _alarme(args: argparse.Namespace) -> int:
+    """Alarmberichte (PDF) → CSV fuer das Thema ereignisse (GT39)."""
+    import pandas as pd
+    from . import maschinenberichte as mb
+    dateien: list[Path] = []
+    for q in map(Path, args.quellen):
+        dateien += sorted(q.glob("*.pdf")) if q.is_dir() else [q]
+    teile, unlesbar, uebergangen = [], [], []
+    for d in dateien:
+        df, u = mb.alarme_lesen(d.read_bytes(), d.name)
+        if df.empty and not u:
+            uebergangen.append(d.name)
+        teile.append(df)
+        unlesbar += u
+    alle = pd.concat([x for x in teile if not x.empty], ignore_index=True) if any(not x.empty for x in teile) else None
+    if alle is None:
+        print("keine Meldungen erkannt", file=sys.stderr)
+        return 2
+    alle = alle.sort_values("Beginn", kind="stable").reset_index(drop=True)
+    ziel = Path(args.ziel)
+    ziel.parent.mkdir(parents=True, exist_ok=True)
+    ziel.write_bytes(mb.alarme_csv(alle))
+    print(f"{len(alle)} Meldungen aus {len(dateien) - len(uebergangen)} Berichten, {len(uebergangen)} PDF übergangen, "
+          f"{len(unlesbar)} Zeilen nicht lesbar → {ziel}")
+    for u in unlesbar[:20]:
+        print(f"  nicht lesbar: {u}")
+    return 0
+
+
 def _zyklen(args: argparse.Namespace) -> int:
     """Ringliste (Thema ringbau) aus den Zyklen eines Datenloggers mit Zeit und Betriebsart oder Signalen (GT31)."""
     from datetime import datetime as dt
@@ -285,6 +314,10 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--nummer-ist-ring", action="store_true", help="die Nummer des Berichts ist der Ring")
     a.add_argument("--versatz", type=int, help="Ring = Nummer des Berichts + Versatz")
     a.set_defaults(f=_berichte)
+    a = sub.add_parser("alarme", help="Alarmberichte (PDF) als CSV fuer das Thema ereignisse")
+    a.add_argument("quellen", nargs="+", help="PDF-Dateien oder Ordner mit PDF")
+    a.add_argument("--ziel", required=True, help="CSV der Meldungen")
+    a.set_defaults(f=_alarme)
     a = sub.add_parser("zyklen", help="Ringliste (Thema ringbau) aus den Zyklen eines Datenloggers nur mit Zeit")
     a.add_argument("datei", help="Datenlogger (CSV/Excel) mit Zeit und Betriebsart oder Signalen Vortrieb/Ringbau aktiv")
     a.add_argument("--anker", action="append", required=True, metavar="RING=ZEIT",

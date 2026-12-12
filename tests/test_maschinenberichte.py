@@ -56,3 +56,27 @@ def test_befehl_und_ring_ueber_die_zeit(ordner, tmp_path, capsys):
     ring, _, _ = aw._ring_nach_zeit(zeit, iv)
     vortrieb = (wahr["_zustand"] == "vortrieb").to_numpy()
     assert (ring[vortrieb].to_numpy() == wahr.loc[vortrieb, "_ring"].to_numpy()).mean() > 0.99
+
+
+def test_alarmbericht_wird_zu_ereignissen(tmp_path, capsys):
+    """GT39: Alarmbericht (PDF) → CSV → Thema ereignisse, klassifiziert wie die CSV von P00."""
+    from groundtunnel import ereignisse as er, normalisieren as nz
+    df, unlesbar = mb.alarme_lesen(p00.alarmbericht_pdf(), "alarme.pdf")
+    assert len(df) == len(p00.EREIGNISSE) and len(unlesbar) == 1 and "Bediener abgemeldet" in unlesbar[0]
+    assert df.loc[1, "Meldung"] == "Wartungsintervall Hauptantrieb erreicht"          # umbrochener Text
+    assert pd.isna(df.loc[3, "Ende"]) and df.loc[3, "Meldung"] == "Brecher Überdruck"   # Ende ---
+    assert df["Seite"].tolist() == [1, 1, 1, 2, 2, 2, 2]
+    assert mb.alarme_lesen(p00.maschinenbericht_pdf(3), "r.pdf")[0].empty               # kein Alarmbericht
+    (tmp_path / "alarme.pdf").write_bytes(p00.alarmbericht_pdf())
+    ziel = tmp_path / "ereignisse.csv"
+    assert main(["alarme", str(tmp_path), "--ziel", str(ziel)]) == 0
+    assert "7 Meldungen aus 1 Berichten, 0 PDF übergangen, 1 Zeilen nicht lesbar" in capsys.readouterr().out
+    w = standard()
+    t = el.datei_lesen(ziel, w)
+    zs = [zo.Zuordnung(v.spalte, v.groesse, v.einheit, v.instanz) for v in zo.vorschlagen(t, "ereignisse", w)
+          if v.groesse]
+    assert {"zeit_von", "zeit_bis", "ereignis_code", "ereignis_text"} <= {z.groesse for z in zs}
+    e = nz.anwenden(t, "ereignisse", zs, w).daten
+    klassen = er.klassifizieren(e, p00.EREIGNIS_PROFIL)
+    referenz = er.klassifizieren(pd.DataFrame({"ereignis_code": [x[3] for x in p00.EREIGNISSE]}), p00.EREIGNIS_PROFIL)
+    assert sorted(klassen) == sorted(referenz)

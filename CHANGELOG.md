@@ -2,6 +2,9 @@
 
 ## 0.9.0 – unreleased
 
+- **Large exports in batches** (GT33, [docs/02 §6a](docs/02_inputs_by_thema.md)): `python -m groundtunnel stapel`
+  reads CSV or a ZIP of CSV in blocks into Parquet parts with one report; normalisation about 12 × faster (caches for
+  category names, unit factors and name normalisation).
 - **Rings from the machine cycles** (GT31, [docs/07 §6a](docs/07_ring_table_and_windows.md)): `python -m groundtunnel
   zyklen` writes a ring list from a logger with time only (cycles, gaps with estimated missed cycles, doubts, anchors);
   `zyklen.vergleich` reports the agreement with a reference (GT32).

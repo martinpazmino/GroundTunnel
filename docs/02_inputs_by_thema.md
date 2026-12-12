@@ -167,6 +167,24 @@ Otherwise every row is taken over:
   without exactly one jump, and for times that do not exist in the zone, NaT and marked as ambiguous) and
   `raster(df, s)` (median per cell of a fixed grid, `_datensaetze` per cell; no cell is made inside a gap).
 
+## 6a. Large exports in batches
+
+Logger exports of weeks or months (millions of rows, GB, often several CSV files in a ZIP) do not go through the page
+(GT33):
+
+```
+python -m groundtunnel stapel export.zip --thema tbm_sensoren --ziel stapel/ [--profil zuordnung/tbm_sensoren/<sig>.json] [--block 200000]
+```
+
+`groundtunnel/stapel.py` reads the files in the order of their names (CSV/TXT, or the CSV/TXT inside a ZIP, without
+unpacking), takes head, unit row, separator and encoding from the start of the first file, streams the rest in blocks
+and takes each block over with the same normalisation as the page (§6). All files need the same head. The mapping is a
+saved Zuordnungsprofil or the proposal. Output: `teil-00001.parquet` … (each with `_quelle` = file and `_zeile` = row
+in its file) and `bericht.json` (profile `groundtunnel-stapel/0.1`: files with sha256, bytes and rows, mapping, rows,
+marks summed over the blocks, the time quality of §6 over all blocks). Limit: duplicated and backward keys are marked
+within a block, a pair across a block boundary is not. Memory is bounded by the block; about 8 700 rows/s on a laptop
+(P00 logger with 200 000 rows: 23 s).
+
 ## 7. Page and API
 
 `groundtunnel/server.py` (FastAPI) and `groundtunnel/web/` (one page without libraries), tests

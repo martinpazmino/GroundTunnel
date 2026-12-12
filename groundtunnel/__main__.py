@@ -95,6 +95,20 @@ def _vorschlag(args: argparse.Namespace) -> int:
     return 0
 
 
+def _stapel(args: argparse.Namespace) -> int:
+    """Grosse Exporte (CSV oder ZIP) in Bloecken nach Parquet (GT33)."""
+    from . import stapel
+    b = stapel.einlesen(args.quellen, args.thema, args.ziel, laden(), profil=args.profil, block=args.block)
+    z = b["zeilen"]
+    print(f"{len(b['quellen'])} Dateien, {z['uebernommen']} Zeilen in {b['teile']} Teilen, {z['markiert']} markiert "
+          f"→ {args.ziel}")
+    if "zeit" in b:
+        q = b["zeit"]
+        print(f"  Zeit {q.get('von')} – {q.get('bis')}, Abstand {q.get('abstand_median_s')} s, "
+              f"{q.get('luecken')} Lücken, {q.get('ruecklaeufig')} Rückschritte")
+    return 0
+
+
 def _zyklen(args: argparse.Namespace) -> int:
     """Ringliste (Thema ringbau) aus den Zyklen eines Datenloggers mit Zeit und Betriebsart oder Signalen (GT31)."""
     from datetime import datetime as dt
@@ -236,6 +250,13 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--blatt")
     a.add_argument("--kopfzeile", type=int)
     a.set_defaults(f=_vorschlag)
+    a = sub.add_parser("stapel", help="grosse Exporte (CSV oder ZIP mit CSV) in Bloecken nach Parquet einlesen")
+    a.add_argument("quellen", nargs="+", help="CSV/TXT-Dateien oder ZIP; gleiche Koepfe, Reihenfolge der Namen")
+    a.add_argument("--thema", default="tbm_sensoren")
+    a.add_argument("--ziel", required=True, help="leerer Ordner fuer teil-*.parquet und bericht.json")
+    a.add_argument("--profil", help="Zuordnungsprofil (JSON aus zuordnung/<thema>/); sonst der Vorschlag")
+    a.add_argument("--block", type=int, default=200_000, help="Zeilen je Block")
+    a.set_defaults(f=_stapel)
     a = sub.add_parser("zyklen", help="Ringliste (Thema ringbau) aus den Zyklen eines Datenloggers nur mit Zeit")
     a.add_argument("datei", help="Datenlogger (CSV/Excel) mit Zeit und Betriebsart oder Signalen Vortrieb/Ringbau aktiv")
     a.add_argument("--anker", action="append", required=True, metavar="RING=ZEIT",

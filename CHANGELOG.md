@@ -2,6 +2,9 @@
 
 ## 0.9.0 – unreleased
 
+- **Time quality of logger data** (GT30, [docs/02 §6](docs/02_inputs_by_thema.md)): `doppelt:datensatz`, the report
+  section `zeit` (spacing, gaps, backward steps and jumps), `zeit.nach_utc` (repeated hour resolved from the order)
+  and `zeit.raster`.
 - **Rings by time** (GT29, [docs/07 §1](docs/07_ring_table_and_windows.md#1-ringtabelle)): TBM data with time only are
   assigned to the rings of the ring list by the interval Beginn Vortrieb – Ende Ringbau; records outside or in
   overlapping intervals stay without ring and are counted; `ring_regel` in the report.

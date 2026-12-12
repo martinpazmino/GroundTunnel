@@ -155,3 +155,43 @@ def p00_nur_zeit_normalisiert(ringe: int) -> pd.DataFrame:
     zs = [zo.Zuordnung(v.spalte, v.groesse, v.einheit, v.instanz) for v in zo.vorschlagen(t, "tbm_sensoren", W)
           if v.groesse]
     return nz.anwenden(t, "tbm_sensoren", zs, W, erstellt=datetime(2026, 12, 12, 12, 0)).daten
+
+
+# --- Zeitqualitaet (GT30) ---------------------------------------------------------------------------------------------
+
+def test_doppelte_datensaetze_markiert(ergebnis):
+    doppelt = ergebnis.daten["_pruefung"].str.contains("doppelt:datensatz", na=False)
+    assert doppelt.sum() == 10                                                 # 5 Datensaetze, je zweimal
+
+
+def test_bericht_nennt_luecke_abstaende_und_ruecklauf(ergebnis):
+    z = ergebnis.bericht["zeit"]
+    assert z["luecken"] >= 1 and z["groesste_luecken"][0]["dauer_s"] > 2 * 3600       # Logger aus, Ring 300–302
+    assert z["ruecklaeufig"] >= 1 and z["gleiche_zeit"] == 5
+    assert len(z["abstaende_s"]) >= 3                                            # wechselnder Abstand
+
+
+def test_zeitumstellung_nach_utc():
+    from groundtunnel import zeit
+    df = p00.tbm_nur_zeit(je_ring=8, ringe=40, beginn=datetime(2026, 10, 24, 22, 0))
+    lokal = pd.to_datetime(df["Datum/Uhrzeit"], format="%d.%m.%Y %H:%M:%S")
+    assert zeit.qualitaet(lokal)["ruecksprung_ueber_30min"] == 1
+    utc, mehrdeutig = zeit.nach_utc(lokal, p00.ZONE)
+    assert not mehrdeutig.any()
+    abweichung = (utc - pd.to_datetime(df["_zeit_utc"])).dt.total_seconds().abs()
+    assert (abweichung < 1).all()                                              # die Datei schreibt ganze Sekunden
+
+
+def test_zeitumstellung_ohne_ruecksprung_bleibt_mehrdeutig():
+    from groundtunnel import zeit
+    t = pd.Series(pd.to_datetime(["2026-10-25 01:30", "2026-10-25 02:30", "2026-10-25 03:30", "2026-03-29 02:30"]))
+    utc, m = zeit.nach_utc(t, "Europe/Berlin")
+    assert m.tolist() == [False, True, False, True] and utc.isna().tolist() == [False, True, False, True]
+
+
+def test_raster_ohne_werte_ueber_luecken():
+    from groundtunnel import zeit
+    df = pd.DataFrame({"zeit": pd.to_datetime(["2026-01-01 08:00:01", "2026-01-01 08:00:04", "2026-01-01 08:00:12",
+                                               "2026-01-01 09:00:00"]), "v": [1.0, 3.0, 5.0, 7.0]})
+    r = zeit.raster(df, 10)
+    assert r["v"].tolist() == [2.0, 5.0, 7.0] and r["_datensaetze"].tolist() == [2, 1, 1]

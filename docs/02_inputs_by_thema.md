@@ -151,6 +151,7 @@ Otherwise every row is taken over:
 | `ende_vor_beginn` | Zeit bis before Zeit von (not a shift across midnight) | kept |
 | `ohne_schluessel` | no Pflicht group complete in this row | kept |
 | `doppelt:<key>` / `ruecklaeufig:<key>` | the key of the Thema repeats or runs back (§1) | kept |
+| `doppelt:datensatz` | a record of a logger (time base `datensatz`) appears more than once with the same values; the same time with other values is not marked (the repeated hour of the change to winter time) | kept |
 
 - **Across midnight**: a shift `22:00 – 06:00` with times of day only gets the next day for its end; counted as the
   hint `ueber_mitternacht` in the report, not marked.
@@ -158,6 +159,13 @@ Otherwise every row is taken over:
   `<id>.bericht.json` (profile `groundtunnel-eingabe/0.1`): file and sha256, dictionary, Thema, sheet and rows,
   mapping with unit and factor, columns not taken over, rows read / taken over / empty / marked, marks per kind and
   target with up to three examples (row and text of the file), range of Zeit, Ring and Station.
+- **Time quality** (GT30, Themen with time base `datensatz`): the report has `zeit`: records, first and last time,
+  median spacing and the five most frequent spacings with their shares, records with the same time, backward steps,
+  backward jumps over 30 min (likely the change to winter time), gaps over 60 s with count, total length and the 50
+  longest. `groundtunnel/zeit.py` also gives `nach_utc(zeit, zone)` (local time without zone → UTC; the repeated hour
+  is resolved per change from the order of the records, before the backward jump summer time, from it winter time;
+  without exactly one jump, and for times that do not exist in the zone, NaT and marked as ambiguous) and
+  `raster(df, s)` (median per cell of a fixed grid, `_datensaetze` per cell; no cell is made inside a gap).
 
 ## 7. Page and API
 

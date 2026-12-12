@@ -166,6 +166,28 @@ soundings as context, and the table of the soundings (§5).
 | `GET /api/auswertung` | the last report, the view for the page and the download links |
 | `GET /api/auswertung/datei/{name}` | `ringtabelle.parquet`, `ringtabelle.csv`, `fenster.parquet`, `fenster.csv`, `bohrungen.csv`, `sondierungen.csv`, `bericht.json`, `modell.ifc`, `vorschau.json` |
 
+## 6a. Rings from the machine cycles and the agreement check
+
+Without a ring list and without ring or station in the logger, `groundtunnel/zyklen.py` (GT31) takes the cycle of the
+machine: a cycle starts with the first boring record after a ring build and ends with the last ring-build record before
+the next boring; a halt or standstill inside boring does not start a ring; records with both signals on are counted
+(`widerspruch:n`). A pause without records longer than `luecke_s` (default 3600 s) is a logger gap: the number of
+missed cycles is the duration from the start of the cycle with the gap to the start of the next, divided by the median
+duration of clean cycles, minus one; the cycle is marked `luecke:<min>`. Other doubts: `ringbau_ohne_vortrieb`,
+`vortrieb_ohne_ringbau`, `ohne_ringbau_am_ende`, `lang` (over 1.75 × the usual duration without a gap). Nothing is
+dropped. Anchors (`ring n` at a time) give the absolute number; between anchors the preceding one counts, and two
+anchors that disagree are reported with the difference.
+
+```
+python -m groundtunnel zyklen logger.csv --anker 1=2026-01-05T07:00 [--anker 250=…] --ziel ringliste.csv
+```
+
+writes a ring list (Ring, Zyklus, Vortrieb/Ringbau Beginn/Ende, Zweifel) to take over as Thema `ringbau`; the ring
+assignment by time (§1, GT29) then uses it. `zyklen.vergleich(abgeleitet, referenz)` (GT32) compares derived rings with
+a reference per record or per cycle: share equal, most frequent offset, drift between the first and the last quarter,
+and the stretches with an offset. On P00 with time only: 318 cycles for 320 rings (ring 301 lies in the gap), every
+boring record outside the merged cycle 300/302 gets its true ring.
+
 ## 7. Not built yet (thesis steps that follow)
 
 Operating states from 1-s records beyond the boring flag, stop classes from the activity log (Annex B of the data

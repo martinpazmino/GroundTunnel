@@ -2,6 +2,9 @@
 
 ## 0.9.0 – unreleased
 
+- **Rings from the machine cycles** (GT31, [docs/07 §6a](docs/07_ring_table_and_windows.md)): `python -m groundtunnel
+  zyklen` writes a ring list from a logger with time only (cycles, gaps with estimated missed cycles, doubts, anchors);
+  `zyklen.vergleich` reports the agreement with a reference (GT32).
 - **Time quality of logger data** (GT30, [docs/02 §6](docs/02_inputs_by_thema.md)): `doppelt:datensatz`, the report
   section `zeit` (spacing, gaps, backward steps and jumps), `zeit.nach_utc` (repeated hour resolved from the order)
   and `zeit.raster`.

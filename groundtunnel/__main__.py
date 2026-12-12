@@ -95,6 +95,43 @@ def _vorschlag(args: argparse.Namespace) -> int:
     return 0
 
 
+def _zyklen(args: argparse.Namespace) -> int:
+    """Ringliste (Thema ringbau) aus den Zyklen eines Datenloggers mit Zeit und Betriebsart oder Signalen (GT31)."""
+    from datetime import datetime as dt
+    import pandas as pd
+    from . import normalisieren as nz, zyklen as zk
+    from .einlesen import EinlesenFehler, datei_lesen
+    from .zuordnung import Zuordnung, vorschlagen
+    w = laden()
+    try:
+        t = datei_lesen(args.datei, w)
+    except EinlesenFehler as e:
+        print(f"nicht lesbar: {e}", file=sys.stderr)
+        return 2
+    zs = [Zuordnung(v.spalte, v.groesse, v.einheit, v.instanz) for v in vorschlagen(t, "tbm_sensoren", w) if v.groesse]
+    tbm = nz.anwenden(t, "tbm_sensoren", zs, w).daten
+    anker = []
+    for a in args.anker:
+        ring, _, zeit = a.partition("=")
+        anker.append((int(ring), dt.fromisoformat(zeit.strip())))
+    z, hinweise = zk.ringe_aus_zyklen(zk.zyklen(tbm, luecke_s=args.luecke_s), anker)
+    fmt = "%d.%m.%Y %H:%M:%S"
+    aus = {"Ring": z["ring"], "Zyklus": z["zyklus"]}
+    for spalte, name in (("vortrieb_beginn", "Vortrieb Beginn"), ("vortrieb_ende", "Vortrieb Ende"),
+                         ("ringbau_beginn", "Ringbau Beginn"), ("ringbau_ende", "Ringbau Ende")):
+        aus[name] = pd.to_datetime(z[spalte]).dt.strftime(fmt)
+    aus["Zweifel"] = z["zweifel"]
+    ziel = Path(args.ziel)
+    ziel.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(aus).to_csv(ziel, index=False, encoding="utf-8")
+    zweifel = int((z["zweifel"] != "").sum())
+    print(f"{len(z)} Zyklen, Ringe {int(z['ring'].min())}–{int(z['ring'].max())}, {int(z['verpasst'].sum())} in Lücken "
+          f"geschätzt, {zweifel} mit Zweifel → {ziel} (als Thema ringbau übernehmen)")
+    for h in hinweise:
+        print(f"  ⚑ {h}")
+    return 0
+
+
 def _demo(args: argparse.Namespace) -> int:
     from . import ablauf, demo
     ap = demo.anlegen(args.arbeit, pdf=not args.ohne_pdf)
@@ -199,6 +236,13 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--blatt")
     a.add_argument("--kopfzeile", type=int)
     a.set_defaults(f=_vorschlag)
+    a = sub.add_parser("zyklen", help="Ringliste (Thema ringbau) aus den Zyklen eines Datenloggers nur mit Zeit")
+    a.add_argument("datei", help="Datenlogger (CSV/Excel) mit Zeit und Betriebsart oder Signalen Vortrieb/Ringbau aktiv")
+    a.add_argument("--anker", action="append", required=True, metavar="RING=ZEIT",
+                   help="Ring n zu einer Zeit, z. B. 1=2026-01-05T07:10 (mehrfach: die Anker pruefen einander)")
+    a.add_argument("--ziel", required=True, help="CSV der Ringliste")
+    a.add_argument("--luecke-s", type=float, default=3600.0, help="ab dieser Pause gilt der Logger als ausgefallen")
+    a.set_defaults(f=_zyklen)
     a = sub.add_parser("demo", help="synthetischen Vortrieb P00 in einen Arbeitsordner legen (ohne Projektdaten)")
     a.add_argument("--arbeit", required=True, help="Arbeitsordner (wird angelegt)")
     a.add_argument("--ohne-pdf", action="store_true", help="den Längsschnitt nicht zusätzlich als PDF ablegen")

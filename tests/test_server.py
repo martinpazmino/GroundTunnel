@@ -303,3 +303,21 @@ def test_auswertung_ablauf(tmp_path):
 def test_auswertung_ohne_projekt_422(client):
     r = client.post("/api/auswertung")
     assert r.status_code == 422 and "Ausbruchdurchmesser" in r.json()["befunde"][0]
+
+
+def test_fehlwerte_ueber_die_seite_und_im_profil(client):
+    """GT37/GT38: Fehlwerte einer Spalte kommen mit der Zuordnung, werden leer und markiert und stehen im Profil; der
+    naechste Export derselben Maschine schlaegt sie wieder vor."""
+    from groundtunnel import p00
+    daten = p00.tbm_csv_nur_zeit(je_ring=4, ringe=160)               # der Fehlwert steht bei Ring 150
+    v = _hoch(client, "tbm_sensoren", "logger.csv", daten).json()
+    ein = _bestaetigen(v)
+    for z in ein["zuordnung"]:
+        if z["groesse"] == "stuetzdruck":
+            z["fehlwerte"] = ["-1"]
+    r = client.post(f"/api/thema/tbm_sensoren/datei/{v['datei']['id']}/uebernehmen", json=ein)
+    assert r.status_code == 200, r.text
+    assert "fehlwert" in json.dumps(r.json()["bericht"]["markierungen"])
+    v2 = _hoch(client, "tbm_sensoren", "logger_2.csv", p00.tbm_csv_nur_zeit(je_ring=4, ringe=30)).json()
+    sp = next(x for x in v2["vorschlag"] if x["groesse"] == "stuetzdruck")
+    assert v2["profil"] and sp["fehlwerte"] == ["-1"]

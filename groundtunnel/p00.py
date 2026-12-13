@@ -822,6 +822,32 @@ def ereignisse_csv() -> bytes:
     return _csv(pd.DataFrame(zeilen))
 
 
+def alarmbericht_pdf() -> bytes:
+    """Die Meldungen von ereignisse_csv als Alarmbericht (PDF mit Textebene, GT39), zur Laufzeit erzeugt: Kopf und
+    Fuss je Seite, eine Meldung ohne Ende (---), ein umbrochener Text, eine Zeile mit Zeit, aber ohne Code."""
+    import fitz
+    t0 = datetime(2026, 1, 5, 7, 0)
+    f = "%d.%m.%Y %H:%M:%S"
+    zeilen = []
+    for k, (ring, minute, dauer, code, text) in enumerate(EREIGNISSE):
+        a = t0 + timedelta(minutes=90 * (ring - 1) + minute)
+        ende = "---" if k == 3 else (a + timedelta(minutes=dauer)).strftime(f)
+        if k == 1:
+            zeilen += [f"{a.strftime(f)}  {ende}  {code}  Wartungsintervall", "Hauptantrieb erreicht"]
+        else:
+            zeilen.append(f"{a.strftime(f)}  {ende}  {code}  {text}")
+    zeilen.insert(5, "06.01.2026 09:00:00  Bediener abgemeldet")
+    doc = fitz.open()
+    for n, teil in enumerate((zeilen[:4], zeilen[4:]), 1):
+        s = doc.new_page(width=842, height=595)
+        kopf = ["P00 slurry shield (synthetic)", "ALARM REPORT", "Start  End  Code  Message"]
+        for i, z in enumerate(kopf + teil + [f"Page {n}/2"]):
+            s.insert_text((40, 60 + 16 * i), z, fontsize=10)
+    daten = doc.tobytes()
+    doc.close()
+    return daten
+
+
 BERICHT_NUMMER_VERSATZ = 1000         # Maschinenberichte von P00: Nummer = Ring + 1000 (nicht der Ring)
 
 

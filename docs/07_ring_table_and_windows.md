@@ -207,6 +207,19 @@ values, file, provenance per field (page and label) and doubts: `fehlwert:<feld>
 and skipped. Taken over as Thema `ringbau`, the list feeds the ring assignment by time (§1, GT29). A new layout is one
 more `Gestalt`; tests build their PDFs at run time (`p00.maschinenberichte`), no real report is in the repository.
 
+### Alarm reports (GT39)
+
+```
+python -m groundtunnel alarme reports/ --ziel ereignisse.csv
+```
+
+A PDF whose first page names an alarm or message report (*Alarm report*, *Message report*, *Alarmprotokoll*,
+*Meldeprotokoll*, *Störmeldungen*) is read line by line: a message starts with a time, then optionally the end (or
+`---`), the code and the text. Following lines of the same page continue the text (wrapped text, cells printed one per
+line); header and footer lines of each page are skipped. A line that starts with a time but is not a message is listed
+as not readable, never dropped silently. The CSV (Beginn, Ende, Meldungsnummer, Meldung, Datei, Seite, Zeile im
+Bericht) maps to Thema `ereignisse` without manual work and is classified by the profile of GT34.
+
 ## 7. Not built yet (thesis steps that follow)
 
 Operating states from 1-s records beyond the boring flag, stop classes from the activity log (Annex B of the data

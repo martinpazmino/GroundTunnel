@@ -2,6 +2,8 @@
 
 ## 0.9.0 – unreleased
 
+- **Alarm reports (PDF) → Thema ereignisse** (GT39): `python -m groundtunnel alarme` writes a CSV that maps and classifies
+  without manual work.
 - **Error values per column** (GT37): `fehlwerte` in the mapping (profile, API, stapel) → empty value, mark
   `fehlwert:<ziel>=<raw>`. The page has a *Fehlwerte* field per numeric column; the profile proposes them again.
 - **Machine reports (PDF) as a ring list** (GT36, [docs/07 §6b](docs/07_ring_table_and_windows.md)): `python -m

@@ -796,6 +796,32 @@ def schichtberichte_csv(ringe: int = RINGE) -> bytes:
     return _csv(pd.DataFrame(zeilen))
 
 
+# Meldungen der Steuerung (Thema ereignisse): Ring, Minute im Zyklus, Dauer [min], Code, Text
+EREIGNISSE = ((STILLSTAND_RING, 60, 25, "L301", "Förderband Stillstand"),
+              (WARTUNG_RING, 62, 20, "M110", "Wartungsintervall Hauptantrieb erreicht"),
+              (WERKZEUGWECHSEL_RING, 61, 22, "M120", "Verschleiß Abbauwerkzeug Grenzwert"),
+              (130, 20, 3, "M101", "Brecher Überdruck"),
+              (131, 25, 2, "M101", "Brecher Überdruck"),
+              (250, 40, 1, "S201", "Gaswarnung Stufe 1"),
+              (450, 10, 5, "X999", "Hinweis Bediener"))
+# Klassifikationsprofil von P00: Codes → Klassen (X999 bleibt unklassifiziert)
+EREIGNIS_PROFIL = {"profil": "groundtunnel-ereignisklassen/0.1",
+                   "regeln": [{"code": "^M", "klasse": "maschine"}, {"code": "^S", "klasse": "sicherheit"},
+                              {"code": "^L", "klasse": "logistik"}]}
+
+
+def ereignisse_csv() -> bytes:
+    """Thema ereignisse: Alarmprotokoll zum Datenlogger von tbm_csv (ein Ring alle 90 min ab dem 5.1.2026, 7 Uhr)."""
+    t0 = datetime(2026, 1, 5, 7, 0)
+    zeilen = []
+    for ring, minute, dauer, code, text in EREIGNISSE:
+        a = t0 + timedelta(minutes=90 * (ring - 1) + minute)
+        zeilen.append({"Beginn": a.strftime("%d.%m.%Y %H:%M:%S"),
+                       "Ende": (a + timedelta(minutes=dauer)).strftime("%d.%m.%Y %H:%M:%S"),
+                       "Meldungsnummer": code, "Meldung": text})
+    return _csv(pd.DataFrame(zeilen))
+
+
 def dateien() -> dict[str, tuple[str, bytes]]:
     """Alle Eingaben von P00: Thema → (Dateiname, Inhalt)."""
     return {"laengsschnitt": ("P00_laengsschnitt.csv", laengsschnitt_csv()),
@@ -805,4 +831,5 @@ def dateien() -> dict[str, tuple[str, bytes]]:
             "sondierungen": ("P00_sondierungen.csv", sondierungen_csv()),
             "ringbau": ("P00_ringe.csv", ringbau_csv()),
             "tbm_sensoren": ("P00_tbm.csv", tbm_csv()),
-            "schichtberichte": ("P00_schichtberichte.csv", schichtberichte_csv())}
+            "schichtberichte": ("P00_schichtberichte.csv", schichtberichte_csv()),
+            "ereignisse": ("P00_ereignisse.csv", ereignisse_csv())}

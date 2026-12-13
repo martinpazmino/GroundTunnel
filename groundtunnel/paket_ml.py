@@ -4,6 +4,7 @@
     <ziel>/tabellen/ringtabelle.parquet              Thema ringtabelle (eine Zeile je Ring)
     <ziel>/tabellen/bohrungsfenster.parquet          Thema bohrungsfenster (je Bohrung und Halbbreite, mit Ausschluss)
     <ziel>/tabellen/schichtberichte.parquet          Thema schichtberichte, nur Zeit, Ring, Station und Taetigkeit
+    <ziel>/tabellen/ereignisse.parquet               Thema ereignisse, nur Zeit, Dauer, Ring, Klasse und Code (GT34)
     <ziel>/bericht.json                              Bericht der Auswertung (Quellen, Regeln, Fenster)
     <ziel>/geerbt/<app>/...                          die Pakete aus GroundModel, aus denen der Lauf Tabellen hat
 
@@ -44,6 +45,7 @@ TABELLEN = (("ringtabelle", "ringtabelle.parquet", "tabellen/ringtabelle.parquet
             ("bohrungsfenster", "fenster.parquet", "tabellen/bohrungsfenster.parquet", "Bohrungsfenster"))
 
 SCHICHTBERICHTE = "tabellen/schichtberichte.parquet"
+EREIGNISSE = "tabellen/ereignisse.parquet"
 SCHICHTBERICHT_SPALTEN = ("datum", "zeit_von", "zeit_bis", "dauer", "ring_von", "ring_bis", "station_von", "station_bis",
                           "taetigkeit", "werkzeugwechsel_anzahl")
 WERT_DER_MARKE = re.compile(r"=[^;]*")
@@ -73,6 +75,15 @@ def schichtberichte(ap: Arbeitsplatz) -> pd.DataFrame | None:
             t["_pruefung"] = [WERT_DER_MARKE.sub("", m) if isinstance(m, str) else None for m in d["_pruefung"]]
         teile.append(t)
     return pd.concat(teile, ignore_index=True) if teile else None
+
+
+def ereignisse(ap: Arbeitsplatz, ringe: pd.DataFrame) -> pd.DataFrame | None:
+    """Alle uebernommenen Ereignisse fuer das Paket (GT34): klassifiziert, mit Ring, ohne Meldetext; None ohne."""
+    from . import ereignisse as er
+    teile = [pd.read_parquet(pq) for _id, _b, pq in ap.ergebnisse("ereignisse")]
+    if not teile:
+        return None
+    return er.fuer_paket(pd.concat(teile, ignore_index=True), ringe, er.profil_laden(ap.wurzel))
 
 
 def _uebernommene_pakete(ap: Arbeitsplatz) -> list[tuple[Path, dict]]:
@@ -138,6 +149,16 @@ def _bauen(ap: Arbeitsplatz, o: Path, ziel: Path) -> dict:
         sb.to_parquet(ziel / SCHICHTBERICHTE, index=False)
         dateien.append(pk.datei_eintrag(ziel, SCHICHTBERICHTE, "Schichtberichte", thema="schichtberichte",
                                         zeilen=len(sb)))
+    ev = ereignisse(ap, pd.read_parquet(o / "ringtabelle.parquet"))
+    if ev is None or ev.empty:
+        hinweise.append("keine Ereignisse der Maschine im Arbeitsplatz: GroundML prüft 'von der Maschine erklärt' "
+                        "nur über die Schichtberichte")
+    else:
+        ev.to_parquet(ziel / EREIGNISSE, index=False)
+        dateien.append(pk.datei_eintrag(ziel, EREIGNISSE, "Ereignisse", thema="ereignisse", zeilen=len(ev)))
+        offen = int((ev["ereignis_klasse"] == "unklassifiziert").sum())
+        if offen:
+            hinweise.append(f"{offen} Ereignisse ohne Klasse (unklassifiziert): Regel im Klassifikationsprofil ergänzen")
     shutil.copyfile(o / "bericht.json", ziel / "bericht.json")
     dateien.append(pk.datei_eintrag(ziel, "bericht.json", "Bericht"))
 

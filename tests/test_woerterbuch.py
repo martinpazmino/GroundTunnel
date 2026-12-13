@@ -20,9 +20,9 @@ def daten() -> dict:
 
 
 def test_standard_ist_gueltig(w):
-    assert w.version == "0.5.0" and w.kennung == "ground-dict@0.5"
+    assert w.version == "0.6.0" and w.kennung == "ground-dict@0.6"
     assert [t.id for t in w.themen] == ["projekt", "trasse", "laengsschnitt", "bohrungen", "bohrprofile",
-                                        "sondierungen", "tbm_sensoren", "ringbau", "schichtberichte", "ortsbrust",
+                                        "sondierungen", "tbm_sensoren", "ringbau", "schichtberichte", "ereignisse", "ortsbrust",
                                         "baugrundmodell", "ringtabelle", "bohrungsfenster"]
     assert set(w.schluessel) == {"zeit", "ring", "station"}
 

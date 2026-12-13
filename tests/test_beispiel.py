@@ -78,7 +78,8 @@ def test_eingaben_und_fenster(ap):
 
 def test_paket_fuer_groundml(ap, tmp_path):
     e = paket_ml.schreiben(ap, tmp_path / "ml")
-    assert e["hinweise"] == [] and e["manifest"]["project"] == beispiel.KENNUNG
+    assert e["hinweise"] == ["1 Ereignisse ohne Klasse (unklassifiziert): Regel im Klassifikationsprofil ergänzen"]
+    assert e["manifest"]["project"] == beispiel.KENNUNG
     themen = {f.get("thema") for f in e["manifest"]["files"]}
     assert {"ringtabelle", "bohrungsfenster", "schichtberichte"} <= themen
     # dieselbe Ringtabelle, die GroundML abgelegt hat (die Kette ist wiederholbar)

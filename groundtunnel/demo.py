@@ -38,6 +38,8 @@ def anlegen(arbeit: Path | str, w: Woerterbuch | None = None, *, pdf: bool = Tru
         if thema == "tbm_sensoren":
             daten = p00.tbm_csv(je_ring=tbm_je_ring)
         vorschlag_uebernehmen(ap, thema, name, daten)
+    from .ereignisse import profil_speichern
+    profil_speichern(ap.wurzel, p00.EREIGNIS_PROFIL)
     if pdf:
         ap.eingabe_speichern("laengsschnitt", "P00_laengsschnitt.pdf", p00.laengsschnitt_pdf())
         ap.eingabe_speichern("laengsschnitt", "P00_laengsschnitt_farbflaechen.pdf", p00.laengsschnitt_flaechen_pdf())

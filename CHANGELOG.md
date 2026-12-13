@@ -2,6 +2,10 @@
 
 ## 0.9.0 – unreleased
 
+- **Complete Beispielvortrieb** (GT45, [docs/08](docs/08_example_drive.md)): BK 17 in the Beckenton and BK 3 out of
+  a layer boundary (three or more windows per soil class, no mixed face), Geschiebemergel and Beckenton further apart
+  at the cutterhead, 13 short downtimes in the shift logs, no gaps in logger or shift logs, every alarm classified:
+  GroundML rates every workflow possible and `lernen` ends without a hint.
 - **Scripts with a version** (GT44): the page names every file of `/static/` with `?v=<hash of its content>`, so
   after an update the browser never mixes old and new scripts.
 - **Weiter in GroundML from the header** (GT43, [docs/04 §4](docs/04_ground_package.md)): after an Auswertung the

@@ -5,9 +5,14 @@ es mit den Daten der Maschine, GroundML lernt daraus. Alles ist erfunden (GT7): 
 Maschinenwerte stammen aus keinem Projekt. Nachgebildet ist nur die Art der Daten, wie ein echter Vortrieb sie liefert:
 ein Mixschild im norddeutschen Lockergestein, Bohrungen in unregelmaessigem Abstand (zwei weit neben der Achse), ein
 Laengsschnitt als Prognose, der vom angetroffenen Boden abweicht, eine Sandlinse, die er nicht zeichnet, ein
-Datenlogger (Kennwerte der Schneidradseite und Stuetzdruck), Vermessung der Ringe mit Verpressmenge, Schichtberichte als Excel-Datei mit Werkzeugwechsel,
-Wartung und Stillstand, ein Bediener, der den Stuetzdruck nach dem Laengsschnitt einstellt und einmal anhebt, eine
-Luecke im Datenlogger und eine in den Schichtberichten.
+Datenlogger (Kennwerte der Schneidradseite und Stuetzdruck), Vermessung der Ringe mit Verpressmenge, Schichtberichte als
+Excel-Datei mit Werkzeugwechsel, Wartung und Stillstaenden, ein Bediener, der den Stuetzdruck nach dem Laengsschnitt
+einstellt und einmal anhebt, und ein Alarmprotokoll, dessen Meldungen alle eine Klasse haben.
+
+Vollstaendig (GT45): jede Auswertung von GroundML ist mit diesen Daten moeglich (Datenlage ueberall ✓, ±5 m): drei
+Bodenklassen mit je mindestens drei gueltigen Bohrungsfenstern an eigenen Bohrungen, kein Fenster mit gemischter
+Ortsbrust, jeder Ring mit Maschinendaten und in einem Schichtbericht, mindestens zehn Ringe mit Stillstand
+(Z5-Permutationstest). Ausschluesse bleiben zum Zeigen (Anlaufphase, Versatz, Schichtgrenze im Fenster).
 
 Die Kette (werkzeuge/beispiel_kette.py): diese Wahrheit → `groundmodel_json()` (Beispiel in GroundModel) →
 GroundModel schreibt das Paket fuer GroundTunnel (abgelegt in `beispiel/groundmodel/`) → `anlegen()` hier →
@@ -61,19 +66,20 @@ AUSWERTUNG = {"anlaufphase_ringe": 60}
 EINHEITEN = (
     ("Auffuellung", "Auffüllung: Sand, schluffig, mit Ziegelresten, locker", "auffuellung", 140.0, 650.0, 24.0),
     ("Geschiebemergel", "Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest", "bindig",
-     360.0, 1350.0, 12.0),
+     420.0, 1500.0, 10.0),
     ("Sand", "Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht", "sand", 160.0, 800.0, 22.0),
     ("Baenderton", "Beckenton (Bänderton): Ton und Schluff in Wechsellagerung, steif", "bindig",
-     300.0, 1150.0, 14.0),
+     270.0, 1050.0, 16.0),
 )
 NAMEN = [e[0] for e in EINHEITEN]
 
 # Bohrungen: (Kennung, Station, Versatz rechts der Achse in m); BK 5 und BK 12 weit neben der Achse
 BOHRUNGEN = [
-    ("BK 1", 2185.0, 6.0), ("BK 2", 2270.0, -9.0), ("BK 3", 2375.0, 4.0), ("BK 4", 2455.0, 12.0),
+    ("BK 1", 2185.0, 6.0), ("BK 2", 2270.0, -9.0), ("BK 3", 2430.0, 4.0), ("BK 4", 2455.0, 12.0),
     ("BK 5", 2540.0, 38.0), ("BK 6", 2630.0, -5.0), ("BK 7", 2700.0, 8.0), ("BK 8", 2810.0, -14.0),
     ("BK 9", 2895.0, 3.0), ("BK 10", 2985.0, -7.0), ("BK 11", 3070.0, 10.0), ("BK 12", 3150.0, -45.0),
     ("BK 13", 3230.0, 5.0), ("BK 14", 3310.0, -11.0), ("BK 15", 3395.0, 7.0), ("BK 16", 3470.0, -4.0),
+    ("BK 17", 2735.0, 6.0),                  # nachtraeglich im Beckenton abgeteuft: drei Bohrungen je Bodenklasse
 ]
 UNGEPRUEFT = ("BK 7",)                       # in GroundModel nicht geprueft (ML9: bleibt drin und ist markiert)
 ENDTEUFE = 32.0
@@ -87,10 +93,20 @@ DRUCKSTUFE = (580, 586)
 DRUCKSTUFE_BAR = 1.2
 DRUCK_BEZUG, DRUCK_ANTWORT = 2.4, 0.25      # Drehmoment +25 % je bar ueber 2,4 bar an der Firste (Vorschubkraft das 1,5-fache)
 STILLSTAND = 660
+# Kurze Stillstaende (Ring, Minuten, Grund) aus den Schichtberichten: einige nahe den Wechseln des Bodens an der
+# Ortsbrust, andere mitten in einer Einheit; mit den drei oben genug Ringe fuer den Test in GroundML (Z5, >= 10)
+KURZE_STILLSTAENDE = (
+    (100, 40, "Wartezeit Tübbinge"), (151, 55, "Störung Separieranlage"), (156, 35, "Störung Förderpumpe"),
+    (250, 30, "Wartezeit Tübbinge"), (366, 60, "Störung Separieranlage"), (372, 45, "Werkzeugkontrolle"),
+    (420, 35, "Wartezeit Tübbinge"), (526, 50, "Störung Separieranlage"), (531, 40, "Störung Förderpumpe"),
+    (600, 30, "Wartezeit Tübbinge"), (754, 65, "Störung Separieranlage"), (758, 45, "Werkzeugkontrolle"),
+    (850, 35, "Wartezeit Tübbinge"),
+)
+STILLSTAENDE = ((WERKZEUGWECHSEL, "Werkzeugwechsel", 9, None, 180), (WARTUNG, "Wartung", None, None, 240),
+                (STILLSTAND, "Stillstand", None, "Störung Förderpumpe", 480)) + tuple(
+    (ring, "Stillstand", None, grund, minuten) for ring, minuten, grund in KURZE_STILLSTAENDE)
 DREHZAHL_STUFEN = (90, 240, 300, 440, 610, 690, 840)   # Ringe, ab denen der Fahrer die Drehzahl wechselt
 DREHZAHLEN = (1.9, 2.15, 2.4)
-LOGGER_LUECKE = (700, 702)                   # keine Daten im Logger
-BERICHT_LUECKE = (715, 730)                  # keine Schichtberichte
 
 
 # --- Wahrheit ------------------------------------------------------------------------------------------------------
@@ -266,7 +282,7 @@ def trasse_csv() -> bytes:
 
 def _ring_beginn(r: int) -> datetime:
     """Beginn des Vortriebs fuer Ring r: 75 Minuten je Ring, Wartung und Stillstand verschieben alles danach."""
-    extra = (240 if r > WARTUNG else 0) + (480 if r > STILLSTAND else 0) + (180 if r > WERKZEUGWECHSEL else 0)
+    extra = sum(minuten for ring, _, _, _, minuten in STILLSTAENDE if r > ring)
     return T0 + timedelta(minutes=MINUTEN_JE_RING * (r - 1) + extra)
 
 
@@ -303,14 +319,12 @@ def _klasse_prognose(s: float) -> str:
 def tbm_csv(je_ring: int = 20) -> bytes:
     """Datenlogger: je Ring `je_ring` Datensaetze im Vortrieb und zwei im Ringbau (v = 0). Drehmoment und
     Vorschubkraft je Penetration folgen dem Boden an der Ortsbrust und reagieren auf den Stuetzdruck; Verschleiss vor
-    dem Werkzeugwechsel, eine Druckstufe des Bedieners, Wiederanlauf nach dem Stillstand, eine Luecke im Logger."""
+    dem Werkzeugwechsel, eine Druckstufe des Bedieners, Wiederanlauf nach dem Stillstand."""
     rng = np.random.default_rng(17)
     para = {e[0]: e for e in EINHEITEN}
     zeilen = []
     druck_rauschen = 0.0
     for r in range(1, RINGE + 1):
-        if LOGGER_LUECKE[0] <= r <= LOGGER_LUECKE[1]:
-            continue
         s_ring = S0 + (r - 0.5) * RINGBREITE - ABSTAND_RINGBAU
         s_brust = s_ring + ABSTAND_RINGBAU
         a = ortsbrust_wahr(s_brust)
@@ -358,27 +372,23 @@ def _schicht(t: datetime) -> str:
 def schichtberichte_xlsx() -> bytes:
     """Schichtberichte als Excel-Mappe, wie Bauleitungen sie fuehren: je Schicht der Vortrieb mit Ring von/bis, dazu
     Werkzeugwechsel, Wartung und Stillstand mit Grund; Schicht und Bemerkung stehen drin und bleiben in GroundTunnel
-    (GT26). Fuer die Ringe in BERICHT_LUECKE fehlt der Bericht."""
+    (GT26). Jeder Ring steht in einem Bericht."""
     from openpyxl import Workbook
     zeilen = []
+    trennen = {WERKZEUGWECHSEL, WARTUNG + 1, STILLSTAND + 1} | {ring + 1 for ring, *_ in KURZE_STILLSTAENDE}
     r = 1
     while r <= RINGE:
         a = _ring_beginn(r)
         ende_schicht = a.replace(minute=0, second=0) + timedelta(hours=8 - (a.hour - 6) % 8)
         r1 = r
         while r1 < RINGE and _ring_beginn(r1 + 1) + timedelta(minutes=MINUTEN_JE_RING) <= ende_schicht \
-                and r1 + 1 not in (WERKZEUGWECHSEL, WARTUNG + 1, STILLSTAND + 1):
+                and r1 + 1 not in trennen:
             r1 += 1
-        if not (r1 < BERICHT_LUECKE[0] or r > BERICHT_LUECKE[1]):
-            r = r1 + 1
-            continue
         b = _ring_beginn(r1) + timedelta(minutes=MINUTEN_JE_RING)
         zeilen.append([a.date(), _schicht(a), a.strftime("%H:%M"), b.strftime("%H:%M"), r, r1, "Vortrieb", None, None,
                        None])
         r = r1 + 1
-    for ring, taetigkeit, anzahl, grund, minuten in ((WERKZEUGWECHSEL, "Werkzeugwechsel", 9, None, 180),
-                                                     (WARTUNG, "Wartung", None, None, 240),
-                                                     (STILLSTAND, "Stillstand", None, "Störung Förderpumpe", 480)):
+    for ring, taetigkeit, anzahl, grund, minuten in STILLSTAENDE:
         a = _ring_beginn(ring) + timedelta(minutes=MINUTEN_JE_RING)
         zeilen.append([a.date(), _schicht(a), a.strftime("%H:%M"), (a + timedelta(minutes=minuten)).strftime("%H:%M"),
                        ring, ring, taetigkeit, anzahl, grund, "synthetisch"])
@@ -398,7 +408,7 @@ def schichtberichte_xlsx() -> bytes:
 
 
 # Meldungen der Steuerung (GT34): zu Werkzeugwechsel, Wartung und Stillstand, dazu Brecher in Steinen und ein Hinweis
-# ohne Klasse. Codes wie bei vielen Herstellern: M Maschine, S Sicherheit, L Logistik.
+# des Bedieners zur Logistik; jede Meldung hat eine Klasse. Codes wie bei vielen Herstellern: M Maschine, S Sicherheit, L Logistik.
 EREIGNIS_PROFIL = {"profil": "groundtunnel-ereignisklassen/0.1",
                    "regeln": [{"code": "^M", "klasse": "maschine"}, {"code": "^S", "klasse": "sicherheit"},
                               {"code": "^L", "klasse": "logistik"}]}
@@ -412,7 +422,7 @@ def ereignisse_csv() -> bytes:
                  (STILLSTAND, 3, 2, "S210", "Not-Halt Nachläufer quittiert"),
                  (RINGE // 3, -30, 4, "M101", "Brecher Überdruck"),
                  (RINGE // 3 + 1, -25, 3, "M101", "Brecher Überdruck"),
-                 (RINGE // 2, -20, 1, "X900", "Hinweis Bediener")]
+                 (RINGE // 2, -20, 1, "L310", "Hinweis Bediener: Tübbingzufuhr verzögert")]
     zeilen = []
     for ring, minute, dauer, code, text in meldungen:
         a = _ring_beginn(ring) + timedelta(minutes=MINUTEN_JE_RING + minute)

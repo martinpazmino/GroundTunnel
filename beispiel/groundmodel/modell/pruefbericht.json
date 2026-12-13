@@ -3,14 +3,14 @@
  "epsg": 25832,
  "ursprung": [
   548800.0,
-  5871800.0
+  5871700.0
  ],
  "parameter": {
   "methode": "idw",
   "raster_m": 10.0,
-  "puffer_m": 41.87543865622975,
+  "puffer_m": 40.7887119804229,
   "basis_nhn": -12.920000000000002,
-  "flaeche_m2": 241842.6492052367,
+  "flaeche_m2": 239167.12780619413,
   "ausdehnung_m": 964.2900000000373,
   "durchmesser_auto_m": 3.2,
   "praesenz_schwelle": 0.5,
@@ -19,7 +19,7 @@
   },
   "reifegrad": "Gutachten",
   "herkunft": {
-   "Gutachten": 16
+   "Gutachten": 17
   },
   "sondierungen_stuetzpunkte": false
  },
@@ -31,7 +31,7 @@
     "Auffuellung"
    ],
    "farbe": "#a6a6a6",
-   "volumen_m3": 483685.3,
+   "volumen_m3": 478334.3,
    "maechtigkeit_max_m": 2.0,
    "geschlossen": true,
    "bohrungen": {
@@ -51,7 +51,8 @@
      "BK 13",
      "BK 14",
      "BK 15",
-     "BK 16"
+     "BK 16",
+     "BK 17"
     ],
     "fehlt": [],
     "unbekannt": []
@@ -168,6 +169,13 @@
      "bis": 2.0,
      "bodenart": "Auffuellung",
      "beschreibung": "Auffüllung: Sand, schluffig, mit Ziegelresten, locker"
+    },
+    {
+     "bohrung": "BK 17",
+     "von": 0.0,
+     "bis": 2.0,
+     "bodenart": "Auffuellung",
+     "beschreibung": "Auffüllung: Sand, schluffig, mit Ziegelresten, locker"
     }
    ],
    "hinweise": []
@@ -178,7 +186,7 @@
     "Geschiebemergel"
    ],
    "farbe": "#5b63a8",
-   "volumen_m3": 3581258.9,
+   "volumen_m3": 3433961.3,
    "maechtigkeit_max_m": 27.83,
    "geschlossen": true,
    "bohrungen": {
@@ -198,7 +206,8 @@
      "BK 13",
      "BK 14",
      "BK 15",
-     "BK 16"
+     "BK 16",
+     "BK 17"
     ],
     "fehlt": [],
     "unbekannt": []
@@ -221,7 +230,7 @@
     {
      "bohrung": "BK 3",
      "von": 2.0,
-     "bis": 23.28,
+     "bis": 14.9,
      "bodenart": "Geschiebemergel",
      "beschreibung": "Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest"
     },
@@ -315,6 +324,13 @@
      "bis": 29.83,
      "bodenart": "Geschiebemergel",
      "beschreibung": "Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest"
+    },
+    {
+     "bohrung": "BK 17",
+     "von": 2.0,
+     "bis": 15.25,
+     "bodenart": "Geschiebemergel",
+     "beschreibung": "Geschiebemergel: Schluff, sandig, schwach kiesig, steif bis halbfest"
     }
    ],
    "hinweise": []
@@ -325,7 +341,7 @@
     "Sand"
    ],
    "farbe": "#ef8f2f",
-   "volumen_m3": 3236595.6,
+   "volumen_m3": 3243442.0,
    "maechtigkeit_max_m": 21.88,
    "geschlossen": true,
    "bohrungen": {
@@ -345,7 +361,8 @@
      "BK 13",
      "BK 14",
      "BK 15",
-     "BK 16"
+     "BK 16",
+     "BK 17"
     ],
     "fehlt": [],
     "unbekannt": []
@@ -367,7 +384,7 @@
     },
     {
      "bohrung": "BK 3",
-     "von": 23.28,
+     "von": 14.9,
      "bis": 32.0,
      "bodenart": "Sand",
      "beschreibung": "Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht"
@@ -462,6 +479,13 @@
      "bis": 32.0,
      "bodenart": "Sand",
      "beschreibung": "Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht"
+    },
+    {
+     "bohrung": "BK 17",
+     "von": 15.25,
+     "bis": 23.44,
+     "bodenart": "Sand",
+     "beschreibung": "Schmelzwassersand: Fein- bis Mittelsand, schwach schluffig, mitteldicht"
     }
    ],
    "hinweise": []
@@ -472,7 +496,7 @@
     "Baenderton"
    ],
    "farbe": "#7d65a8",
-   "volumen_m3": 1152112.1,
+   "volumen_m3": 1210799.5,
    "maechtigkeit_max_m": 13.71,
    "geschlossen": true,
    "bohrungen": {
@@ -481,7 +505,8 @@
      "BK 8",
      "BK 9",
      "BK 10",
-     "BK 13"
+     "BK 13",
+     "BK 17"
     ],
     "fehlt": [],
     "unbekannt": [
@@ -530,6 +555,13 @@
     {
      "bohrung": "BK 13",
      "von": 31.57,
+     "bis": 32.0,
+     "bodenart": "Baenderton",
+     "beschreibung": "Beckenton (Bänderton): Ton und Schluff in Wechsellagerung, steif"
+    },
+    {
+     "bohrung": "BK 17",
+     "von": 23.44,
      "bis": 32.0,
      "bodenart": "Baenderton",
      "beschreibung": "Beckenton (Bänderton): Ton und Schluff in Wechsellagerung, steif"
@@ -660,27 +692,27 @@
   {
    "code": "BK 3",
    "dokument": "Beispielvortrieb.pdf",
-   "x": 548469.18,
-   "y": 5871493.72,
-   "gok": 23.94,
+   "x": 548520.86,
+   "y": 5871512.53,
+   "gok": 23.4,
    "lage": "synthetisch",
    "hoehe": "m NHN",
-   "endteufe_nhn": -8.06,
+   "endteufe_nhn": -8.6,
    "abschnitte": [
     {
      "bodenart": "Auffuellung",
-     "ok": 23.94,
-     "uk": 21.94
+     "ok": 23.4,
+     "uk": 21.4
     },
     {
      "bodenart": "Geschiebemergel",
-     "ok": 21.94,
-     "uk": 0.66
+     "ok": 21.4,
+     "uk": 8.5
     },
     {
      "bodenart": "Sand",
-     "ok": 0.66,
-     "uk": -8.06
+     "ok": 8.5,
+     "uk": -8.6
     }
    ],
    "einheiten": [
@@ -688,28 +720,28 @@
      "einheit": "Auffuellung",
      "status": "vorhanden",
      "unterkante_art": "exakt",
-     "ok_modell": 23.94,
-     "uk_modell": 21.94
+     "ok_modell": 23.4,
+     "uk_modell": 21.4
     },
     {
      "einheit": "Geschiebemergel",
      "status": "vorhanden",
      "unterkante_art": "exakt",
-     "ok_modell": 21.94,
-     "uk_modell": 0.66
+     "ok_modell": 21.4,
+     "uk_modell": 8.5
     },
     {
      "einheit": "Sand",
      "status": "vorhanden",
      "unterkante_art": "zensiert",
-     "ok_modell": 0.66,
-     "uk_modell": -8.56
+     "ok_modell": 8.5,
+     "uk_modell": -9.1
     },
     {
      "einheit": "Baenderton",
      "status": "unbekannt",
      "unterkante_art": "unbekannt",
-     "ok_modell": -8.56,
+     "ok_modell": -9.1,
      "uk_modell": -12.92
     }
    ],
@@ -1493,6 +1525,69 @@
     }
    ],
    "hinweise": []
+  },
+  {
+   "code": "BK 17",
+   "dokument": "Beispielvortrieb.pdf",
+   "x": 548803.59,
+   "y": 5871628.31,
+   "gok": 23.64,
+   "lage": "synthetisch",
+   "hoehe": "m NHN",
+   "endteufe_nhn": -8.36,
+   "abschnitte": [
+    {
+     "bodenart": "Auffuellung",
+     "ok": 23.64,
+     "uk": 21.64
+    },
+    {
+     "bodenart": "Geschiebemergel",
+     "ok": 21.64,
+     "uk": 8.39
+    },
+    {
+     "bodenart": "Sand",
+     "ok": 8.39,
+     "uk": 0.2
+    },
+    {
+     "bodenart": "Baenderton",
+     "ok": 0.2,
+     "uk": -8.36
+    }
+   ],
+   "einheiten": [
+    {
+     "einheit": "Auffuellung",
+     "status": "vorhanden",
+     "unterkante_art": "exakt",
+     "ok_modell": 23.64,
+     "uk_modell": 21.64
+    },
+    {
+     "einheit": "Geschiebemergel",
+     "status": "vorhanden",
+     "unterkante_art": "exakt",
+     "ok_modell": 21.64,
+     "uk_modell": 8.39
+    },
+    {
+     "einheit": "Sand",
+     "status": "vorhanden",
+     "unterkante_art": "exakt",
+     "ok_modell": 8.39,
+     "uk_modell": 0.2
+    },
+    {
+     "einheit": "Baenderton",
+     "status": "vorhanden",
+     "unterkante_art": "zensiert",
+     "ok_modell": 0.2,
+     "uk_modell": -12.92
+    }
+   ],
+   "hinweise": []
   }
  ],
  "ausgeschlossen": [],
@@ -1501,8 +1596,8 @@
   "alle_koerper_geschlossen": true,
   "zensurpunkte": 11,
   "netz": {
-   "knoten": 2589,
-   "dreiecke": 4872
+   "knoten": 2562,
+   "dreiecke": 4817
   }
  },
  "hinweise": [],

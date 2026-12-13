@@ -10,31 +10,31 @@
   {
    "path": "modell/baugrundmodell.ifc",
    "type": "IFC4X3",
-   "sha256": "dfe9181473862165cfe8493092b97f6b070d50c40fde8e9ead362e6481de16d1"
+   "sha256": "31e4e43fcd886a39f34abdf802ad501dda999a64549092d7270f146cb271710e"
   },
   {
    "path": "modell/pruefbericht.json",
    "type": "Pruefbericht",
-   "sha256": "5f38e0317e51a2d66552978bfd39165f3a891182bacacba6f005319ca9c99ed8"
+   "sha256": "4ceb6c9d89d5d6bae77dda1c0b7f9321c84067d9c2b3d339a14ce113235e0e66"
   },
   {
    "path": "themen/bohrungen.csv",
    "type": "Thema",
-   "sha256": "fe34429ed5c59cdae1988f40746390bfca1d94e89ba7918da9fa32146d330bdd",
+   "sha256": "ac5ed90578a33b48fa6d6dfc554c50485c42818294887a310d37361d0453bcff",
    "thema": "bohrungen",
-   "rows": 16
+   "rows": 17
   },
   {
    "path": "themen/bohrprofile.csv",
    "type": "Thema",
-   "sha256": "14fb8a9c69578d8a5958882ff067eb396975c969b8ef8676e75d0ad2a5eb37c5",
+   "sha256": "bb49d083add65714a2d163e1aea3c39b15d3ba651d899d509134713b73f65bfb",
    "thema": "bohrprofile",
-   "rows": 53
+   "rows": 57
   },
   {
    "path": "herkunft.json",
    "type": "Herkunft",
-   "sha256": "2acd5502525082b72fb73136322bbcf52f7950b4d1558722f312ec9994c416e3"
+   "sha256": "33161836d496183bc39fcdbe7c90a519603ac9200bc358865d8099852936902c"
   }
  ],
  "inherits": []

@@ -2,17 +2,17 @@
  "app": "ground-model",
  "version": "3.0",
  "projekt": "Beispielvortrieb",
- "signatur": "2e87a22b76c1",
+ "signatur": "6df706a2f26d",
  "ruecklink": "http://localhost:8500/?beispiel=beispielvortrieb",
  "erstellt": "2026-12-09T12:00:00+00:00",
  "uebersicht": {
-  "bohrungen": 16,
-  "geprueft": 15,
-  "schichten": 53,
+  "bohrungen": 17,
+  "geprueft": 16,
+  "schichten": 57,
   "sondierungen": 0,
   "sondierwerte": 0,
   "lage": {
-   "koordinaten": 16,
+   "koordinaten": 17,
    "station": 0,
    "keine": 0
   },
@@ -173,6 +173,16 @@
    "schichten_geteilt": 0
   },
   "BK 16": {
+   "geprueft": true,
+   "lage": "synthetisch",
+   "lage_uebergeben": "koordinaten",
+   "hoehe": "m NHN",
+   "hoehe_uebergeben": true,
+   "herkunft": "Gutachten",
+   "dokument": "Beispielvortrieb.pdf",
+   "schichten_geteilt": 0
+  },
+  "BK 17": {
    "geprueft": true,
    "lage": "synthetisch",
    "lage_uebergeben": "koordinaten",

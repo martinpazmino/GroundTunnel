@@ -62,31 +62,26 @@ def test_eingaben_und_fenster(ap):
     b = ablauf.bericht(ap)
     assert b["ringe"] == beispiel.RINGE and b["bohrungen"] == b["bohrungen_mit_station"] == len(beispiel.BOHRUNGEN)
     assert b["schichten"] == beispiel.NAMEN
-    assert len(b["hinweise"]) == 1 and b["hinweise"][0].endswith("Ringe ohne Schichtbericht: Stillstand dort nicht "
-                                                                   "berichtet (leer)")             # GT40
+    assert b["hinweise"] == []                     # vollstaendig (GT45): jeder Ring in einem Schichtbericht
     f = pd.read_parquet(ap.wurzel / "auswertung" / "fenster.parquet")
     f5 = f[f["halbbreite"] == 5.0].set_index("bohrung_id")
     gueltig = f5[f5["ausschluss"].fillna("") == ""]
-    assert len(gueltig) == 12 and set(gueltig["ortsbrust_einheit"]) >= {"Geschiebemergel", "Sand", "Baenderton"}
+    assert len(gueltig) == 13 and set(gueltig["ortsbrust_einheit"]) == {"Geschiebemergel", "Sand", "Baenderton"}
+    assert gueltig["ortsbrust_einheit"].value_counts().min() >= 3            # drei Fenster je Klasse (GroundML ✓)
     assert "Versatz" in f5.loc["BK 5", "ausschluss"] and "Versatz" in f5.loc["BK 12", "ausschluss"]
     assert "Anlaufphase" in f5.loc["BK 1", "ausschluss"]
     sb = [pd.read_parquet(pq) for _, _, pq in ap.ergebnisse("schichtberichte")][0]
     assert {"werkzeugwechsel", "wartung", "stillstand", "vortrieb"} <= set(sb["taetigkeit"].dropna())
-    luecke = set(range(beispiel.BERICHT_LUECKE[0], beispiel.BERICHT_LUECKE[1] + 1))
-    assert not any(set(range(int(a), int(e) + 1)) & luecke for a, e in zip(sb["ring_von"], sb["ring_bis"]))
     r = pd.read_parquet(ap.wurzel / "auswertung" / "ringtabelle.parquet").set_index("ring")
-    lueckenringe = sorted(luecke & set(r.index))
-    ohne = set(r.index[r["schichtbericht_deckung"] == "nein"])
-    assert luecke <= ohne and len(ohne) - len(luecke) < 5                         # dazu der angeschnittene Block
-    assert b["hinweise"][0].startswith(f"{len(ohne)} Ringe")
-    assert r.loc[lueckenringe, "taetigkeit_dauer[stillstand]"].isna().all()       # nicht berichtet, nicht 0
+    assert (r["schichtbericht_deckung"] == "ja").all() and (r["datensaetze_vortrieb"] > 0).all()
+    assert (r["taetigkeit_dauer[stillstand]"].fillna(0) > 0).sum() >= 10      # Z5-Test in GroundML
     profile = [pd.read_parquet(pq) for _, _, pq in ap.ergebnisse("bohrprofile")][0]
     assert not profile["_pruefung"].fillna("").str.contains("kategorie_unbekannt").any()     # Woerterbuch 0.4.1
 
 
 def test_paket_fuer_groundml(ap, tmp_path):
     e = paket_ml.schreiben(ap, tmp_path / "ml")
-    assert e["hinweise"] == ["1 Ereignisse ohne Klasse (unklassifiziert): Regel im Klassifikationsprofil ergänzen"]
+    assert e["hinweise"] == []                      # jede Meldung hat eine Klasse (GT45)
     assert e["manifest"]["project"] == beispiel.KENNUNG
     themen = {f.get("thema") for f in e["manifest"]["files"]}
     assert {"ringtabelle", "bohrungsfenster", "schichtberichte"} <= themen

@@ -492,19 +492,7 @@ function auswertungBlock() {
       el("h3", { text: "Weiter in GroundML" }),
       el("p", { klasse: "leise", text: "Paket aus diesem Lauf: Ringtabelle, Bohrungsfenster, Bericht und das Paket aus GroundModel (Prüfstand der Bohrungen). »Weiter in GroundML« öffnet die Seite von GroundML mit dem Paket (eine Stunde abholbar); das ZIP geht auch in Orange (Widget Ground-Paket) oder an python -m groundml lernen." }),
       el("div", { klasse: "leiste" },
-        el("button", { klasse: "knopf", type: "button", text: "◆ Weiter in GroundML", onclick: async (ev) => {
-          const knopf = ev.currentTarget;
-          const fenster = window.open("about:blank", "_blank");     // sofort, sonst blockt der Browser das Fenster
-          knopf.disabled = true;
-          try {
-            const u = await api("/api/paket/ground-ml/weitergeben", { method: "POST" });
-            if (fenster) { fenster.opener = null; fenster.location.href = u.ziel; } else location.href = u.ziel;
-          } catch (e) {
-            if (fenster) fenster.close();
-            inhalt.append(el("p", { klasse: "hinweis", text: "⚑ " + (e.befunde || [e.message]).join("; ") }));
-          }
-          knopf.disabled = false;
-        } }),
+        el("button", { klasse: "knopf", type: "button", text: "◆ Weiter in GroundML", onclick: (ev) => weiterInGroundML(ev.currentTarget) }),
         el("a", { klasse: "knopf zweit", href: "/api/paket/ground-ml", download: "", text: "Paket (ZIP)" }))));
     if (r.ansicht) {
       const an = r.ansicht;

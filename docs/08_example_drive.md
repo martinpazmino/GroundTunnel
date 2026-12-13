@@ -55,7 +55,7 @@ Its tables are the only data files the repository may hold: the house rule (GT7)
 | App | How |
 |---|---|
 | GroundModel | start page: *Beispielvortrieb öffnen*, or `?beispiel=beispielvortrieb` |
-| GroundTunnel | `python -m groundtunnel server --beispiel` (workspace `./arbeit_beispiel`, created and computed when empty), or in an empty workspace the button *Beispielvortrieb laden*, or `?beispiel=beispielvortrieb` |
+| GroundTunnel | `python -m groundtunnel server --beispiel` (workspace `./arbeit_beispiel`, created and computed when empty, created anew when it was computed with another Data Dictionary, GT43), or in an empty workspace the button *Beispielvortrieb laden*, or `?beispiel=beispielvortrieb` |
 | GroundML | the example is loaded when the workspace is empty and run once; or *Beispielvortrieb laden* in Ground-Paket, or `?beispiel=beispielvortrieb` |
 
 While the example is open, the family switch in the header opens **the same example** in the other app

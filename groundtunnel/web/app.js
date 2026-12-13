@@ -123,7 +123,9 @@ function navigation() {
 }
 const zuletzt = {};   // je Schritt das zuletzt gezeigte Thema
 
-/** Wechsel zwischen den Apps der Familie; GroundModel ueber den Ruecklink des neuesten gueltigen Pakets. */
+/** Wechsel zwischen den Apps der Familie; GroundModel ueber den Ruecklink des neuesten gueltigen Pakets. GroundML
+    bekommt nach einer Auswertung das Paket dieses Laufs direkt (GT43): der Knopf gibt es weiter wie »Weiter in
+    GroundML« in der Auswertung; ohne Auswertung oeffnet er GroundML (mit dem Beispielvortrieb dasselbe Beispiel). */
 function familie() {
   const f = $("familie");
   f.textContent = "";
@@ -133,13 +135,33 @@ function familie() {
   const bsp = info.beispiel && info.beispiel.zustand === "beispiel" ? `/?beispiel=${encodeURIComponent(info.beispiel.kennung)}` : "";
   const gm = info.groundmodel || "http://localhost:8500", gml = info.groundml || "http://localhost:8700";
   const ziel = bsp ? gm + bsp : pakete.length ? pakete[pakete.length - 1].ruecklink : gm;
+  const ausgewertet = !!zustand.stand.auswertung;
   f.append(el("a", { klasse: "familie-app", href: ziel, target: "_blank", rel: "noopener",
       title: bsp ? `${info.beispiel.name} in GroundModel: die Bohrungen und das Baugrundmodell` : pakete.length ? `Zurück zum Projekt ${pakete[pakete.length - 1].projekt} in GroundModel` : "GroundModel: Baugrundmodell aus dem Gutachten" },
       "⛰ ", el("span", { klasse: "familie-name", text: "GroundModel" }), " ↗"),
     el("span", { klasse: "familie-app aktiv", title: "Vortrieb entlang der Achse (diese App)" }, "⛏ ", el("span", { klasse: "familie-name", text: "GroundTunnel" })),
-    el("a", { klasse: "familie-app", href: gml + bsp, target: "_blank", rel: "noopener",
-      title: bsp ? `${info.beispiel.name} in GroundML: gelernt und geprüft an den Bohrungen` : "GroundML: Baugrund aus Maschinendaten (das Paket: Auswertung → Weiter in GroundML)" },
-      "◆ ", el("span", { klasse: "familie-name", text: "GroundML" }), " ↗"));
+    el("a", { klasse: "familie-app" + (ausgewertet ? " weiter" : ""), id: "familie-groundml", href: gml + bsp, target: "_blank", rel: "noopener",
+      title: ausgewertet ? "Weiter in GroundML: das Paket dieser Auswertung direkt in GroundML öffnen"
+        : bsp ? `${info.beispiel.name} in GroundML: gelernt und geprüft an den Bohrungen` : "GroundML: Baugrund aus Maschinendaten (das Paket gibt es nach der Auswertung)",
+      onclick: ausgewertet ? (ev) => { ev.preventDefault(); weiterInGroundML(ev.currentTarget); } : null },
+      "◆ ", el("span", { klasse: "familie-name", text: ausgewertet ? "Weiter in GroundML" : "GroundML" }), " ↗"));
+}
+
+/** Paket der Auswertung an GroundML weitergeben (Token, eine Stunde) und GroundML damit oeffnen (?pkg=, docs/04 §4).
+    Das Fenster oeffnet sofort, sonst blockt es der Browser; ein Fehler (z. B. ungueltiges Paket) steht im Band. */
+async function weiterInGroundML(knopf) {
+  const fenster = window.open("about:blank", "_blank");
+  if (knopf) knopf.setAttribute("aria-busy", "true");
+  try {
+    const u = await api("/api/paket/ground-ml/weitergeben", { method: "POST" });
+    if (fenster) { fenster.opener = null; fenster.location.href = u.ziel; } else location.href = u.ziel;
+  } catch (e) {
+    if (fenster) fenster.close();
+    band([el("strong", { text: "✗ Nicht an GroundML weitergegeben: " }), el("span", { text: (e.befunde || [e.message]).join("; ") }),
+      el("span", { klasse: "fueller" }),
+      el("button", { klasse: "knopf zweit klein", type: "button", text: "✕", "aria-label": "Schließen", onclick: () => { $("uebergabe").hidden = true; } })], true);
+  }
+  if (knopf) knopf.removeAttribute("aria-busy");
 }
 
 // ---- Beispielvortrieb der Ground Family (docs/08): ?beispiel=<kennung> oder der Knopf im leeren Arbeitsplatz ------

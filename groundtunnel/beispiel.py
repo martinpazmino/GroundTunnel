@@ -477,6 +477,32 @@ def zustand(wurzel: Path | str) -> str:
     return "anderes" if belegt else "leer"
 
 
+def veraltet(wurzel: Path | str, w=None) -> bool:
+    """Haelt der Arbeitsplatz den Beispielvortrieb, aber gerechnet mit einem anderen Data Dictionary (oder gar nicht)?
+    Dann ist er nicht mehr dasselbe Beispiel wie in GroundModel und GroundML (GT43) und wird neu angelegt."""
+    from .woerterbuch import standard
+    wurzel = Path(wurzel)
+    if zustand(wurzel) != "beispiel":
+        return False
+    w = w or standard()
+    try:
+        b = json.loads((wurzel / "auswertung" / "bericht.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    return b.get("woerterbuch") != w.kennung
+
+
+def erneuern(arbeit: Path | str, w=None):
+    """Den Beispielvortrieb neu anlegen, wenn er veraltet ist; nur der Arbeitsordner des Beispiels, nie ein Projekt."""
+    import shutil
+    arbeit = Path(arbeit)
+    if zustand(arbeit) != "beispiel":
+        raise ValueError(f"{arbeit} hält nicht den {NAME}")
+    for kind in arbeit.iterdir():
+        shutil.rmtree(kind) if kind.is_dir() else kind.unlink()
+    return anlegen(arbeit, w)
+
+
 def anlegen(arbeit: Path | str, w=None, *, rechnen: bool = True):
     """Den Beispielvortrieb in einem Arbeitsplatz anlegen: Projekt, Eingaben wie vorgeschlagen uebernommen, das Paket
     aus GroundModel als Eingabe der Themen bohrungen und bohrprofile, und (rechnen) Ringtabelle, Fenster, Modell."""

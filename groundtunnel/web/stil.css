@@ -49,6 +49,10 @@ input[type="range"] { accent-color: var(--gruen); }
 }
 a.familie-app:hover { color: var(--text); background: var(--flaeche-2); }
 .familie-app.aktiv { background: var(--flaeche-2); color: var(--gruen); font-weight: 600; }
+/* nach der Auswertung: GroundML bekommt das Paket direkt (GT43) */
+a.familie-app.weiter { background: var(--gruen); color: #10210a; font-weight: 600; }
+a.familie-app.weiter:hover { background: var(--gruen); color: #10210a; filter: brightness(1.1); }
+a.familie-app[aria-busy] { opacity: 0.6; pointer-events: none; }
 .menue { position: relative; }
 .menue summary { list-style: none; cursor: pointer; padding: 0.2rem 0.55rem; border-radius: 4px; border: 1px solid var(--linie); }
 .menue summary::-webkit-details-marker { display: none; }
@@ -60,6 +64,7 @@ a.familie-app:hover { color: var(--text); background: var(--flaeche-2); }
 .menue-inhalt a:hover { background: var(--flaeche-2); }
 .menue-inhalt > span { padding: 0.2rem 0.6rem; }
 @media (max-width: 1100px) { .familie-name, .schritt-knopf .titel { display: none; } .schritt-knopf { padding-right: 0.35rem; } }
+@media (max-width: 1100px) { a.familie-app.weiter .familie-name { display: inline; } }
 @media (max-width: 640px) { .app-marke > span:last-child { display: none; } }
 
 /* Band der Uebergabe aus GroundModel (?pkg=) */

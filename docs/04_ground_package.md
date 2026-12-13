@@ -101,7 +101,7 @@ GroundTunnel takes the tables over is [02 §9](02_inputs_by_thema.md#9-baugrundm
 
 **Built between GroundTunnel and GroundML (GT24, GT25).** GroundML ([martinpazmino/GroundML](https://github.com/martinpazmino/GroundML))
 has a page in the style of Orange Data Mining (port 8700) besides its Orange add-on. *Weiter in GroundML* in the
-*Auswertung* (`POST /api/paket/ground-ml/weitergeben`) keeps the package for one hour under a random token in memory
+*Auswertung*, and after an Auswertung the GroundML button of the family switch in the header (GT43), (`POST /api/paket/ground-ml/weitergeben`) keeps the package for one hour under a random token in memory
 (`/paket/<token>/…`, no password, CORS, the eight newest) and opens `<GroundML>/?pkg=<URL of the manifest>`; GroundML's
 page fetches the files and its inherited packages in the browser, as GroundTunnel does with GroundModel's. The address
 of GroundML comes from `GROUNDTUNNEL_GROUNDML` (default `http://localhost:8700`). For Orange on the desktop the same

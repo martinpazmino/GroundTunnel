@@ -46,7 +46,7 @@ The Bachelorarbeit covers Ground Tunnel + Ground ML (GroundTwin as outlook).
   once `npm ci` there), `python -m groundtunnel paket-ml --ziel <folder>` (package for GroundML, GT24, docs/04 §5;
   `groundtunnel/paket_ml.py`, route `GET /api/paket/ground-ml`, tests `tests/test_paket_ml.py`; shift logs only
   with time, ring, station and activity, GT26); *Weiter in GroundML*
-  (GT25): `POST /api/paket/ground-ml/weitergeben` → `/paket/<token>/…` one hour, no password, CORS → GroundML `?pkg=`
+  (GT25; also the GroundML button of the header after an Auswertung, GT43): `POST /api/paket/ground-ml/weitergeben` → `/paket/<token>/…` one hour, no password, CORS → GroundML `?pkg=`
   (`GROUNDTUNNEL_GROUNDML`, default :8700).
 - Inputs by Thema (docs/02, GT11): `einlesen.py` (file → raw table), `werte.py` (values), `zuordnung.py` (proposal,
   never applied by itself), `normalisieren.py` (units of the dictionary, marks in `_pruefung`), `arbeitsplatz.py`

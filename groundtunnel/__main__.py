@@ -268,6 +268,13 @@ def _server(args: argparse.Namespace) -> int:
         elif beispiel.zustand(arbeit) == "anderes":
             print(f"{arbeit} hält ein anderes Projekt: das Beispiel bleibt draußen", file=sys.stderr)
             return 2
+        elif beispiel.veraltet(arbeit):            # mit einem anderen Woerterbuch gerechnet: neu, wie in GroundML (GT43)
+            print(f"{beispiel.NAME} in {arbeit} ist mit einem älteren Data Dictionary gerechnet: wird neu angelegt …")
+            try:
+                beispiel.erneuern(arbeit)
+            except (FileNotFoundError, ValueError) as e:
+                print(f"Beispiel nicht erneuert: {e}", file=sys.stderr)
+                return 2
     starten(port=args.port, host=args.host, arbeit=arbeit)
     return 0
 

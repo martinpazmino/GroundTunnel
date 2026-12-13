@@ -2,6 +2,10 @@
 
 ## 0.9.0 – unreleased
 
+- **Weiter in GroundML from the header** (GT43, [docs/04 §4](docs/04_ground_package.md)): after an Auswertung the
+  GroundML button of the family switch hands over the package of this run directly; `server --beispiel` recreates the
+  example when it was computed with another Data Dictionary, so the family shows one example; page and scripts with
+  `Cache-Control: no-cache`.
 - **Downtime from the machine Advance Reports** (GT42, Data Dictionary 0.9.0, [docs/07 §6c](docs/07_ring_table_and_windows.md)):
   the standstill time of each report reaches the ring table as `maschinenbericht_stillstand` with its coverage
   `maschinenbericht_deckung`, for projects without shift logs; rings without a report stay empty.

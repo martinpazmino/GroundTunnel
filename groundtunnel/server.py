@@ -106,7 +106,11 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
             erwartet = "Basic " + base64.b64encode(f"{benutzer}:{passwort}".encode()).decode()
             if not hmac.compare_digest(kopf.encode(), erwartet.encode()):
                 return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="GroundTunnel"'})
-        return await call_next(request)
+        antwort = await call_next(request)
+        # Seite und Skripte jedes Mal pruefen (ETag): nach einem Update zeigt der Browser sonst die alte Seite
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            antwort.headers.setdefault("Cache-Control", "no-cache")
+        return antwort
 
     def tabelle(thema: str, id: str, blatt: str | None = None, kopfzeile: int | None = None) -> el.Rohtabelle:
         try:

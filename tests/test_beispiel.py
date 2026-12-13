@@ -130,3 +130,25 @@ def test_zeilenenden_umgewandelt_sagt_warum_und_legt_nichts_an(tmp_path, monkeyp
         beispiel.anlegen(tmp_path / "arbeit", rechnen=False)
     assert beispiel.zustand(tmp_path / "arbeit") == "leer"
     assert main(["beispiel", "--arbeit", str(tmp_path / "arbeit")]) == 2
+
+
+def test_veraltetes_beispiel_wird_erneuert(ap, tmp_path, monkeypatch):
+    """GT43: ein Beispiel, gerechnet mit einem anderen Data Dictionary, ist nicht mehr dasselbe wie in GroundML:
+    server --beispiel legt es neu an; ein anderes Projekt nie."""
+    import shutil
+    assert not beispiel.veraltet(ap.wurzel)                      # frisch gerechnet: aktuell
+    alt = tmp_path / "alt"
+    shutil.copytree(ap.wurzel, alt)
+    b = alt / "auswertung" / "bericht.json"
+    b.write_text(json.dumps({**json.loads(b.read_text(encoding="utf-8")), "woerterbuch": "ground-dict@0.4"}), encoding="utf-8")
+    assert beispiel.veraltet(alt)
+    gerufen = []
+    monkeypatch.setattr(beispiel, "anlegen", lambda arbeit, w=None, **k: gerufen.append(Path(arbeit)))
+    beispiel.erneuern(alt)
+    assert gerufen == [alt] and not any(alt.iterdir())           # alles des alten Beispiels weg, dann neu angelegt
+    from groundtunnel import p00
+    anderes = tmp_path / "anderes"
+    pj.speichern(anderes, pj.pruefen(p00.PROJEKT, p00.AUSWERTUNG, standard()), standard())
+    assert not beispiel.veraltet(anderes)
+    with pytest.raises(ValueError, match="nicht den"):
+        beispiel.erneuern(anderes)

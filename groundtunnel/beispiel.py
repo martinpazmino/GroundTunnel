@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 
 from . import WURZEL
+from . import paket as pk
 
 KENNUNG = "beispielvortrieb"                 # Projekt in allen drei Apps; ?beispiel=<KENNUNG> oeffnet es
 NAME = "Beispielvortrieb"
@@ -415,13 +416,24 @@ def wahr_je_ring() -> list[str]:
     return out
 
 
+ZEILENENDEN = ("die Zeilenenden der Dateien hat Git umgewandelt (core.autocrlf, Windows): den Ordner beispiel löschen "
+               "und 'git checkout -- beispiel' ausführen (.gitattributes verhindert es danach)")
+
+
 def groundmodel_paket_dateien() -> dict[str, bytes]:
-    """Das abgelegte Paket von GroundModel (Pfad → Inhalt), wie GroundModel es fuer das Beispiel schrieb."""
+    """Das abgelegte Paket von GroundModel (Pfad → Inhalt), wie GroundModel es fuer das Beispiel schrieb; geprueft wie
+    jedes Paket (sha256), bevor irgendetwas angelegt wird."""
     if not (GROUNDMODEL_PAKET / "ground-package.json").is_file():
         raise FileNotFoundError("Paket aus GroundModel fehlt: werkzeuge/beispiel_kette.py ausfuehren")
     m = json.loads((GROUNDMODEL_PAKET / "ground-package.json").read_text(encoding="utf-8"))
     pfade = ["ground-package.json"] + [f["path"] for f in m["files"]]
-    return {p: (GROUNDMODEL_PAKET / p).read_bytes() for p in pfade}
+    dateien_ = {p: (GROUNDMODEL_PAKET / p).read_bytes() for p in pfade if (GROUNDMODEL_PAKET / p).is_file()}
+    befunde = pk.pruefen(m, GROUNDMODEL_PAKET)
+    if befunde:
+        crlf = any(b"\r\n" in v for v in dateien_.values())
+        raise ValueError("Paket aus GroundModel im Repository ungültig: " + "; ".join(befunde)
+                         + (f" – {ZEILENENDEN}" if crlf else ""))
+    return dateien_
 
 
 def zustand(wurzel: Path | str) -> str:
@@ -450,13 +462,14 @@ def anlegen(arbeit: Path | str, w=None, *, rechnen: bool = True):
     from .demo import vorschlag_uebernehmen
     from .woerterbuch import standard
     w = w or standard()
+    paket_dateien = groundmodel_paket_dateien()          # zuerst pruefen: ein ungueltiges Paket legt nichts an
     ap = Arbeitsplatz(arbeit, w)
     pj.speichern(ap.wurzel, pj.pruefen(PROJEKT, AUSWERTUNG, w), w)
     for thema, (name, daten) in dateien().items():
         vorschlag_uebernehmen(ap, thema, name, daten)
     puffer = io.BytesIO()
     with zipfile.ZipFile(puffer, "w", zipfile.ZIP_DEFLATED) as z:
-        for pfad, inhalt in groundmodel_paket_dateien().items():
+        for pfad, inhalt in paket_dateien.items():
             z.writestr(pfad, inhalt)
     pruefung = ap.paket_uebernehmen("ground-package.zip", puffer.getvalue(), "Beispiel (GroundModel)")
     if not pruefung["gueltig"]:

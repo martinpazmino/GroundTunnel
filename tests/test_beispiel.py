@@ -106,3 +106,18 @@ def test_nur_in_einen_leeren_arbeitsplatz(ap, tmp_path, monkeypatch):
     monkeypatch.setattr(beispiel, "anlegen", lambda arbeit, w=None, **k: gerufen.append(Path(arbeit)))
     r = TestClient(app_bauen(tmp_path / "leer")).post("/api/beispiel").json()
     assert r["angelegt"] and gerufen == [tmp_path / "leer"]
+
+
+def test_zeilenenden_umgewandelt_sagt_warum_und_legt_nichts_an(tmp_path, monkeypatch):
+    """Unter Windows wandelte Git die Zeilenenden des abgelegten Pakets um (core.autocrlf): die sha256 stimmt nicht
+    mehr. Dann wird nichts angelegt, und der Fehler nennt die Ursache und den Ausweg."""
+    import shutil
+    kopie = tmp_path / "groundmodel"
+    shutil.copytree(beispiel.GROUNDMODEL_PAKET, kopie)
+    for f in kopie.rglob("*.csv"):
+        f.write_bytes(f.read_bytes().replace(b"\n", b"\r\n"))
+    monkeypatch.setattr(beispiel, "GROUNDMODEL_PAKET", kopie)
+    with pytest.raises(ValueError, match="sha256 stimmt nicht.*core.autocrlf"):
+        beispiel.anlegen(tmp_path / "arbeit", rechnen=False)
+    assert beispiel.zustand(tmp_path / "arbeit") == "leer"
+    assert main(["beispiel", "--arbeit", str(tmp_path / "arbeit")]) == 2

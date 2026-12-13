@@ -60,3 +60,39 @@ def test_p00_ringtabelle(tmp_path):
         if c.startswith(("taetigkeit_dauer", "ereignis_dauer")):
             g = w.groesse(c.split("[")[0])                                      # jede Spalte steht im Woerterbuch
             assert g.mehrfach and "ringtabelle" in g.themen
+
+
+def test_maschinenberichte_ohne_schichtberichte():
+    """GT42: Stillstand je Ring aus den Vortriebsberichten; ohne Bericht leer und nicht gedeckt, nie 0."""
+    rb = pd.DataFrame({"ring": [1, 2, 2, 3, 5], "dauer_stillstand": [3.0, 10.0, 5.0, np.nan, 0.0]})
+    out, hinweise = st.aus_maschinenberichten(pd.Series(range(1, 7)), rb)
+    assert out.loc[1, "maschinenbericht_stillstand"] == 3 and out.loc[2, "maschinenbericht_stillstand"] == 15
+    assert out.loc[5, "maschinenbericht_stillstand"] == 0 and out.loc[5, "maschinenbericht_deckung"] == "ja"
+    assert out.loc[[3, 4, 6], "maschinenbericht_stillstand"].isna().all()
+    assert out.loc[[3, 4, 6], "maschinenbericht_deckung"].eq("nein").all()
+    assert any("1 Ringe mit mehreren" in h for h in hinweise) and any("3 Ringe ohne Vortriebsbericht" in h for h in hinweise)
+    leer, h = st.aus_maschinenberichten(pd.Series([1, 2]), pd.DataFrame({"ring": [1], "vortrieb_beginn": [None]}))
+    assert leer.columns.empty and h == []                                   # Ringprotokoll ohne Stillstandszeit
+
+
+def test_p00_berichte_ueber_ringbau_in_die_ringtabelle(tmp_path):
+    """GT42 Ende zu Ende: P00-Berichte → berichte → Thema ringbau → je_ring; der Fehlwert −1 bleibt leer."""
+    from groundtunnel import einlesen as el, maschinenberichte as mb, normalisieren as nz, zuordnung as zo
+    w = standard()
+    for name, daten in p00.maschinenberichte(20).items():
+        (tmp_path / name).write_bytes(daten)
+    berichte, _ = mb.ordner_lesen([tmp_path])
+    ziel = tmp_path / "ringliste.csv"
+    mb.ringliste(berichte, versatz=-p00.BERICHT_NUMMER_VERSATZ).to_csv(ziel, index=False)
+    t = el.datei_lesen(ziel, w)
+    zs = [zo.Zuordnung(v.spalte, v.groesse, v.einheit, v.instanz) for v in zo.vorschlagen(t, "ringbau", w) if v.groesse]
+    assert "dauer_stillstand" in {z.groesse for z in zs}
+    rb = nz.anwenden(t, "ringbau", zs, w).daten
+    ringe = pd.DataFrame({"ring": range(1, 21)})
+    neu, hinweise, zusammen = st.je_ring(ringe, None, None, None, rb)
+    r = neu.set_index("ring")
+    assert r.loc[12, "maschinenbericht_stillstand"] == 45 and r.loc[1, "maschinenbericht_stillstand"] == 3
+    assert pd.isna(r.loc[13, "maschinenbericht_stillstand"]) and r.loc[13, "maschinenbericht_deckung"] == "nein"
+    assert zusammen["ringe_mit_maschinenbericht"] == 19 and "maschinenbericht_stillstand" in zusammen["spalten"]
+    for c in ("maschinenbericht_stillstand", "maschinenbericht_deckung"):
+        assert "ringtabelle" in w.groesse(c).themen

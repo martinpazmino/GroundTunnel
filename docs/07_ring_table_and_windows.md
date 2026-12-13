@@ -220,20 +220,27 @@ line); header and footer lines of each page are skipped. A line that starts with
 as not readable, never dropped silently. The CSV (Beginn, Ende, Meldungsnummer, Meldung, Datei, Seite, Zeile im
 Bericht) maps to Thema `ereignisse` without manual work and is classified by the profile of GT34.
 
-## 6c. Downtime per ring (GT40)
+## 6c. Downtime per ring (GT40, GT42)
 
-`groundtunnel/stillstaende.py`, run by `auswerten` when shift logs or events are taken over. Two sources, kept apart
-(they overlap, a sum would count twice):
+`groundtunnel/stillstaende.py`, run by `auswerten` when shift logs, a ring list with standstill times or events are
+taken over. Three sources, kept apart (they overlap, a sum would count twice):
 
 | Column | Source | Rule |
 |---|---|---|
 | `taetigkeit_dauer[stillstand]`, `[wartung]`, `[werkzeugwechsel]` | shift logs | duration (else Zeit bis − Zeit von) spread evenly over `ring_von … ring_bis`; empty where the ring is in no shift log |
 | `ereignis_dauer[<klasse>]` | events (Thema `ereignisse`, classified by the profile of GT34) | minutes of overlap of each event with the ring interval (from the boring start of the ring to that of the next); events without an end do not count |
 | `schichtbericht_deckung` | shift logs | `ja` if the ring is in any shift log: 0 min with `nein` means "not reported", not "no downtime" |
+| `maschinenbericht_stillstand` | machine Advance Reports (GT42): ring list from `berichte`, taken over as Thema `ringbau` (Größe `dauer_stillstand`) | standstill minutes of the ring's report; several reports for one ring are added and reported; −1 in the report (no value) stays empty |
+| `maschinenbericht_deckung` | machine Advance Reports | `ja` if the ring has a report with a standstill time; `nein` means "not reported" |
 
 Hints: shift logs of these activities without a duration, rings without shift logs, events without an end, minutes
 of events outside every ring interval. The report has `stillstaende` (columns, minutes per column, rings with shift
 logs). Dictionary 0.7.0: the Größen are labels (`rolle: label`), so GroundML never uses them as features.
+
+Without shift logs (GT42, the case study): the Advance Reports give the standstill time per ring and the Alarm Reports
+(Thema `ereignisse`) the alarms active meanwhile, so the cause of a standstill is an inference from alarms, not a site
+record. Only rings with a report are covered. A ring protocol without standstill times is not a source. The report's
+`stillstaende` adds the number of rings with a machine report. Dictionary 0.9.0.
 
 ## 6d. Support pressure at the crown and the band smin–smax (GT41)
 

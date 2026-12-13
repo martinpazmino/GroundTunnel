@@ -400,14 +400,20 @@ def auswerten(ap: Arbeitsplatz) -> dict:
 
 
 def _stillstaende(ap: Arbeitsplatz, a: aw.Auswertung) -> None:
-    """Stillstaende je Ring aus Schichtberichten und Ereignissen an die Ringtabelle (GT40)."""
+    """Stillstaende je Ring aus Schichtberichten, Vortriebsberichten und Ereignissen an die Ringtabelle (GT40, GT42)."""
     from . import ereignisse as er, paket_ml as pm, stillstaende as st
-    teile = [pd.read_parquet(pq) for _id, _b, pq in ap.ergebnisse("ereignisse")]
-    ev = pd.concat(teile, ignore_index=True) if teile else None
+
+    def alle(thema: str) -> pd.DataFrame | None:
+        teile = [pd.read_parquet(pq) for _id, _b, pq in ap.ergebnisse(thema)]
+        return pd.concat(teile, ignore_index=True) if teile else None
+    ev = alle("ereignisse")
+    rb = alle("ringbau")
+    if rb is not None and "dauer_stillstand" not in rb:
+        rb = None                                           # Ringprotokoll ohne Stillstandszeit: keine Quelle
     sb = pm.schichtberichte(ap)
-    if sb is None and ev is None:
+    if sb is None and ev is None and rb is None:
         return
-    a.ringe, hinweise, zusammen = st.je_ring(a.ringe, sb, ev, er.profil_laden(ap.wurzel))
+    a.ringe, hinweise, zusammen = st.je_ring(a.ringe, sb, ev, er.profil_laden(ap.wurzel), rb)
     a.bericht.setdefault("hinweise", []).extend(hinweise)
     a.bericht["stillstaende"] = zusammen
 

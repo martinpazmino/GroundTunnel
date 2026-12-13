@@ -40,6 +40,8 @@ def anlegen(arbeit: Path | str, w: Woerterbuch | None = None, *, pdf: bool = Tru
         vorschlag_uebernehmen(ap, thema, name, daten)
     from .ereignisse import profil_speichern
     profil_speichern(ap.wurzel, p00.EREIGNIS_PROFIL)
+    from .stuetzdruck import speichern as stuetzdruck_speichern
+    stuetzdruck_speichern(ap.wurzel, p00.STUETZDRUCK)
     if pdf:
         ap.eingabe_speichern("laengsschnitt", "P00_laengsschnitt.pdf", p00.laengsschnitt_pdf())
         ap.eingabe_speichern("laengsschnitt", "P00_laengsschnitt_farbflaechen.pdf", p00.laengsschnitt_flaechen_pdf())

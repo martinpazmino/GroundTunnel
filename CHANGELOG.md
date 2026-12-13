@@ -2,6 +2,9 @@
 
 ## 0.9.0 – unreleased
 
+- **Support pressure at the crown** (GT41, Data Dictionary 0.8.0, [docs/07 §6d](docs/07_ring_table_and_windows.md)): each
+  sensor referred to the crown from slurry density and sensor heights; band smin–smax per station range and share of
+  records outside it per ring; a hint when the sensors disagree beyond the density error.
 - **Downtime per ring** (GT40, Data Dictionary 0.7.0, [docs/07 §6c](docs/07_ring_table_and_windows.md)): minutes per
   activity from shift logs and per event class from events, and the coverage by shift logs, in the ring table.
 - **Alarm reports (PDF) → Thema ereignisse** (GT39): `python -m groundtunnel alarme` writes a CSV that maps and classifies

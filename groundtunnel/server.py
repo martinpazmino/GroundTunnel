@@ -7,16 +7,18 @@ GROUNDTUNNEL_PASSWORT verlangt jede Anfrage ausser /gesund HTTP Basic (Benutzer 
 from __future__ import annotations
 
 import base64
+import hashlib
 import hmac
 import io
 import json
 import os
+import re
 import urllib.parse
 import zipfile
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -89,6 +91,18 @@ def _fehler(e: Exception, code: int = 400) -> HTTPException:
     return HTTPException(code, detail=str(e))
 
 
+def seite_mit_versionen(web: Path) -> str:
+    """index.html mit ?v=<Hash des Inhalts> an jeder Datei aus /static/: nach einem Update holt der Browser genau die
+    geaenderten Dateien neu, nie eine Mischung aus alten und neuen Skripten (sonst z. B. ein Widget ohne Funktion)."""
+    def version(m: re.Match) -> str:
+        datei = web / m.group(2)
+        if not datei.is_file():
+            return m.group(0)
+        return f'{m.group(1)}/static/{m.group(2)}?v={hashlib.sha256(datei.read_bytes()).hexdigest()[:10]}"'
+    html = (web / "index.html").read_text(encoding="utf-8")
+    return re.sub(r'((?:src|href)=")/static/([^"?]+)"', version, html)
+
+
 def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) -> FastAPI:
     w = w or standard()
     ap = Arbeitsplatz(arbeit or standard_wurzel(), w)
@@ -152,9 +166,9 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
     def gesund() -> dict:
         return {"ok": True}
 
-    @app.get("/")
-    def seite() -> FileResponse:
-        return FileResponse(WEB / "index.html", media_type="text/html; charset=utf-8")
+    @app.get("/", response_class=HTMLResponse)
+    def seite() -> HTMLResponse:
+        return HTMLResponse(seite_mit_versionen(WEB))
 
     app.mount("/static", StaticFiles(directory=WEB), name="static")
 

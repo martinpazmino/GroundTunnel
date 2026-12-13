@@ -321,3 +321,16 @@ def test_fehlwerte_ueber_die_seite_und_im_profil(client):
     v2 = _hoch(client, "tbm_sensoren", "logger_2.csv", p00.tbm_csv_nur_zeit(je_ring=4, ringe=30)).json()
     sp = next(x for x in v2["vorschlag"] if x["groesse"] == "stuetzdruck")
     assert v2["profil"] and sp["fehlwerte"] == ["-1"]
+
+
+def test_skripte_mit_version(client):
+    """GT44: jede Datei aus /static/ steht mit ?v=<Hash ihres Inhalts> in der Seite, damit der Browser nach einem Update
+    nie alte und neue Skripte mischt; Seite und Skripte mit Cache-Control: no-cache."""
+    import hashlib
+    from groundtunnel.server import WEB
+    r = client.get("/")
+    assert r.headers["cache-control"] == "no-cache"
+    for name in ("app.js", "ansichten.js", "stil.css"):
+        v = hashlib.sha256((WEB / name).read_bytes()).hexdigest()[:10]
+        assert f'/static/{name}?v={v}"' in r.text
+        assert client.get(f"/static/{name}?v={v}").headers["cache-control"] == "no-cache"

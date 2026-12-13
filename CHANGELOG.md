@@ -2,6 +2,8 @@
 
 ## 0.9.0 – unreleased
 
+- **Scripts with a version** (GT44): the page names every file of `/static/` with `?v=<hash of its content>`, so
+  after an update the browser never mixes old and new scripts.
 - **Weiter in GroundML from the header** (GT43, [docs/04 §4](docs/04_ground_package.md)): after an Auswertung the
   GroundML button of the family switch hands over the package of this run directly; `server --beispiel` recreates the
   example when it was computed with another Data Dictionary, so the family shows one example; page and scripts with

@@ -1,6 +1,7 @@
-"""Stillstaende je Ring nach Art (GT40): aus den Schichtberichten und den klassifizierten Ereignissen der Maschine.
+"""Stillstaende je Ring nach Art (GT40, GT42): aus den Schichtberichten, den Vortriebsberichten und den klassifizierten
+Ereignissen der Maschine.
 
-RQ3 fragt nach den ungeplanten Stillstaenden je Ring. Zwei Quellen, getrennt gezaehlt (sie ueberschneiden sich, eine
+RQ3 fragt nach den ungeplanten Stillstaenden je Ring. Drei Quellen, getrennt gezaehlt (sie ueberschneiden sich, eine
 Summe waere doppelt):
 
 - **Schichtberichte**: je Bericht mit Taetigkeit stillstand, wartung oder werkzeugwechsel die Dauer (ohne Dauer: Zeit
@@ -8,6 +9,9 @@ Summe waere doppelt):
   die Ringe ring_von … ring_bis verteilt (ein Bericht nennt nur den Ringbereich, nicht die Zeit je Ring) →
   ``taetigkeit_dauer[<taetigkeit>]``. ``schichtbericht_deckung`` sagt, ob ein Ring ueberhaupt in einem Bericht steht:
   0 min ohne Deckung heisst "nicht berichtet", nicht "kein Stillstand".
+- **Vortriebsberichte der Maschine** (GT42, Thema ringbau aus ``berichte``): je Ring die Stillstandszeit seines
+  Berichts → ``maschinenbericht_stillstand``; ``maschinenbericht_deckung`` sagt, ob der Ring einen Bericht mit Wert
+  hat. Ersetzt die Schichtberichte, wo es keine gibt; ohne Bericht heisst leer "nicht berichtet", nicht 0.
 - **Ereignisse**: je Ereignis mit Beginn und Ende die Zeit im Intervall jedes Rings (Ueberlappung, aus der
   Ringtabelle: Vortrieb bis zum Vortrieb des naechsten Rings) → ``ereignis_dauer[<klasse>]``; ohne Ende zaehlt es nicht
   zur Dauer. Klassen aus dem Klassifikationsprofil (GT34).
@@ -64,6 +68,30 @@ def aus_schichtberichten(ringe: pd.Series, sb: pd.DataFrame | None) -> tuple[pd.
     return out, hinweise
 
 
+def aus_maschinenberichten(ringe: pd.Series, ringbau: pd.DataFrame | None) -> tuple[pd.DataFrame, list[str]]:
+    """Minuten Stillstand je Ring aus den Vortriebsberichten (Thema ringbau, dauer_stillstand) und die Deckung; Index =
+    Ring. Mehrere Berichte fuer einen Ring (markiert als doppelt:ring) werden addiert und gemeldet."""
+    nummern = pd.Index(sorted(int(r) for r in ringe.dropna()), name="ring")
+    out = pd.DataFrame(index=nummern)
+    if ringbau is None or ringbau.empty or not {"ring", "dauer_stillstand"} <= set(ringbau.columns):
+        return out, []
+    rb = pd.DataFrame({"ring": pd.to_numeric(ringbau["ring"], errors="coerce"),
+                       "dauer": pd.to_numeric(ringbau["dauer_stillstand"], errors="coerce")}).dropna()
+    rb = rb[rb["dauer"] >= 0]
+    rb["ring"] = rb["ring"].astype(int)
+    je = rb.groupby("ring")["dauer"].agg(["sum", "size"])
+    werte = je["sum"].reindex(nummern)
+    out["maschinenbericht_stillstand"] = werte.round(2)
+    out["maschinenbericht_deckung"] = np.where(werte.notna(), "ja", "nein")
+    hinweise = []
+    if (je["size"] > 1).any():
+        hinweise.append(f"{int((je['size'] > 1).sum())} Ringe mit mehreren Vortriebsberichten: Stillstand addiert")
+    ohne = int(werte.isna().sum())
+    if ohne:
+        hinweise.append(f"{ohne} Ringe ohne Vortriebsbericht mit Stillstandszeit: dort nicht berichtet (leer)")
+    return out, hinweise
+
+
 def aus_ereignissen(iv: pd.DataFrame, ereignisse: pd.DataFrame | None, profil: dict | None
                     ) -> tuple[pd.DataFrame, list[str]]:
     """Minuten je Ring und Klasse aus der Ueberlappung jedes Ereignisses mit den Ringintervallen; Index = Ring."""
@@ -95,21 +123,26 @@ def aus_ereignissen(iv: pd.DataFrame, ereignisse: pd.DataFrame | None, profil: d
 
 
 def je_ring(ringe: pd.DataFrame, schichtberichte: pd.DataFrame | None, ereignisse: pd.DataFrame | None,
-            profil: dict | None) -> tuple[pd.DataFrame, list[str], dict]:
+            profil: dict | None, ringbau: pd.DataFrame | None = None) -> tuple[pd.DataFrame, list[str], dict]:
     """Die Ringtabelle mit den Spalten der Stillstaende, die Hinweise und eine Zusammenfassung fuer den Bericht."""
     from .ereignisse import ring_intervalle_aus_ringtabelle
     sb, h1 = aus_schichtberichten(ringe["ring"], schichtberichte)
+    mb, h3 = aus_maschinenberichten(ringe["ring"], ringbau)
     iv = ring_intervalle_aus_ringtabelle(ringe) if "vortrieb_beginn" in ringe else pd.DataFrame(
         columns=["ring", "beginn", "ende"])
     ev, h2 = aus_ereignissen(iv, ereignisse, profil)
     neu = ringe.drop(columns=[c for c in ringe.columns if c.startswith(("taetigkeit_dauer[", "ereignis_dauer["))
-                              or c == "schichtbericht_deckung"])
-    for teil in (sb, ev):
+                              or c in ("schichtbericht_deckung", "maschinenbericht_stillstand",
+                                       "maschinenbericht_deckung")])
+    for teil in (sb, mb, ev):
         if len(teil.columns):
             neu = neu.merge(teil, left_on="ring", right_index=True, how="left")
-    spalten = [c for c in neu.columns if c.startswith(("taetigkeit_dauer[", "ereignis_dauer["))]
+    spalten = [c for c in neu.columns if c.startswith(("taetigkeit_dauer[", "ereignis_dauer["))
+               or c == "maschinenbericht_stillstand"]
     zusammen = {"spalten": spalten,
                 "summe_min": {c: float(np.nansum(neu[c])) for c in spalten},
                 "ringe_mit_schichtbericht": int((neu.get("schichtbericht_deckung") == "ja").sum())
-                if "schichtbericht_deckung" in neu else 0}
-    return neu, h1 + h2, zusammen
+                if "schichtbericht_deckung" in neu else 0,
+                "ringe_mit_maschinenbericht": int((neu.get("maschinenbericht_deckung") == "ja").sum())
+                if "maschinenbericht_deckung" in neu else 0}
+    return neu, h1 + h3 + h2, zusammen

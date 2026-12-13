@@ -2,6 +2,9 @@
 
 ## 0.9.0 – unreleased
 
+- **Downtime from the machine Advance Reports** (GT42, Data Dictionary 0.9.0, [docs/07 §6c](docs/07_ring_table_and_windows.md)):
+  the standstill time of each report reaches the ring table as `maschinenbericht_stillstand` with its coverage
+  `maschinenbericht_deckung`, for projects without shift logs; rings without a report stay empty.
 - **Support pressure at the crown** (GT41, Data Dictionary 0.8.0, [docs/07 §6d](docs/07_ring_table_and_windows.md)): each
   sensor referred to the crown from slurry density and sensor heights; band smin–smax per station range and share of
   records outside it per ring; a hint when the sensors disagree beyond the density error.

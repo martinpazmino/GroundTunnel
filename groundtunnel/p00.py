@@ -849,10 +849,11 @@ def alarmbericht_pdf() -> bytes:
 
 
 BERICHT_NUMMER_VERSATZ = 1000         # Maschinenberichte von P00: Nummer = Ring + 1000 (nicht der Ring)
+BERICHT_STILLSTAND = {12: 45, 13: -1}  # Stillstand [min] laut Bericht (GT42); sonst 3 min; −1 = kein Wert
 
 
 def maschinenbericht_pdf(ring: int, *, beginn: datetime | None = None, dauer_vortrieb: object = 57,
-                         dauer_ringbau: object = 30, test: bool = False) -> bytes:
+                         dauer_ringbau: object = 30, dauer_stillstand: object = 3, test: bool = False) -> bytes:
     """Ein Vortriebsbericht (Gestalt advance-report-en, GT36) als PDF mit Textebene, zur Laufzeit erzeugt: drei Seiten
     wie viele Steuerungen sie schreiben (Kopf, Dauern, Werte). Nichts davon stammt aus einem Projekt."""
     import fitz
@@ -863,7 +864,7 @@ def maschinenbericht_pdf(ring: int, *, beginn: datetime | None = None, dauer_vor
         ["P00 slurry shield (synthetic)", "ADVANCE REPORT", "", f"Advance No.: {ring + BERICHT_NUMMER_VERSATZ}",
          f"Advance start: {t0.strftime(f)}", f"Advance end: {ende.strftime(f)}"],
         ["Durations", f"Excavation time [min]: {dauer_vortrieb}", f"Ring build time [min]: {dauer_ringbau}",
-         "Standstill time [min]: 3"],
+         f"Standstill time [min]: {dauer_stillstand}"],
         ["Values", f"Average penetration [mm/rev]: {12 + ring % 7}", "Advance length [mm]: 2000"],
     ]
     doc = fitz.open()
@@ -881,7 +882,8 @@ def maschinenberichte(ringe: int = 60) -> dict[str, bytes]:
     Fehlwert −1 und ein fremdes PDF ohne Berichtsgestalt."""
     import fitz
     out = {f"advance_report_{r + BERICHT_NUMMER_VERSATZ:05d}.pdf": maschinenbericht_pdf(
-        r, dauer_ringbau=-1 if r == 7 else 30) for r in range(1, ringe + 1)}
+        r, dauer_ringbau=-1 if r == 7 else 30, dauer_stillstand=BERICHT_STILLSTAND.get(r, 3))
+        for r in range(1, ringe + 1)}
     out["advance_report_09999.pdf"] = maschinenbericht_pdf(8999, beginn=T0 + timedelta(days=200), test=True)
     doc = fitz.open()
     doc.new_page().insert_text((60, 80), "Lieferschein Tübbinge (kein Vortriebsbericht)", fontsize=11)

@@ -293,8 +293,9 @@ function zuordnungsBlock(t) {
       el("optgroup", { label: "Größen" }, uebrige.map((g) => option(g, vs))));
     const einheit = el("select", { "aria-label": `Einheit von ${sp.kopf}` });
     const instanz = el("input", { type: "text", placeholder: "z. B. oben", value: (vs && vs.instanz) || "", "aria-label": `Instanz von ${sp.kopf}`, size: "10" });
+    const fehlwerte = el("input", { type: "text", placeholder: "Fehlwerte, z. B. -1", value: ((vs && vs.fehlwerte) || []).join(", "), "aria-label": `Fehlwerte von ${sp.kopf}`, title: "Werte, die dieser Export schreibt, wenn der Sensor nichts liefert (z. B. -1, ---): werden leer und markiert", size: "12" });
     const stufe = el("span");
-    const zeile = { sp, sel, einheit, instanz, vs, stufe };
+    const zeile = { sp, sel, einheit, instanz, fehlwerte, vs, stufe };
     const aktualisieren = (vonHand) => { einheitenSetzen(zeile); stufeSetzen(zeile, vonHand); pflichtZeigen(t, zeilen, pflicht, knopf); };
     sel.addEventListener("change", () => aktualisieren(true));
     einheit.addEventListener("change", () => stufeSetzen(zeile, true));
@@ -304,14 +305,14 @@ function zuordnungsBlock(t) {
       el("td", { klasse: "kopfzelle" }, sp.kopf, ausEinheitenzeile ? el("div", { klasse: "grund", text: `Einheit: ${sp.einheit}` }) : null),
       el("td", { klasse: "beispiele", text: sp.beispiele.slice(0, 3).join(" · ") || "(leer)" }),
       el("td", {}, el("div", { klasse: "wahl" }, sel, stufe), gruendeVon(vs)),
-      el("td", {}, el("div", { klasse: "wahl" }, einheit, instanz)));
+      el("td", {}, el("div", { klasse: "wahl" }, einheit, instanz, fehlwerte)));
     zeile.tr = tr;
     tbody.append(tr);
     einheitenSetzen(zeile);
     stufeSetzen(zeile, false);
   }
   block.append(el("div", { klasse: "tabelle-rahmen" }, el("table", {},
-    el("thead", {}, el("tr", {}, ["Spalte der Datei", "Beispielwerte", "Größe und Vorschlag", "Einheit der Datei / Instanz"].map((h) => el("th", { text: h })))),
+    el("thead", {}, el("tr", {}, ["Spalte der Datei", "Beispielwerte", "Größe und Vorschlag", "Einheit der Datei / Instanz / Fehlwerte"].map((h) => el("th", { text: h })))),
     tbody)));
   const profil = el("input", { type: "checkbox", checked: true });
   knopf.addEventListener("click", () => uebernehmen(t, zeilen, profil.checked));
@@ -343,6 +344,7 @@ function einheitenSetzen(z) {
   z.einheit.textContent = "";
   z.einheit.hidden = !g || !g.einheit;
   z.instanz.hidden = !g || !g.mehrfach;
+  z.fehlwerte.hidden = !g || !["zahl", "ganzzahl"].includes(g.typ);
   if (!g || !g.einheit) return;
   const vorschlag = z.vs && z.vs.groesse === g.id ? z.vs.einheit : null;
   const erkannt = g.einheiten.find((e) => e === vorschlag) || g.einheiten.find((e) => e.toLowerCase() === (z.sp.einheit || "").toLowerCase());
@@ -363,7 +365,8 @@ function stufeSetzen(z, vonHand) {
 function gewaehlt(zeilen) {
   return zeilen.filter((z) => z.sel.value).map((z) => {
     const g = groesse(z.sel.value);
-    return { spalte: z.sp.index, groesse: g.id, einheit: g.einheit ? z.einheit.value : null, instanz: g.mehrfach ? z.instanz.value.trim() || null : null };
+    const fehlwerte = z.fehlwerte.hidden ? [] : z.fehlwerte.value.split(/[;,]\s*|\s+/).map((s) => s.trim()).filter(Boolean);
+    return { spalte: z.sp.index, groesse: g.id, einheit: g.einheit ? z.einheit.value : null, instanz: g.mehrfach ? z.instanz.value.trim() || null : null, fehlwerte };
   });
 }
 

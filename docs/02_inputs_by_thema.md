@@ -156,7 +156,8 @@ Otherwise every row is taken over:
 
 - **Error values** (GT37): a control system writes e.g. −1 when a sensor gives nothing. They belong to the export,
   not to the Größe, so they are part of the mapping (`Zuordnung.fehlwerte`, stored in the mapping profile, accepted by
-  `POST …/uebernehmen` and used by `stapel`), not of the dictionary. Without them −1 stays a value (marked
+  `POST …/uebernehmen` and used by `stapel`), not of the dictionary. On the page each numeric column has a field
+  *Fehlwerte* next to unit and instance (comma separated); a stored profile fills it for the next export (GT38). Without them −1 stays a value (marked
   `ausserhalb:` where the range excludes it) and would pull every median.
 - **Across midnight**: a shift `22:00 – 06:00` with times of day only gets the next day for its end; counted as the
   hint `ueber_mitternacht` in the report, not marked.

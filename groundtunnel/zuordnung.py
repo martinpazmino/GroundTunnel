@@ -46,6 +46,7 @@ class Vorschlag:
     grund: str
     hinweise: list[str] = field(default_factory=list)
     alternativen: list[str] = field(default_factory=list)
+    fehlwerte: list[str] = field(default_factory=list)       # aus dem Zuordnungsprofil (GT37)
 
     def als_dict(self) -> dict:
         d = asdict(self)
@@ -277,7 +278,7 @@ def _aus_profil(tabelle: Rohtabelle, profil: dict) -> list[Vorschlag]:
         z = nach_spalte.get(sp.index)
         if z:
             aus.append(Vorschlag(sp.index, sp.kopf, z["groesse"], z.get("einheit"), z.get("instanz"), "profil", 1.0,
-                                 f"Zuordnungsprofil vom {datum}"))
+                                 f"Zuordnungsprofil vom {datum}", fehlwerte=list(z.get("fehlwerte") or [])))
         else:
             aus.append(Vorschlag(sp.index, sp.kopf, None, None, None, "profil", 1.0,
                                  f"im Zuordnungsprofil vom {datum} nicht übernommen"))

@@ -3,7 +3,7 @@
 ## 0.9.0 – unreleased
 
 - **Error values per column** (GT37): `fehlwerte` in the mapping (profile, API, stapel) → empty value, mark
-  `fehlwert:<ziel>=<raw>`.
+  `fehlwert:<ziel>=<raw>`. The page has a *Fehlwerte* field per numeric column; the profile proposes them again.
 - **Machine reports (PDF) as a ring list** (GT36, [docs/07 §6b](docs/07_ring_table_and_windows.md)): `python -m
   groundtunnel berichte` reads advance reports of a known layout (first: English labels) with provenance and doubts.
 - **Data Dictionary 0.6.0**: Thema `ereignisse` (machine events, GT34) with a classification profile and a table in the

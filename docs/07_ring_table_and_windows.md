@@ -220,6 +220,21 @@ line); header and footer lines of each page are skipped. A line that starts with
 as not readable, never dropped silently. The CSV (Beginn, Ende, Meldungsnummer, Meldung, Datei, Seite, Zeile im
 Bericht) maps to Thema `ereignisse` without manual work and is classified by the profile of GT34.
 
+## 6c. Downtime per ring (GT40)
+
+`groundtunnel/stillstaende.py`, run by `auswerten` when shift logs or events are taken over. Two sources, kept apart
+(they overlap, a sum would count twice):
+
+| Column | Source | Rule |
+|---|---|---|
+| `taetigkeit_dauer[stillstand]`, `[wartung]`, `[werkzeugwechsel]` | shift logs | duration (else Zeit bis − Zeit von) spread evenly over `ring_von … ring_bis`; empty where the ring is in no shift log |
+| `ereignis_dauer[<klasse>]` | events (Thema `ereignisse`, classified by the profile of GT34) | minutes of overlap of each event with the ring interval (from the boring start of the ring to that of the next); events without an end do not count |
+| `schichtbericht_deckung` | shift logs | `ja` if the ring is in any shift log: 0 min with `nein` means "not reported", not "no downtime" |
+
+Hints: shift logs of these activities without a duration, rings without shift logs, events without an end, minutes
+of events outside every ring interval. The report has `stillstaende` (columns, minutes per column, rings with shift
+logs). Dictionary 0.7.0: the Größen are labels (`rolle: label`), so GroundML never uses them as features.
+
 ## 7. Not built yet (thesis steps that follow)
 
 Operating states from 1-s records beyond the boring flag, stop classes from the activity log (Annex B of the data

@@ -2,6 +2,8 @@
 
 ## 0.9.0 – unreleased
 
+- **Downtime per ring** (GT40, Data Dictionary 0.7.0, [docs/07 §6c](docs/07_ring_table_and_windows.md)): minutes per
+  activity from shift logs and per event class from events, and the coverage by shift logs, in the ring table.
 - **Alarm reports (PDF) → Thema ereignisse** (GT39): `python -m groundtunnel alarme` writes a CSV that maps and classifies
   without manual work.
 - **Error values per column** (GT37): `fehlwerte` in the mapping (profile, API, stapel) → empty value, mark

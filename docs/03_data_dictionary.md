@@ -78,7 +78,7 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | 10 | **Ereignisse der Maschine** (`ereignisse`, machine events) | eine Meldung oder ein Alarm | Alarm- und Meldungsprotokoll der Steuerung | ereignis | `zeit_von` | 9 |
 | 11 | **Ortsbrustdokumentation** (`ortsbrust`, face mapping) | eine Aufnahme der Ortsbrust | Ortsbrustaufnahmen | ereignis | `ring` or `station` | 11 |
 | 12 | **Baugrundmodell** (`baugrundmodell`, ground model) | keine Tabelle | Ground Model (Paket) | statisch | — (package) | 0 |
-| 13 | **Ringtabelle (Ergebnis)** (`ringtabelle`, ring table (result)) | ein Ring | GroundTunnel (abgeleitet) | ring | `ring` | 43 |
+| 13 | **Ringtabelle (Ergebnis)** (`ringtabelle`, ring table (result)) | ein Ring | GroundTunnel (abgeleitet) | ring | `ring` | 46 |
 | 14 | **Bohrungsfenster (Ergebnis)** (`bohrungsfenster`, borehole windows (result)) | ein Fenster | GroundTunnel (abgeleitet) | statisch | `fenster_id` | 32 |
 
 ## 3. Größen (predefined variables)
@@ -220,6 +220,9 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | `fenster_id` | Bohrungsfenster | borehole window | text | — | — | interpretation | schluessel | ringtabelle, bohrungsfenster |
 | `geo_quelle` | Quelle des Bodens | source of the ground | kategorie: `beobachtung`, `prognose`, `interpretation` | — | — | interpretation | qualitaet | ringtabelle |
 | `anlaufphase` | Anlaufphase | learning phase | kategorie: `ja`, `nein` | — | — | interpretation | qualitaet | ringtabelle |
+| `taetigkeit_dauer` | Dauer je Tätigkeit | duration per activity | zahl (mehrfach) | min | 0 … 100000 | beobachtung | label | ringtabelle |
+| `ereignis_dauer` | Dauer je Ereignisklasse | duration per event class | zahl (mehrfach) | min | 0 … 100000 | beobachtung | label | ringtabelle |
+| `schichtbericht_deckung` | Schichtbericht vorhanden | covered by shift logs | kategorie: `ja`, `nein` | — | — | beobachtung | qualitaet | ringtabelle |
 | `datensaetze_vortrieb` | Datensätze im Vortrieb | boring records | ganzzahl | — | 0 … 1e+06 | interpretation | qualitaet | ringtabelle |
 | `halbbreite` | Halbe Fensterbreite | window half-width | zahl | m | 0 … 100 | vorgabe | schluessel | bohrungsfenster |
 | `ringe_gueltig` | Gültige Ringe im Fenster | valid rings in the window | ganzzahl | — | 0 … 100000 | interpretation | qualitaet | bohrungsfenster |
@@ -280,5 +283,6 @@ aliases that are unambiguous (rule 4), the Themen, its class and its role.
 | 0.4.1 | 2026-12-09 | `bodenklasse`: the soil classes GroundModel writes (Geschiebemergel, Geschiebelehm, Mergel, Löss, Lösslehm, Bänderton, Beckenton, Glimmerton, Lauenburger Ton → `bindig`; Blöcke → `kies_steine`) are aliases of the grouped classes; before, the package of GroundModel left them marked *kategorie_unbekannt* (seen with the Beispielvortrieb, [08](08_example_drive.md)) |
 | 0.5.0 | 2026-12-11 | `tbm_sensoren`: the state signals of the control, `vortrieb_aktiv` and `ringbau_aktiv` (`ja`/`nein`; 1/0, true/false, ein/aus read as such). Without a column `betriebsart` they give the operating mode of each record ([07 §1](07_ring_table_and_windows.md#1-ringtabelle), GT28) |
 | 0.6.0 | 2026-12-12 | New Thema `ereignisse` (machine events: `zeit_von`, `zeit_bis`, `dauer`, `ring_von`, `ring_bis`, `ereignis_text`, `ereignis_code`, `ereignis_klasse`; GT34). `tbm_sensoren` (and the result tables): set-points `vortriebsgeschwindigkeit_soll`, `schneidraddrehzahl_soll`, `stuetzdruck_soll` (class *vorgabe*, role *sollwert*, *soll*), `kammer_niveau`, `trockenmasse_ist`, `trockenmasse_soll`, `antriebsstrom` (new dimension `strom`, A), `brecherdruck`, and `nachlaeuferzugkraft` (input only) (GT35). The Themen after `schichtberichte` move up by one |
+| 0.7.0 | 2026-12-12 | Downtime per ring in `ringtabelle` (GT40): `taetigkeit_dauer[<taetigkeit>]` (minutes of stillstand, wartung, werkzeugwechsel from shift logs), `ereignis_dauer[<klasse>]` (minutes of events per class), `schichtbericht_deckung` (is the ring in any shift log). |
 
 Propose a change in a pull request; the check and the tests must pass.

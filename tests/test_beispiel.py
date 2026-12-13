@@ -61,7 +61,9 @@ def test_eingaben_und_fenster(ap):
     from groundtunnel import ablauf
     b = ablauf.bericht(ap)
     assert b["ringe"] == beispiel.RINGE and b["bohrungen"] == b["bohrungen_mit_station"] == len(beispiel.BOHRUNGEN)
-    assert b["schichten"] == beispiel.NAMEN and b["hinweise"] == []
+    assert b["schichten"] == beispiel.NAMEN
+    assert len(b["hinweise"]) == 1 and b["hinweise"][0].endswith("Ringe ohne Schichtbericht: Stillstand dort nicht "
+                                                                   "berichtet (leer)")             # GT40
     f = pd.read_parquet(ap.wurzel / "auswertung" / "fenster.parquet")
     f5 = f[f["halbbreite"] == 5.0].set_index("bohrung_id")
     gueltig = f5[f5["ausschluss"].fillna("") == ""]
@@ -72,6 +74,12 @@ def test_eingaben_und_fenster(ap):
     assert {"werkzeugwechsel", "wartung", "stillstand", "vortrieb"} <= set(sb["taetigkeit"].dropna())
     luecke = set(range(beispiel.BERICHT_LUECKE[0], beispiel.BERICHT_LUECKE[1] + 1))
     assert not any(set(range(int(a), int(e) + 1)) & luecke for a, e in zip(sb["ring_von"], sb["ring_bis"]))
+    r = pd.read_parquet(ap.wurzel / "auswertung" / "ringtabelle.parquet").set_index("ring")
+    lueckenringe = sorted(luecke & set(r.index))
+    ohne = set(r.index[r["schichtbericht_deckung"] == "nein"])
+    assert luecke <= ohne and len(ohne) - len(luecke) < 5                         # dazu der angeschnittene Block
+    assert b["hinweise"][0].startswith(f"{len(ohne)} Ringe")
+    assert r.loc[lueckenringe, "taetigkeit_dauer[stillstand]"].isna().all()       # nicht berichtet, nicht 0
     profile = [pd.read_parquet(pq) for _, _, pq in ap.ergebnisse("bohrprofile")][0]
     assert not profile["_pruefung"].fillna("").str.contains("kategorie_unbekannt").any()     # Woerterbuch 0.4.1
 

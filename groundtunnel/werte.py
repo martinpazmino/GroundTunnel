@@ -163,10 +163,18 @@ def kategorie_lesen(v: object, g: Groesse) -> tuple[str | None, str | None]:
     if ist_leer(v):
         return None, None
     n = normalisieren(v)
-    for schluessel, namen in g.werte.items():
-        if n in {normalisieren(x) for x in (schluessel, *namen)}:
-            return schluessel, None
-    return None, "kategorie_unbekannt"
+    tafel = _KATEGORIEN.get(id(g))
+    if tafel is None or tafel[0] is not g:
+        namen = {}
+        for schluessel, liste in reversed(list(g.werte.items())):       # bei gleichem Namen gewinnt der erste
+            for x in (schluessel, *liste):
+                namen[normalisieren(x)] = schluessel
+        tafel = _KATEGORIEN[id(g)] = (g, namen)
+    schluessel = tafel[1].get(n)
+    return (schluessel, None) if schluessel is not None else (None, "kategorie_unbekannt")
+
+
+_KATEGORIEN: dict[int, tuple[object, dict[str, str]]] = {}      # je Groesse: normalisierter Name → Schluessel
 
 
 def text_lesen(v: object) -> tuple[str | None, str | None]:

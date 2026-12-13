@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import zuordnung as zo
+from . import zeit, zuordnung as zo
 from .einlesen import Rohtabelle
 from .werte import (datum_lesen, ganzzahl_lesen, ist_leer, kategorie_lesen, station_lesen, text_lesen, uhrzeit_lesen,
                     zahl_lesen, zeit_lesen)
@@ -124,15 +124,23 @@ def _reihenfolge(thema: str, zeilen: list[dict]) -> None:
     gid, eindeutig, vorwaerts = REIHENFOLGE[thema]
     vorher = None
     zaehlung = Counter(s[gid] for s in zeilen if s.get(gid) is not None)
+    gleich = Counter(_inhalt(s) for s in zeilen) if not eindeutig else Counter()
     for s in zeilen:
         v = s.get(gid)
         if v is None:
             continue
         if eindeutig and zaehlung[v] > 1:
             s["_pruefung"].append(f"doppelt:{gid}")
+        elif not eindeutig and zaehlung[v] > 1 and gleich[_inhalt(s)] > 1:
+            s["_pruefung"].append("doppelt:datensatz")           # derselbe Datensatz mehrfach (GT30)
         if vorwaerts and vorher is not None and v < vorher:
             s["_pruefung"].append(f"ruecklaeufig:{gid}")
         vorher = v if vorher is None or v > vorher else vorher
+
+
+def _inhalt(s: dict) -> tuple:
+    """Die Werte eines Datensatzes ohne Zeilennummer und Markierungen (zum Erkennen doppelter Datensaetze)."""
+    return tuple((k, repr(v)) for k, v in sorted(s.items()) if not k.startswith("_"))
 
 
 def _rahmen(zeilen: list[dict], zuordnungen: list[zo.Zuordnung], w: Woerterbuch) -> pd.DataFrame:
@@ -207,7 +215,7 @@ def _bericht(tabelle: Rohtabelle, thema: str, zuordnungen: list[zo.Zuordnung], w
         "beispiele": beispiele,
         "hinweise": dict(hinweise),
         "bereich": {k: b for k in w.schluessel if (b := _bereich(df, k)) is not None},
-    }
+    } | ({"zeit": zeit.qualitaet(df["zeit"])} if w.thema(thema).zeitbasis == "datensatz" and "zeit" in df else {})
 
 
 def schreiben(e: Ergebnis, ordner: Path | str, stamm: str) -> dict[str, Path]:

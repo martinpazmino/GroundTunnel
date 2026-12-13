@@ -27,7 +27,12 @@ class WoerterbuchFehler(ValueError):
 
 def normalisieren(text: object) -> str:
     """Name zum Vergleichen: klein, Umlaute ausgeschrieben, nur Buchstaben und Ziffern, ein Leerzeichen dazwischen."""
-    t = unicodedata.normalize("NFKC", str(text)).strip().lower()
+    return _normalisieren(str(text))
+
+
+@lru_cache(maxsize=1 << 16)          # Logger wiederholen dieselben Werte millionenfach (GT33)
+def _normalisieren(text: str) -> str:
+    t = unicodedata.normalize("NFKC", text).strip().lower()
     for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
         t = t.replace(a, b)
     return " ".join(re.sub(r"[^a-z0-9]+", " ", t).split())
@@ -166,6 +171,13 @@ class Woerterbuch:
     def faktor(self, groesse: str | Groesse, einheit: object) -> float | None:
         """Faktor von einer Einheit in die Einheit der Groesse im Woerterbuch; None, wenn nicht umrechenbar."""
         g = groesse if isinstance(groesse, Groesse) else self.groesse(groesse)
+        cache = self.__dict__.setdefault("_faktoren", {})
+        schluessel = (g.id, str(einheit))
+        if schluessel not in cache:
+            cache[schluessel] = self._faktor(g, einheit)
+        return cache[schluessel]
+
+    def _faktor(self, g: Groesse, einheit: object) -> float | None:
         if g.dimension is None or g.einheit is None:
             return None
         e = self.einheit_erkennen(einheit, g.dimension)

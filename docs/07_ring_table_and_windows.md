@@ -30,6 +30,8 @@ python -m groundtunnel auswerten --arbeit <folder>     # or the button on the pa
 | `station_schneidrad` | station of the cutterhead while the ring is bored; the ground is taken here |
 | `achse_hoehe` | height of the axis at the cutterhead |
 | `datensaetze_vortrieb` | records of the ring **in boring only**: `betriebsart = vortrieb`; else the state signals of the control (`vortrieb_aktiv = ja` and `ringbau_aktiv` not `ja`; both `ja` is a contradiction, counted in the report and not used; a missing signal is unknown, never a standstill); else `vortriebsgeschwindigkeit > 0` (and not `ringbau_aktiv = ja`); else all. The rule is in the report (`vortrieb_regel`, GT28) |
+
+**Which ring a record belongs to** (`ring_regel` in the report, GT29): the column `ring` of the TBM data; else the station of the cutterhead; else the **time**: the ring list (Thema `ringbau`) gives each ring the interval from *Beginn Vortrieb* (else *Beginn Ringbau*) to *Ende Ringbau* (else *Ende Vortrieb*, else the start of the next ring). A record belongs to the ring whose interval contains its time; at a shared boundary the new ring. Records outside every interval, or inside two overlapping intervals, keep no ring and are counted in the report; rings without start or with an end before the start are named and not used. Logger and ring list are compared in local time without a zone (the repeated hour at the change to winter time is not resolved yet).
 | `<größe>_median`, `<größe>_iqr` | for every numeric Größe of the TBM data (and every instance, e.g. `stuetzdruck[oben]`): median and interquartile range over the boring records of the ring (D2.3) |
 | `penetration_abgeleitet`, `drehzahl_abgeleitet` | v / n or v / p per record where the logger has no penetration or no speed (D1.3) |
 | `fpi`, `tpi`, `se_rot` | per record, then median per ring: FPI = F / p [kN/(mm/U)], TPI = T / p [kNm/(mm/U)], SE_rot = 2πT / (A·p) [MJ/m³] with A the face area from the excavation diameter; only where p ≥ 1 mm/U (no division by almost zero) |
@@ -163,6 +165,28 @@ soundings as context, and the table of the soundings (§5).
 | `POST /api/auswertung` | compute ring table, windows, boreholes and the model; 422 with `befunde` when the project lacks the diameter or the rings cannot be placed |
 | `GET /api/auswertung` | the last report, the view for the page and the download links |
 | `GET /api/auswertung/datei/{name}` | `ringtabelle.parquet`, `ringtabelle.csv`, `fenster.parquet`, `fenster.csv`, `bohrungen.csv`, `sondierungen.csv`, `bericht.json`, `modell.ifc`, `vorschau.json` |
+
+## 6a. Rings from the machine cycles and the agreement check
+
+Without a ring list and without ring or station in the logger, `groundtunnel/zyklen.py` (GT31) takes the cycle of the
+machine: a cycle starts with the first boring record after a ring build and ends with the last ring-build record before
+the next boring; a halt or standstill inside boring does not start a ring; records with both signals on are counted
+(`widerspruch:n`). A pause without records longer than `luecke_s` (default 3600 s) is a logger gap: the number of
+missed cycles is the duration from the start of the cycle with the gap to the start of the next, divided by the median
+duration of clean cycles, minus one; the cycle is marked `luecke:<min>`. Other doubts: `ringbau_ohne_vortrieb`,
+`vortrieb_ohne_ringbau`, `ohne_ringbau_am_ende`, `lang` (over 1.75 × the usual duration without a gap). Nothing is
+dropped. Anchors (`ring n` at a time) give the absolute number; between anchors the preceding one counts, and two
+anchors that disagree are reported with the difference.
+
+```
+python -m groundtunnel zyklen logger.csv --anker 1=2026-01-05T07:00 [--anker 250=…] --ziel ringliste.csv
+```
+
+writes a ring list (Ring, Zyklus, Vortrieb/Ringbau Beginn/Ende, Zweifel) to take over as Thema `ringbau`; the ring
+assignment by time (§1, GT29) then uses it. `zyklen.vergleich(abgeleitet, referenz)` (GT32) compares derived rings with
+a reference per record or per cycle: share equal, most frequent offset, drift between the first and the last quarter,
+and the stretches with an offset. On P00 with time only: 318 cycles for 320 rings (ring 301 lies in the gap), every
+boring record outside the merged cycle 300/302 gets its true ring.
 
 ## 7. Not built yet (thesis steps that follow)
 

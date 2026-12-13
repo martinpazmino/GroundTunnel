@@ -901,3 +901,34 @@ def dateien() -> dict[str, tuple[str, bytes]]:
             "tbm_sensoren": ("P00_tbm.csv", tbm_csv()),
             "schichtberichte": ("P00_schichtberichte.csv", schichtberichte_csv()),
             "ereignisse": ("P00_ereignisse.csv", ereignisse_csv())}
+
+
+# --- Stuetzdruck an der Firste (GT41) -----------------------------------------------------------------------------
+# P00 hat einen Sensor an der Firste (h = R): der Stuetzdruck an der Firste ist der gemessene. Das Band smin–smax ist
+# erfunden und so gelegt, dass im zweiten Abschnitt ein Teil der Datensaetze darunter liegt.
+STUETZDRUCK = {"profil": "groundtunnel-stuetzdruck/0.1", "dichte": 1.15, "dichte_fehler": 0.05,
+               "sensoren": {"": DURCHMESSER / 2},
+               "band": [{"station_von": S0, "station_bis": 1500.0, "smin": 1.0, "smax": 4.0},
+                        {"station_von": 1500.0, "station_bis": S1, "smin": 2.6, "smax": 4.0}]}
+SENSOR_HOEHEN = {"oben": 3.0, "unten": -3.0}       # m ueber der Achse
+DICHTE_WAHR = 1.17                                  # t/m³: die Suspension im Datensatz (angegeben wird 1.15 ± 0.05)
+
+
+def tbm_zwei_sensoren(ringe: int = 40, je_ring: int = 10, seed: int = 5) -> pd.DataFrame:
+    """Datenlogger mit Ring und zwei Sensoren des Stuetzdrucks (oben, unten) in bekannter Hoehe; die Wahrheit ist der
+    Druck an der Firste (`_firste`), die Sensoren messen ihn hydrostatisch tiefer (Dichte DICHTE_WAHR) mit Rauschen."""
+    rng = np.random.default_rng(seed)
+    r_aus = DURCHMESSER / 2
+    zeilen = []
+    for r in range(1, ringe + 1):
+        s_ring = S0 + (r - 0.5) * RINGBREITE
+        for i in range(je_ring):
+            firste = _stuetzdruck(s_ring, rng)
+            zeile = {"ring": r, "station": round(s_ring + RINGBREITE * (i + 0.5) / je_ring - RINGBREITE / 2, 3),
+                     "vortriebsgeschwindigkeit": 40.0, "schneidraddrehzahl": 2.0, "_firste": firste}
+            for pos, h in SENSOR_HOEHEN.items():
+                zeile[f"stuetzdruck[{pos}]"] = round(firste + DICHTE_WAHR * 0.0981 * (r_aus - h)
+                                                     + rng.normal(0, 0.01), 3)
+            zeilen.append(zeile)
+    return pd.DataFrame(zeilen)
+

@@ -78,7 +78,7 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | 10 | **Ereignisse der Maschine** (`ereignisse`, machine events) | eine Meldung oder ein Alarm | Alarm- und Meldungsprotokoll der Steuerung | ereignis | `zeit_von` | 9 |
 | 11 | **Ortsbrustdokumentation** (`ortsbrust`, face mapping) | eine Aufnahme der Ortsbrust | Ortsbrustaufnahmen | ereignis | `ring` or `station` | 11 |
 | 12 | **Baugrundmodell** (`baugrundmodell`, ground model) | keine Tabelle | Ground Model (Paket) | statisch | — (package) | 0 |
-| 13 | **Ringtabelle (Ergebnis)** (`ringtabelle`, ring table (result)) | ein Ring | GroundTunnel (abgeleitet) | ring | `ring` | 46 |
+| 13 | **Ringtabelle (Ergebnis)** (`ringtabelle`, ring table (result)) | ein Ring | GroundTunnel (abgeleitet) | ring | `ring` | 49 |
 | 14 | **Bohrungsfenster (Ergebnis)** (`bohrungsfenster`, borehole windows (result)) | ein Fenster | GroundTunnel (abgeleitet) | statisch | `fenster_id` | 32 |
 
 ## 3. Größen (predefined variables)
@@ -223,6 +223,9 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | `taetigkeit_dauer` | Dauer je Tätigkeit | duration per activity | zahl (mehrfach) | min | 0 … 100000 | beobachtung | label | ringtabelle |
 | `ereignis_dauer` | Dauer je Ereignisklasse | duration per event class | zahl (mehrfach) | min | 0 … 100000 | beobachtung | label | ringtabelle |
 | `schichtbericht_deckung` | Schichtbericht vorhanden | covered by shift logs | kategorie: `ja`, `nein` | — | — | beobachtung | qualitaet | ringtabelle |
+| `stuetzdruck_firste` | Stützdruck an der Firste | support pressure at the crown | zahl (mehrfach) | bar | 0 … 15 | interpretation | sollwert (ist) | ringtabelle, bohrungsfenster |
+| `stuetzdruck_band` | Stützdruckband | support pressure band | zahl (mehrfach) | bar | 0 … 15 | vorgabe | sollwert (soll) | ringtabelle |
+| `stuetzdruck_band_ausserhalb` | Anteil außerhalb des Stützdruckbands | share outside the support pressure band | zahl | % | 0 … 100 | interpretation | label | ringtabelle |
 | `datensaetze_vortrieb` | Datensätze im Vortrieb | boring records | ganzzahl | — | 0 … 1e+06 | interpretation | qualitaet | ringtabelle |
 | `halbbreite` | Halbe Fensterbreite | window half-width | zahl | m | 0 … 100 | vorgabe | schluessel | bohrungsfenster |
 | `ringe_gueltig` | Gültige Ringe im Fenster | valid rings in the window | ganzzahl | — | 0 … 100000 | interpretation | qualitaet | bohrungsfenster |
@@ -284,5 +287,6 @@ aliases that are unambiguous (rule 4), the Themen, its class and its role.
 | 0.5.0 | 2026-12-11 | `tbm_sensoren`: the state signals of the control, `vortrieb_aktiv` and `ringbau_aktiv` (`ja`/`nein`; 1/0, true/false, ein/aus read as such). Without a column `betriebsart` they give the operating mode of each record ([07 §1](07_ring_table_and_windows.md#1-ringtabelle), GT28) |
 | 0.6.0 | 2026-12-12 | New Thema `ereignisse` (machine events: `zeit_von`, `zeit_bis`, `dauer`, `ring_von`, `ring_bis`, `ereignis_text`, `ereignis_code`, `ereignis_klasse`; GT34). `tbm_sensoren` (and the result tables): set-points `vortriebsgeschwindigkeit_soll`, `schneidraddrehzahl_soll`, `stuetzdruck_soll` (class *vorgabe*, role *sollwert*, *soll*), `kammer_niveau`, `trockenmasse_ist`, `trockenmasse_soll`, `antriebsstrom` (new dimension `strom`, A), `brecherdruck`, and `nachlaeuferzugkraft` (input only) (GT35). The Themen after `schichtberichte` move up by one |
 | 0.7.0 | 2026-12-12 | Downtime per ring in `ringtabelle` (GT40): `taetigkeit_dauer[<taetigkeit>]` (minutes of stillstand, wartung, werkzeugwechsel from shift logs), `ereignis_dauer[<klasse>]` (minutes of events per class), `schichtbericht_deckung` (is the ring in any shift log). |
+| 0.8.0 | 2026-12-13 | Support pressure at the crown (GT41): `stuetzdruck_firste[<sensor>]` and `stuetzdruck_firste` (each sensor referred to the crown hydrostatically, p − ρ·g·(R − h), from slurry density and sensor heights given per project), `stuetzdruck_band[smin\|smax]` (band from the support pressure calculation at the cutter station, soll) and `stuetzdruck_band_ausserhalb` (% of boring records outside the band). |
 
 Propose a change in a pull request; the check and the tests must pass.

@@ -40,6 +40,7 @@ class Daten:
     bohrungen: pd.DataFrame | None = None
     bohrprofile: pd.DataFrame | None = None
     sondierungen: pd.DataFrame | None = None
+    stuetzdruck: dict | None = None                 # Sensorhoehen, Dichte, Band smin–smax (GT41)
 
 
 def flaechen_laden(ap) -> Flaechenschnitt | None:
@@ -66,6 +67,8 @@ def daten_laden(ap) -> Daten:
     d = Daten(trasse=(letzte("trasse") or (None,))[0], ringbau=alle("ringbau"), tbm=alle("tbm_sensoren"),
               bohrungen=alle("bohrungen"), bohrprofile=alle("bohrprofile"), sondierungen=alle("sondierungen"))
     d.flaechen = flaechen_laden(ap)
+    from . import stuetzdruck as stz
+    d.stuetzdruck = stz.laden(ap.wurzel)
     ls = letzte("laengsschnitt")
     if ls is not None:
         df, bericht = ls
@@ -292,6 +295,8 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
     ring_regel = None
     werte_spalten: list[str] = []
     iv = None
+    stuetz_bericht = None
+    vt = None
     if d.tbm is not None and len(d.tbm):
         spalten = set(d.tbm.columns)
         if "ring" in spalten and d.tbm["ring"].notna().any():
@@ -317,6 +322,10 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
         else:
             vt = vt.assign(_ring=_ring_zuordnen(vt, ringe))
         vt = vt.dropna(subset=["_ring"])
+        if d.stuetzdruck:                                  # Stuetzdruck an der Firste je Datensatz (GT41)
+            from . import stuetzdruck as stz
+            vt, h, stuetz_bericht = stz.firste(vt, d.stuetzdruck, radius)
+            hinweise += h
         zahlen = [c for c in vt.columns if not c.startswith("_") and c not in ("ring", "station", "zeit")
                   and pd.api.types.is_numeric_dtype(vt[c])]
         g = vt.groupby(vt["_ring"].astype(int))
@@ -329,6 +338,11 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
             agg["vortrieb_beginn"] = g["zeit"].min()
             agg["vortrieb_ende"] = g["zeit"].max()
         ringe = ringe.merge(agg, left_on="ring", right_index=True, how="left")
+        if d.stuetzdruck:
+            band = stz.band_je_ring(vt, ringe, d.stuetzdruck)
+            if len(band.columns):
+                ringe = ringe.merge(band, left_on="ring", right_index=True, how="left")
+                stuetz_bericht["band_bereiche"] = len(d.stuetzdruck["band"])
         ohne = sorted(set(agg.index) - set(ringe["ring"]))
         if ohne:
             hinweise.append(f"{len(ohne)} Ringe nur in den TBM-Daten (nicht in der Lage der Ringe): {ohne[:5]}…")
@@ -463,4 +477,6 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
                                                     "min_ringe", "dominanz", "anlaufphase_ringe")},
         "hinweise": hinweise,
     }
+    if stuetz_bericht is not None:
+        bericht["stuetzdruck"] = stuetz_bericht
     return Auswertung(ringe, fenster, bh.tabelle(bohr), achse, ls, unterkante, bericht, bohr, sd.tabelle(sond), sond)

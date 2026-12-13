@@ -235,6 +235,34 @@ Hints: shift logs of these activities without a duration, rings without shift lo
 of events outside every ring interval. The report has `stillstaende` (columns, minutes per column, rings with shift
 logs). Dictionary 0.7.0: the Größen are labels (`rolle: label`), so GroundML never uses them as features.
 
+## 6d. Support pressure at the crown and the band smin–smax (GT41)
+
+`groundtunnel/stuetzdruck.py`, run by `auswerten` when `<arbeit>/zuordnung/stuetzdruck.json` exists (project inputs,
+not measurements): slurry density ρ (t/m³) and its error, the height h of each sensor above the axis (m, below
+negative; key `""` for a column without instance) and optionally the band per station range from the support pressure
+calculation.
+
+Each boring record, each sensor, hydrostatic in the slurry (ρ constant):
+
+    p_crown = p_sensor − ρ · g · (R − h)          (bar: 0.0981 · ρ · Δz)
+
+| Column | Rule |
+|---|---|
+| `stuetzdruck_firste[<sensor>]_median`, `_iqr` | per sensor (only with more than one sensor) |
+| `stuetzdruck_firste_median`, `_iqr` | mean of the sensors per record, then median and IQR per ring |
+| `stuetzdruck_band[smin]`, `[smax]` | the band at the cutter station of the ring (first matching range); empty outside every range |
+| `stuetzdruck_band_ausserhalb` | % of boring records of the ring with crown pressure below smin or above smax |
+
+Check: with two or more sensors the median spread between their crown pressures must stay within the density error
+(`dichte_fehler` · 0.0981 · height difference). If it does not, the report has a hint: the density or a sensor
+height is wrong. The report has `stuetzdruck` (density, radius, sensors, formula, spread, tolerance, band ranges).
+Dictionary 0.8.0: the crown pressure is a set-point actually reached (`rolle: sollwert`, `soll_ist: ist`), the band
+a set-point (`soll`), the share outside a label; GroundML uses none of them as a feature.
+
+P00 has one sensor at the crown (h = R), so the crown pressure equals the measured one; its band is invented so that
+part of the second half lies below smin. `p00.tbm_zwei_sensoren()` has two sensors at ±3 m with slurry density 1.17
+(given as 1.15 ± 0.05).
+
 ## 7. Not built yet (thesis steps that follow)
 
 Operating states from 1-s records beyond the boring flag, stop classes from the activity log (Annex B of the data

@@ -822,6 +822,48 @@ def ereignisse_csv() -> bytes:
     return _csv(pd.DataFrame(zeilen))
 
 
+BERICHT_NUMMER_VERSATZ = 1000         # Maschinenberichte von P00: Nummer = Ring + 1000 (nicht der Ring)
+
+
+def maschinenbericht_pdf(ring: int, *, beginn: datetime | None = None, dauer_vortrieb: object = 57,
+                         dauer_ringbau: object = 30, test: bool = False) -> bytes:
+    """Ein Vortriebsbericht (Gestalt advance-report-en, GT36) als PDF mit Textebene, zur Laufzeit erzeugt: drei Seiten
+    wie viele Steuerungen sie schreiben (Kopf, Dauern, Werte). Nichts davon stammt aus einem Projekt."""
+    import fitz
+    t0 = beginn or (T0 + timedelta(minutes=90 * (ring - 1)))
+    ende = t0 + (timedelta(seconds=20) if test else timedelta(minutes=90))
+    f = "%d.%m.%Y %H:%M:%S"
+    seiten = [
+        ["P00 slurry shield (synthetic)", "ADVANCE REPORT", "", f"Advance No.: {ring + BERICHT_NUMMER_VERSATZ}",
+         f"Advance start: {t0.strftime(f)}", f"Advance end: {ende.strftime(f)}"],
+        ["Durations", f"Excavation time [min]: {dauer_vortrieb}", f"Ring build time [min]: {dauer_ringbau}",
+         "Standstill time [min]: 3"],
+        ["Values", f"Average penetration [mm/rev]: {12 + ring % 7}", "Advance length [mm]: 2000"],
+    ]
+    doc = fitz.open()
+    for zeilen in seiten:
+        s = doc.new_page(width=595, height=842)
+        for i, z in enumerate(zeilen):
+            s.insert_text((60, 80 + 18 * i), z, fontsize=11)
+    daten = doc.tobytes()
+    doc.close()
+    return daten
+
+
+def maschinenberichte(ringe: int = 60) -> dict[str, bytes]:
+    """Ein Ordner Maschinenberichte zu ringbau_csv: je Ring einer, dazu ein Test der Steuerung (20 s), ein Bericht mit
+    Fehlwert −1 und ein fremdes PDF ohne Berichtsgestalt."""
+    import fitz
+    out = {f"advance_report_{r + BERICHT_NUMMER_VERSATZ:05d}.pdf": maschinenbericht_pdf(
+        r, dauer_ringbau=-1 if r == 7 else 30) for r in range(1, ringe + 1)}
+    out["advance_report_09999.pdf"] = maschinenbericht_pdf(8999, beginn=T0 + timedelta(days=200), test=True)
+    doc = fitz.open()
+    doc.new_page().insert_text((60, 80), "Lieferschein Tübbinge (kein Vortriebsbericht)", fontsize=11)
+    out["lieferschein.pdf"] = doc.tobytes()
+    doc.close()
+    return out
+
+
 def dateien() -> dict[str, tuple[str, bytes]]:
     """Alle Eingaben von P00: Thema → (Dateiname, Inhalt)."""
     return {"laengsschnitt": ("P00_laengsschnitt.csv", laengsschnitt_csv()),

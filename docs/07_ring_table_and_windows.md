@@ -188,6 +188,25 @@ a reference per record or per cycle: share equal, most frequent offset, drift be
 and the stretches with an offset. On P00 with time only: 318 cycles for 320 rings (ring 301 lies in the gap), every
 boring record outside the merged cycle 300/302 gets its true ring.
 
+## 6b. Ring list from machine reports
+
+Many control systems write one report per advance (PDF with a fixed layout): number, start, end, durations of
+excavation, ring build and standstill, values per ring (GT36). `groundtunnel/maschinenberichte.py` holds the known
+layouts (`Gestalt`: words that identify page 1 and the labels per field; first reader *advance-report-en*, English
+labels) and reads the text layer only (no OCR):
+
+```
+python -m groundtunnel berichte reports/ --ziel ringliste.csv [--nummer-ist-ring | --versatz -1000]
+```
+
+One row per report, sorted by start: Ring, Bericht Nr, Vortrieb Beginn (= advance start), Vortrieb Ende and Ringbau
+Beginn only when the report names them (never derived from durations), Ringbau Ende (= advance end), the durations and
+values, file, provenance per field (page and label) and doubts: `fehlwert:<feld>` (−1, ---, n/a; left empty),
+`nicht_lesbar:<feld>`, `kurz` (under 5 min: a test of the control system), `ende_vor_beginn`, `fehlt:<feld>`,
+`doppelt:ring`. The report number is the ring only when the project says so. PDFs without a known layout are listed
+and skipped. Taken over as Thema `ringbau`, the list feeds the ring assignment by time (§1, GT29). A new layout is one
+more `Gestalt`; tests build their PDFs at run time (`p00.maschinenberichte`), no real report is in the repository.
+
 ## 7. Not built yet (thesis steps that follow)
 
 Operating states from 1-s records beyond the boring flag, stop classes from the activity log (Annex B of the data

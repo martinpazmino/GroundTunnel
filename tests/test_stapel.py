@@ -70,3 +70,20 @@ def test_befehl(export, capsys):
     assert main(["stapel", str(o / "export.zip"), "--ziel", str(o / "befehl"), "--block", "2000"]) == 0
     aus = capsys.readouterr().out
     assert "3 Dateien" in aus and "Lücken" in aus and (o / "befehl" / "bericht.json").is_file()
+
+
+def test_fehlwerte_aus_dem_profil(tmp_path):
+    """GT37: die Fehlwerte einer Spalte stehen im Zuordnungsprofil und gelten beim Stapel."""
+    import json
+    from groundtunnel import einlesen as el, p00, stapel
+    from groundtunnel.woerterbuch import standard
+    w = standard()
+    t = el.lesen(p00.tbm_csv_nur_zeit(je_ring=8, ringe=40), "logger.csv", w)
+    zs = stapel.zuordnung_aus_profil(None, t, "tbm_sensoren", w)
+    profil = {"thema": "tbm_sensoren", "koepfe": [s.kopf for s in t.spalten],
+              "zuordnung": [{"spalte": z.spalte, "groesse": z.groesse, "einheit": z.einheit, "instanz": z.instanz,
+                             **({"fehlwerte": ["-1"]} if z.groesse == "stuetzdruck" else {})} for z in zs]}
+    p = tmp_path / "profil.json"
+    p.write_text(json.dumps(profil), encoding="utf-8")
+    gelesen = stapel.zuordnung_aus_profil(p, t, "tbm_sensoren", w)
+    assert {z.groesse: z.fehlwerte for z in gelesen}["stuetzdruck"] == ("-1",)

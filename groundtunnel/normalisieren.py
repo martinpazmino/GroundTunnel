@@ -41,8 +41,28 @@ def _roh(v: object) -> str:
     return t if len(t) <= 40 else t[:39] + "…"
 
 
+def ist_fehlwert(v: object, fehlwerte: tuple[str, ...]) -> bool:
+    """Ist der Rohwert einer der Fehlwerte des Exports? Gleich als Text oder als Zahl (−1 = -1,0 = -1.00)."""
+    if not fehlwerte or ist_leer(v):
+        return False
+    t = str(v).strip()
+    if t in fehlwerte:
+        return True
+    zahl, _ = zahl_lesen(v)
+    if zahl is None:
+        return False
+    for f in fehlwerte:
+        fz, _ = zahl_lesen(f)
+        if fz is not None and fz == zahl:
+            return True
+    return False
+
+
 def _wert(g: Groesse, z: zo.Zuordnung, v: object, tag, w: Woerterbuch) -> tuple[object, str | None]:
-    """(Wert in der Einheit des Woerterbuchs, Markierung)."""
+    """(Wert in der Einheit des Woerterbuchs, Markierung). Ein Fehlwert des Exports wird leer, der Rohwert steht in der
+    Markierung (GT37): sonst zoege −1 jeden Median."""
+    if ist_fehlwert(v, z.fehlwerte):
+        return None, f"fehlwert:{z.ziel}={_roh(v)}"
     if g.typ == "zahl":
         zahl, b = (station_lesen if g.id in zo.STATIONEN else zahl_lesen)(v)
         if zahl is None:

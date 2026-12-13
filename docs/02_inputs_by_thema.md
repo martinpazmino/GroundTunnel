@@ -144,6 +144,7 @@ Otherwise every row is taken over:
 |---|---|---|
 | `ausserhalb:<ziel>` | outside the range of the Größe | kept |
 | `nicht_lesbar:<ziel>=<text>` | not readable | empty, the text stays in the mark |
+| `fehlwert:<ziel>=<text>` | one of the error values of this export for the column (mapping field `fehlwerte`, e.g. `-1`, `---`; equal as text or as number; GT37) | empty, the text stays in the mark |
 | `kategorie_unbekannt:<ziel>=<text>` | not a known value of the category | empty |
 | `keine_ganzzahl:<ziel>=<text>` | a Ring that is not an integer | empty |
 | `uhrzeit_ohne_datum:<ziel>=<text>` | a time of day without a Datum in the row | empty |
@@ -153,6 +154,10 @@ Otherwise every row is taken over:
 | `doppelt:<key>` / `ruecklaeufig:<key>` | the key of the Thema repeats or runs back (§1) | kept |
 | `doppelt:datensatz` | a record of a logger (time base `datensatz`) appears more than once with the same values; the same time with other values is not marked (the repeated hour of the change to winter time) | kept |
 
+- **Error values** (GT37): a control system writes e.g. −1 when a sensor gives nothing. They belong to the export,
+  not to the Größe, so they are part of the mapping (`Zuordnung.fehlwerte`, stored in the mapping profile, accepted by
+  `POST …/uebernehmen` and used by `stapel`), not of the dictionary. Without them −1 stays a value (marked
+  `ausserhalb:` where the range excludes it) and would pull every median.
 - **Across midnight**: a shift `22:00 – 06:00` with times of day only gets the next day for its end; counted as the
   hint `ueber_mitternacht` in the report, not marked.
 - **Output**: `<id>.parquet` (typed: float, Int64, datetime, string), `<id>.csv` (UTF-8, `.` as decimal point) and

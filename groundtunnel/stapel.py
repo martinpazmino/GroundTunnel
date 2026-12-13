@@ -134,7 +134,8 @@ def zuordnung_aus_profil(profil: Path | str | None, tabelle: Rohtabelle, thema: 
     koepfe = [s.kopf for s in tabelle.spalten]
     if d.get("koepfe") and d["koepfe"] != koepfe:
         raise ValueError("Profil passt nicht zum Kopf der Datei")
-    return [Zuordnung(z["spalte"], z["groesse"], z.get("einheit"), z.get("instanz")) for z in d["zuordnung"]]
+    return [Zuordnung(z["spalte"], z["groesse"], z.get("einheit"), z.get("instanz"), tuple(z.get("fehlwerte") or ()))
+            for z in d["zuordnung"]]
 
 
 def einlesen(pfade: list[Path | str], thema: str, ziel: Path | str, w: Woerterbuch, *,

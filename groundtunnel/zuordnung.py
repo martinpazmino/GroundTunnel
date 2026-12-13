@@ -55,11 +55,13 @@ class Vorschlag:
 
 @dataclass(frozen=True)
 class Zuordnung:
-    """Eine bestaetigte Zuordnung: Spalte -> Groesse, mit der Einheit der Datei (None = Einheit des Woerterbuchs)."""
+    """Eine bestaetigte Zuordnung: Spalte -> Groesse, mit der Einheit der Datei (None = Einheit des Woerterbuchs) und
+    den Fehlwerten dieses Exports (z. B. ("-1",): die Steuerung schreibt −1, wenn der Sensor nichts liefert; GT37)."""
     spalte: int
     groesse: str
     einheit: str | None = None
     instanz: str | None = None
+    fehlwerte: tuple[str, ...] = ()
 
     @property
     def ziel(self) -> str:

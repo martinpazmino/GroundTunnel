@@ -30,7 +30,7 @@ def _m(ordner: Path, **kw) -> dict:
 
 def test_manifest_schreiben_und_lesen(ordner):
     m = _m(ordner)
-    assert m["from"] == "ground-tunnel" and m["next"] == "ground-ml" and m["dictionary"] == "ground-dict@0.4"
+    assert m["from"] == "ground-tunnel" and m["next"] == "ground-ml" and m["dictionary"] == "ground-dict@0.5"
     assert m["created"] == "2026-12-05T15:00:00Z"
     p = pk.schreiben(m, ordner)
     assert p.name == "ground-package.json" and pk.lesen(ordner) == m
@@ -75,7 +75,7 @@ def test_erbe_mit_sha256(ordner):
     modell.mkdir()
     (modell / "model.ifc").write_text("ISO-10303-21;", encoding="utf-8")
     vorgaenger = {"package": pk.PAKET, "project": "demo-tunnel", "from": "ground-model", "next": "ground-tunnel",
-                  "dictionary": "ground-dict@0.4", "crs": "EPSG:25832", "created": "2026-12-01T10:00:00Z",
+                  "dictionary": "ground-dict@0.5", "crs": "EPSG:25832", "created": "2026-12-01T10:00:00Z",
                   "files": [pk.datei_eintrag(modell, "model.ifc", "IFC4X3")], "inherits": []}
     (modell / "ground-package.json").write_text(json.dumps(vorgaenger), encoding="utf-8")
     assert pk.lesen(modell) == vorgaenger
@@ -87,7 +87,7 @@ def test_erbe_mit_sha256(ordner):
 
 
 @pytest.mark.parametrize("kennung,ok", [
-    ("ground-dict@0.4", True), ("ground-dict@0.4.7", True), ("ground-dict@0.3", False), ("ground-dict@0.5", False), ("ground-dict@1.0", False),
+    ("ground-dict@0.5", True), ("ground-dict@0.5.7", True), ("ground-dict@0.4", False), ("ground-dict@0.6", False), ("ground-dict@1.0", False),
     ("ground-dict", False),
 ])
 def test_woerterbuch_passt_unter_1(kennung, ok):

@@ -28,7 +28,7 @@ python -m groundtunnel paket-pruefen <folder or ground-package.json>
   "project": "demo-tunnel",
   "from": "ground-model",
   "next": "ground-tunnel",
-  "dictionary": "ground-dict@0.4",
+  "dictionary": "ground-dict@0.5",
   "crs": "EPSG:25832",
   "vertical_crs": "EPSG:7837",
   "chainage_axis": "achse-1",

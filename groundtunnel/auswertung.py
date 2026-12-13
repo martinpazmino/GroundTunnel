@@ -96,12 +96,59 @@ def _iqr(x: pd.Series) -> float:
     return float(x.quantile(0.75) - x.quantile(0.25)) if len(x) else math.nan
 
 
+SIGNALE = ("vortrieb_aktiv", "ringbau_aktiv")
+
+
+def _signal(tbm: pd.DataFrame, spalte: str) -> pd.Series | None:
+    """Ein Zustandssignal als ja/nein/<NA>; None, wenn die Spalte fehlt oder leer ist."""
+    if spalte not in tbm.columns or not tbm[spalte].notna().any():
+        return None
+    return tbm[spalte].astype("string")
+
+
+def betriebsart_aus_signalen(tbm: pd.DataFrame) -> pd.Series | None:
+    """Betriebsart je Datensatz aus den Signalen der Steuerung (docs/07 §1).
+
+    Vortrieb aktiv und Ringbau nicht → vortrieb; Ringbau aktiv und Vortrieb nicht → ringbau; beide nicht → stillstand;
+    beide aktiv → widerspruch (markiert, zaehlt nirgends). Fehlt ein Signal, gilt es als unbekannt: aus dem anderen
+    allein folgt nur sein eigener Zustand, nie ein Stillstand. None ohne jedes Signal.
+    """
+    v, r = (_signal(tbm, s) for s in SIGNALE)
+    if v is None and r is None:
+        return None
+    leer = pd.Series(pd.NA, index=tbm.index, dtype="string")
+    v = leer if v is None else v
+    r = leer if r is None else r
+    art = leer.copy()
+    art[(v == "ja") & (r != "ja").fillna(True)] = "vortrieb"
+    art[(r == "ja") & (v != "ja").fillna(True)] = "ringbau"
+    art[(v == "nein") & (r == "nein")] = "stillstand"
+    art[(v == "ja") & (r == "ja")] = "widerspruch"
+    return art
+
+
 def _vortrieb(tbm: pd.DataFrame) -> tuple[pd.DataFrame, str]:
-    """Nur die Datensaetze im Vortrieb (Regel genannt im Bericht)."""
+    """Nur die Datensaetze im Vortrieb (Regel genannt im Bericht).
+
+    Reihenfolge: Spalte Betriebsart, sonst die Signale der Steuerung (Vortrieb aktiv / Ringbau aktiv), sonst
+    Vortriebsgeschwindigkeit > 0. Datensaetze mit widerspruechlichen Signalen werden im Bericht gezaehlt, nicht genutzt.
+    """
     if "betriebsart" in tbm.columns and tbm["betriebsart"].notna().any():
         return tbm[tbm["betriebsart"] == "vortrieb"], "Betriebsart = vortrieb"
+    art = betriebsart_aus_signalen(tbm)
+    if art is not None and (art == "vortrieb").any():
+        regel = "Signal Vortrieb aktiv (und Ringbau nicht aktiv)"
+        widerspruch = int((art == "widerspruch").sum())
+        if widerspruch:
+            regel += f"; {widerspruch} Datensätze mit Vortrieb und Ringbau zugleich aktiv nicht genutzt"
+        return tbm[(art == "vortrieb").fillna(False).to_numpy()], regel
     if "vortriebsgeschwindigkeit" in tbm.columns:
-        return tbm[pd.to_numeric(tbm["vortriebsgeschwindigkeit"], errors="coerce") > 0], "Vortriebsgeschwindigkeit > 0"
+        drin = pd.to_numeric(tbm["vortriebsgeschwindigkeit"], errors="coerce") > 0
+        regel = "Vortriebsgeschwindigkeit > 0"
+        if art is not None:                          # nur das Signal Ringbau: Ringbau zaehlt nie als Vortrieb
+            drin &= (art != "ringbau").fillna(True).to_numpy()
+            regel += " und Ringbau nicht aktiv"
+        return tbm[drin], regel
     return tbm, "alle Datensätze (weder Betriebsart noch Vortriebsgeschwindigkeit)"
 
 

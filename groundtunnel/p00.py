@@ -273,6 +273,114 @@ def tbm_csv(je_ring: int = 20, ringe: int = RINGE) -> bytes:
     return _csv(pd.DataFrame(zeilen))
 
 
+# --- Datenlogger nur mit Zeit (docs/06 §6) ----------------------------------------------------------------------
+# Wie viele echte Exporte: keine Ringnummer, keine Station, keine Betriebsart, nur die Signale der Steuerung. Was eine
+# Auswertung damit koennen muss, steht als Stoerung im Datensatz; die Wahrheit liegt in den Spalten mit `_`.
+T0 = datetime(2026, 1, 5, 7, 0)       # Beginn des ersten Rings, wie in ringbau_csv (Ortszeit)
+ZONE = "Europe/Berlin"
+SCHRITTE = (1.0,) * 7 + (1 / 3, 2 / 3, 10 / 3)   # Abstand zweier Datensaetze, relativ: meist gleich, manchmal anders
+STOERUNGEN = {
+    "vortrieb_unterbrochen": 10,      # jeder 50. Ring ab 10: Halt mitten im Vortrieb (beide Signale aus), dann weiter
+    "stillstand": 25,                 # jeder 50. Ring ab 25: Stillstand nach dem Ringbau
+    "widerspruch": 77,                # ein Datensatz mit Vortrieb und Ringbau zugleich aktiv
+    "doppelt": 120,                   # fuenf Datensaetze doppelt geschrieben
+    "fehlwert": 150,                  # Stuetzdruck -1 (Fehlwert der Steuerung) in drei Datensaetzen
+    "vertauscht": 200,                # zwei Datensaetze in falscher Reihenfolge
+    "luecke": (300, 302),             # Datenlogger aus: von der Mitte des Vortriebs von Ring 300 bis Ring 302
+}
+
+
+def tbm_nur_zeit(je_ring: int = 20, ringe: int = RINGE, *, beginn: datetime = T0, seed: int = 11) -> pd.DataFrame:
+    """Datenlogger ohne Ring und Station, mit der Wahrheit (`_ring`, `_zustand`, `_zeit_utc`) fuer Tests.
+
+    Je Ring 90 min wie in ringbau_csv: 60 min Vortrieb mit `je_ring` Datensaetzen, 30 min Ringbau mit drei; der Abstand
+    der Datensaetze wechselt (SCHRITTE). Die Zeit laeuft in UTC und wird als Ortszeit ohne Zone geschrieben, wie es
+    Datenlogger tun: ueber die Zeitumstellung im Oktober wiederholt sich eine Stunde (beginn z. B. 24.10.2026). Dazu
+    die Stoerungen in STOERUNGEN. Messwerte wie tbm_csv (Drehmoment und Vorschubkraft je Penetration aus dem Boden).
+    """
+    from zoneinfo import ZoneInfo
+    zone = ZoneInfo(ZONE)
+    rng = np.random.default_rng(seed)
+    t_utc = pd.Timestamp(beginn, tz=zone).tz_convert("UTC")
+    basis = 60.0 / je_ring                                  # min zwischen zwei Datensaetzen im Vortrieb
+    zeilen: list[dict] = []
+
+    def schreiben(t: pd.Timestamp, ring: int, zustand: str, **werte) -> None:
+        v_an, r_an = {"vortrieb": (1, 0), "ringbau": (0, 1), "stillstand": (0, 0), "widerspruch": (1, 1)}[zustand]
+        zeilen.append({"_zeit_utc": t, "_ring": ring, "_zustand": zustand, "Vortrieb aktiv": v_an,
+                       "Ringbau aktiv": r_an, **werte})
+
+    luecke_von, luecke_bis = STOERUNGEN["luecke"]
+    for r in range(1, ringe + 1):
+        start = t_utc + pd.Timedelta(minutes=90 * (r - 1))
+        s_ring = S0 + (r - 0.5) * RINGBREITE - ABSTAND_RINGBAU
+        anteile = ortsbrust_wahr(s_ring + ABSTAND_RINGBAU)
+        tpi = sum(anteile[n] * t for n, _, t, _, _ in SCHICHTEN)
+        fpi = sum(anteile[n] * f for n, _, _, f, _ in SCHICHTEN)
+        p_soll = sum(anteile[n] * p for n, _, _, _, p in SCHICHTEN)
+        n_soll = 1.6 + 0.4 * (r % 37) / 37
+        # Abstaende wechseln, der Vortrieb bleibt in seinen 60 min (der letzte Datensatz vor Minute 57)
+        f = np.array([SCHRITTE[int(k)] for k in rng.integers(len(SCHRITTE), size=je_ring)])
+        versatz = np.concatenate([[0.0], np.cumsum(f)[:-1]]) / f.sum() * 57.0
+        for i in range(je_ring):
+            t = start + pd.Timedelta(minutes=float(versatz[i]))
+            if r % 50 == STOERUNGEN["vortrieb_unterbrochen"] % 50 and i == je_ring // 2:
+                halt = (versatz[i] - versatz[i - 1]) if i else basis
+                for k in (1, 2):                             # Halt mitten im Vortrieb, zwischen zwei Datensaetzen
+                    schreiben(t - pd.Timedelta(minutes=float(halt) * k / 3), r, "stillstand",
+                              **_ruhe(rng, druck=_stuetzdruck(s_ring + ABSTAND_RINGBAU, rng)))
+            n = n_soll * rng.normal(1, 0.03)
+            p = p_soll * rng.normal(1, 0.08)
+            s_cutter = s_ring + ABSTAND_RINGBAU - RINGBREITE / 2 + RINGBREITE * (i + 0.5) / je_ring
+            zustand = "widerspruch" if r == STOERUNGEN["widerspruch"] and i == 3 else "vortrieb"
+            schreiben(t, r, zustand, **{
+                "Vorschubgeschwindigkeit [mm/min]": round(p * n, 2), "Drehzahl Schneidrad [U/min]": round(n, 3),
+                "Drehmoment Schneidrad [MNm]": round(tpi * p * rng.normal(1, 0.06) / 1000, 4),
+                "Vorschubkraft [kN]": round(fpi * p * rng.normal(1, 0.06), 1),
+                "Stützdruck Firste [bar]": _stuetzdruck(s_cutter, rng)})
+        ende_vortrieb = start + pd.Timedelta(minutes=60)
+        for i in range(3):
+            schreiben(ende_vortrieb + pd.Timedelta(minutes=2 + 9 * i), r, "ringbau",
+                      **_ruhe(rng, druck=2.0, kraft=round(rng.normal(9000, 300), 1)))
+        if r % 50 == STOERUNGEN["stillstand"] % 50:
+            schreiben(start + pd.Timedelta(minutes=88), r, "stillstand", **_ruhe(rng, druck=2.0))
+
+    df = pd.DataFrame(zeilen)
+    # Datenlogger aus: alles zwischen der Mitte des Vortriebs von Ring 300 und der von Ring 302 fehlt
+    aus_von = t_utc + pd.Timedelta(minutes=90 * (luecke_von - 1) + 30)
+    aus_bis = t_utc + pd.Timedelta(minutes=90 * (luecke_bis - 1) + 30)
+    df = df[(df["_zeit_utc"] < aus_von) | (df["_zeit_utc"] >= aus_bis)]
+    fehl = df.index[(df["_ring"] == STOERUNGEN["fehlwert"]) & (df["_zustand"] == "vortrieb")][:3]
+    df.loc[fehl, "Stützdruck Firste [bar]"] = -1.0
+    doppelt = df[(df["_ring"] == STOERUNGEN["doppelt"]) & (df["_zustand"] == "vortrieb")].iloc[:5]
+    df = pd.concat([df, doppelt]).sort_values("_zeit_utc", kind="stable").reset_index(drop=True)
+    tausch = df.index[(df["_ring"] == STOERUNGEN["vertauscht"]) & (df["_zustand"] == "vortrieb")]
+    if len(tausch) > 5:                                     # nur, wenn der Ring im Datensatz ist
+        i = int(tausch[4])
+        df.iloc[[i, i + 1]] = df.iloc[[i + 1, i]].to_numpy()
+    lokal = df["_zeit_utc"].dt.tz_convert(zone).dt.tz_localize(None)
+    df.insert(0, "Datum/Uhrzeit", lokal.dt.strftime("%d.%m.%Y %H:%M:%S"))
+    return df
+
+
+def _stuetzdruck(s: float, rng) -> float:
+    return round(1.0 + 0.1 * (35.0 - float(achse(s)) + DURCHMESSER / 2) + rng.normal(0, 0.03), 3)
+
+
+def _ruhe(rng, *, druck: float, kraft: float | None = None) -> dict:
+    """Messwerte, wenn das Schneidrad steht."""
+    return {"Vorschubgeschwindigkeit [mm/min]": 0.0, "Drehzahl Schneidrad [U/min]": 0.0,
+            "Drehmoment Schneidrad [MNm]": 0.0,
+            "Vorschubkraft [kN]": kraft if kraft is not None else round(rng.normal(6000, 300), 1),
+            "Stützdruck Firste [bar]": druck}
+
+
+def tbm_csv_nur_zeit(je_ring: int = 20, ringe: int = RINGE, **kw) -> bytes:
+    """Der Datenlogger nur mit Zeit als CSV, ohne die Wahrheit."""
+    df = tbm_nur_zeit(je_ring, ringe, **kw)
+    return _csv(df[[c for c in df.columns if not c.startswith("_")]])
+
+
 def laengsschnitt_pdf() -> bytes:
     """Der Laengsschnitt als vektorisiertes PDF (A3 quer): Raster, Beschriftungen, Linien, Bohrsaeulen, Schriftfeld."""
     import pymupdf

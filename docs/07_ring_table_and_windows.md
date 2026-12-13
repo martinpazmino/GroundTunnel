@@ -29,7 +29,7 @@ python -m groundtunnel auswerten --arbeit <folder>     # or the button on the pa
 | `ring`, `station_ring`, `station_von`, `station_bis` | position of the ring ([06 §3](06_project_section_and_model.md)); von/bis = station ± ring width / 2 |
 | `station_schneidrad` | station of the cutterhead while the ring is bored; the ground is taken here |
 | `achse_hoehe` | height of the axis at the cutterhead |
-| `datensaetze_vortrieb` | records of the ring **in boring only**: `betriebsart = vortrieb`, else `vortriebsgeschwindigkeit > 0`, else all (the rule is in the report) |
+| `datensaetze_vortrieb` | records of the ring **in boring only**: `betriebsart = vortrieb`; else the state signals of the control (`vortrieb_aktiv = ja` and `ringbau_aktiv` not `ja`; both `ja` is a contradiction, counted in the report and not used; a missing signal is unknown, never a standstill); else `vortriebsgeschwindigkeit > 0` (and not `ringbau_aktiv = ja`); else all. The rule is in the report (`vortrieb_regel`, GT28) |
 | `<größe>_median`, `<größe>_iqr` | for every numeric Größe of the TBM data (and every instance, e.g. `stuetzdruck[oben]`): median and interquartile range over the boring records of the ring (D2.3) |
 | `penetration_abgeleitet`, `drehzahl_abgeleitet` | v / n or v / p per record where the logger has no penetration or no speed (D1.3) |
 | `fpi`, `tpi`, `se_rot` | per record, then median per ring: FPI = F / p [kN/(mm/U)], TPI = T / p [kNm/(mm/U)], SE_rot = 2πT / (A·p) [MJ/m³] with A the face area from the excavation diameter; only where p ≥ 1 mm/U (no division by almost zero) |

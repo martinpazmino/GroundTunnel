@@ -213,7 +213,8 @@ _MELDUNG = re.compile(rf"^\s*(?P<beginn>{_ZEIT})\s+(?:(?P<ende>{_ZEIT}|-{{1,3}})
 _ANFANG = re.compile(rf"^\s*{_ZEIT}")
 _RAHMEN = re.compile(r"^\s*(?:page|seite)\s*\d+|^\s*(?:start|beginn|kommt)\b.*\b(?:code|nr|nummer|text|meldung|message)\b",
                      re.I)
-ALARM_SPALTEN = ("Beginn", "Ende", "Meldungsnummer", "Meldung", "Datei", "Seite", "Zeile im Bericht")
+ALARM_SPALTEN = ("Beginn", "Ende", "Meldungsnummer", "Meldung", "Datei", "Seite", "Zeile im Bericht", "Berichtsbeginn",
+                 "Berichtsende")
 
 
 def ist_alarmbericht(seite1: str) -> bool:
@@ -256,13 +257,17 @@ def alarme_lesen(daten: bytes, datei: str, gestalt: Gestalt = VORTRIEBSBERICHT_E
                 offen.append(z)
         abschliessen()
     df = pd.DataFrame(saetze, columns=list(ALARM_SPALTEN))
+    if len(df):          # Berichtszeitraum (GT46): von der ersten bis zur letzten Meldung des Berichts
+        df["Berichtsbeginn"] = df["Beginn"].min()
+        df["Berichtsende"] = max(df["Beginn"].max(), df["Ende"].dropna().max() if df["Ende"].notna().any()
+                                 else df["Beginn"].max())
     return df, unlesbar
 
 
 def alarme_csv(df: pd.DataFrame) -> bytes:
     """Die Meldungen als CSV, die die Zuordnung ohne Handarbeit dem Thema ereignisse zuordnet."""
     aus = df.copy()
-    for c in ("Beginn", "Ende"):
+    for c in ("Beginn", "Ende", "Berichtsbeginn", "Berichtsende"):
         aus[c] = aus[c].map(lambda v: v.strftime("%d.%m.%Y %H:%M:%S") if hasattr(v, "strftime") and not pd.isna(v)
                             else "")
     return aus.to_csv(index=False).encode("utf-8")

@@ -189,6 +189,8 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | `schicht` | Schicht | shift | kategorie: `frueh`, `spaet`, `nacht`, `tag` | — | — | beobachtung | kontext | schichtberichte |
 | `zeit_von` | Zeit von | start time | zeit | — | — | beobachtung | schluessel | schichtberichte, ereignisse |
 | `zeit_bis` | Zeit bis | end time | zeit | — | — | beobachtung | schluessel | schichtberichte, ereignisse |
+| `bericht_beginn` | Beginn des Berichtszeitraums | report period start | zeit | — | — | beobachtung | qualitaet | ereignisse |
+| `bericht_ende` | Ende des Berichtszeitraums | report period end | zeit | — | — | beobachtung | qualitaet | ereignisse |
 | `dauer` | Dauer | duration | zahl | min | 0 … 1440 | beobachtung | label | schichtberichte, ereignisse |
 | `ring_von` | Ring von | ring from | ganzzahl | — | 0 … 100000 | beobachtung | schluessel | schichtberichte, ereignisse |
 | `ring_bis` | Ring bis | ring to | ganzzahl | — | 0 … 100000 | beobachtung | schluessel | schichtberichte, ereignisse |
@@ -226,6 +228,7 @@ start, the **Längsschnitt** also comes from a vectorised PDF (both [06](06_proj
 | `schichtbericht_deckung` | Schichtbericht vorhanden | covered by shift logs | kategorie: `ja`, `nein` | — | — | beobachtung | qualitaet | ringtabelle |
 | `maschinenbericht_stillstand` | Stillstand laut Maschinenbericht | standstill per machine report | zahl | min | 0 … 100000 | beobachtung | label | ringtabelle |
 | `maschinenbericht_deckung` | Maschinenbericht vorhanden | covered by machine reports | kategorie: `ja`, `nein` | — | — | beobachtung | qualitaet | ringtabelle |
+| `ereignis_deckung` | Ereignisbericht vorhanden | covered by event reports | kategorie: `ja`, `nein` | — | — | beobachtung | qualitaet | ringtabelle |
 | `stuetzdruck_firste` | Stützdruck an der Firste | support pressure at the crown | zahl (mehrfach) | bar | 0 … 15 | interpretation | sollwert (ist) | ringtabelle, bohrungsfenster |
 | `stuetzdruck_band` | Stützdruckband | support pressure band | zahl (mehrfach) | bar | 0 … 15 | vorgabe | sollwert (soll) | ringtabelle |
 | `stuetzdruck_band_ausserhalb` | Anteil außerhalb des Stützdruckbands | share outside the support pressure band | zahl | % | 0 … 100 | interpretation | label | ringtabelle |
@@ -292,5 +295,6 @@ aliases that are unambiguous (rule 4), the Themen, its class and its role.
 | 0.7.0 | 2026-12-12 | Downtime per ring in `ringtabelle` (GT40): `taetigkeit_dauer[<taetigkeit>]` (minutes of stillstand, wartung, werkzeugwechsel from shift logs), `ereignis_dauer[<klasse>]` (minutes of events per class), `schichtbericht_deckung` (is the ring in any shift log). |
 | 0.8.0 | 2026-12-13 | Support pressure at the crown (GT41): `stuetzdruck_firste[<sensor>]` and `stuetzdruck_firste` (each sensor referred to the crown hydrostatically, p − ρ·g·(R − h), from slurry density and sensor heights given per project), `stuetzdruck_band[smin\|smax]` (band from the support pressure calculation at the cutter station, soll) and `stuetzdruck_band_ausserhalb` (% of boring records outside the band). |
 | 0.9.0 | 2026-12-13 | Downtime from the machine's Advance Reports when there are no shift logs (GT42): `dauer_stillstand` in `ringbau` (standstill time of the ring from its report, read by `berichte`), `maschinenbericht_stillstand` (min) and `maschinenbericht_deckung` (`ja`/`nein`) in `ringtabelle`; without a report the ring is not reported, never 0. |
+| 0.10.0 | 2026-12-14 | Event coverage per ring (GT46): `ereignis_deckung` (ringtabelle, `ja`/`nein`: the ring interval lies wholly in a report period of the events); `ereignis_dauer` stays empty without it instead of 0. `bericht_beginn`, `bericht_ende` in `ereignisse` (the period the alarm or message report of a message covers; without them each file covers the span of its messages; `alarme` writes them per PDF) ([07 §6c](07_ring_table_and_windows.md)) |
 
 Propose a change in a pull request; the check and the tests must pass.

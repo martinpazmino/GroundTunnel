@@ -406,7 +406,9 @@ def _stillstaende(ap: Arbeitsplatz, a: aw.Auswertung) -> None:
     def alle(thema: str) -> pd.DataFrame | None:
         teile = [pd.read_parquet(pq) for _id, _b, pq in ap.ergebnisse(thema)]
         return pd.concat(teile, ignore_index=True) if teile else None
-    ev = alle("ereignisse")
+    # je Datei ein Bericht: ohne bericht_beginn/bericht_ende deckt sie die Spanne ihrer Meldungen (GT46)
+    ev_teile = [pd.read_parquet(pq).assign(_datei=i) for i, _b, pq in ap.ergebnisse("ereignisse")]
+    ev = pd.concat(ev_teile, ignore_index=True) if ev_teile else None
     rb = alle("ringbau")
     if rb is not None and "dauer_stillstand" not in rb:
         rb = None                                           # Ringprotokoll ohne Stillstandszeit: keine Quelle

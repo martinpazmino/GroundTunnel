@@ -2,6 +2,10 @@
 
 ## 0.9.0 – unreleased
 
+- **Event coverage per ring** (GT46, Data Dictionary 0.10.0, [docs/07 §6c](docs/07_ring_table_and_windows.md)): rings
+  outside every report period of the alarm or message reports get `ereignis_deckung` = `nein` and empty
+  `ereignis_dauer[...]` instead of 0 min; report periods from `bericht_beginn`/`bericht_ende` (written per PDF by
+  `alarme`) or per input file. The package for GroundML carries the column in the ring table.
 - **Complete Beispielvortrieb** (GT45, [docs/08](docs/08_example_drive.md)): BK 17 in the Beckenton and BK 3 out of
   a layer boundary (three or more windows per soil class, no mixed face), Geschiebemergel and Beckenton further apart
   at the cutterhead, 13 short downtimes in the shift logs, no gaps in logger or shift logs, every alarm classified:

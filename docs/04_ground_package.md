@@ -28,7 +28,7 @@ python -m groundtunnel paket-pruefen <folder or ground-package.json>
   "project": "demo-tunnel",
   "from": "ground-model",
   "next": "ground-tunnel",
-  "dictionary": "ground-dict@0.9",
+  "dictionary": "ground-dict@0.10",
   "crs": "EPSG:25832",
   "vertical_crs": "EPSG:7837",
   "chainage_axis": "achse-1",
@@ -118,7 +118,7 @@ half package; without a run there is none (409).
 
 | File | `type` | Content |
 |---|---|---|
-| `tabellen/ringtabelle.parquet` | `Ringtabelle` (`ringtabelle`) | one row per ring: position, medians and IQR in Vortrieb, FPI, TPI, SE, the ground at the face (shares, `ortsbrust_einheit` = prediction of the Längsschnitt), next borehole and distance, learning phase, sounding context ([07](07_ring_table_and_windows.md)) |
+| `tabellen/ringtabelle.parquet` | `Ringtabelle` (`ringtabelle`) | one row per ring: position, medians and IQR in Vortrieb, FPI, TPI, SE, the ground at the face (shares, `ortsbrust_einheit` = prediction of the Längsschnitt), next borehole and distance, learning phase, sounding context, downtime per ring with its coverage (`schichtbericht_deckung`, `maschinenbericht_deckung`, `ereignis_deckung`: `nein` means *not reported*, the minutes of that source are then empty, never 0; GT46) ([07](07_ring_table_and_windows.md)) |
 | `tabellen/bohrungsfenster.parquet` | `Bohrungsfenster` (`bohrungsfenster`) | per borehole and half-width (±2/±5/±10 m): station, offset, rings, valid rings, **exclusion** with its reason, the observed unit at the face (`ortsbrust_einheit` = observation here), the unit of the Längsschnitt, medians and IQR |
 | `tabellen/schichtberichte.parquet` | `Schichtberichte` (`schichtberichte`) | every accepted shift log, reduced to **time, ring, station and activity** (`datum`, `zeit_von`, `zeit_bis`, `dauer`, `ring_von`, `ring_bis`, `station_von`, `station_bis`, `taetigkeit`, `werkzeugwechsel_anzahl`) and the kind of each mark without the value read (GT26); GroundML uses it to attribute a deviation from the expected band to the machine or the operation. Missing when no shift log was taken (with a hint) |
 | `tabellen/ereignisse.parquet` | `Ereignisse` (`ereignisse`) | every accepted machine event, reduced to **time, duration, ring, class and code** (`zeit_von`, `zeit_bis`, `dauer`, `ring_von`, `ring_bis`, `ereignis_klasse`, `ereignis_code`) and the kind of each mark; never the event text (GT34). The class comes from the file or from the classification profile `zuordnung/ereignisse/klassen.json` (code or text → class), else *unklassifiziert* (with a hint). The ring is the one whose interval in the ring table (first boring record to the first of the next ring) holds the time. Missing when no events were taken (with a hint) |

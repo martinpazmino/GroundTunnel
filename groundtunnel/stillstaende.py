@@ -14,7 +14,10 @@ Summe waere doppelt):
   hat. Ersetzt die Schichtberichte, wo es keine gibt; ohne Bericht heisst leer "nicht berichtet", nicht 0.
 - **Ereignisse**: je Ereignis mit Beginn und Ende die Zeit im Intervall jedes Rings (Ueberlappung, aus der
   Ringtabelle: Vortrieb bis zum Vortrieb des naechsten Rings) → ``ereignis_dauer[<klasse>]``; ohne Ende zaehlt es nicht
-  zur Dauer. Klassen aus dem Klassifikationsprofil (GT34).
+  zur Dauer. Klassen aus dem Klassifikationsprofil (GT34). ``ereignis_deckung`` (GT46) sagt, ob das Intervall des
+  Rings ganz in einem Berichtszeitraum liegt: aus ``bericht_beginn``/``bericht_ende`` der Meldungen, sonst je Datei
+  (Spalte ``_datei``) von der ersten bis zur letzten Meldung. Ohne Deckung bleibt ``ereignis_dauer`` leer ("nicht
+  berichtet"), nie 0: Alarmprotokolle decken oft nur einen Teil des Vortriebs.
 """
 from __future__ import annotations
 
@@ -92,9 +95,45 @@ def aus_maschinenberichten(ringe: pd.Series, ringbau: pd.DataFrame | None) -> tu
     return out, hinweise
 
 
+def berichtszeitraeume(ereignisse: pd.DataFrame) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    """Die Zeitraeume, die die Berichte der Ereignisse abdecken, vereinigt und sortiert. Eine Meldung mit
+    bericht_beginn und bericht_ende bringt diesen Zeitraum; die uebrigen je Datei (``_datei``, ohne die Spalte: alle
+    zusammen) die Spanne von der ersten Meldung bis zum spaetesten Beginn oder Ende."""
+    e = ereignisse
+    a = pd.to_datetime(e["zeit_von"], errors="coerce")
+    b = pd.to_datetime(e["zeit_bis"], errors="coerce") if "zeit_bis" in e else pd.Series(pd.NaT, index=e.index)
+    ende = pd.concat([a, b], axis=1).max(axis=1)
+    rb = pd.to_datetime(e["bericht_beginn"], errors="coerce") if "bericht_beginn" in e else pd.Series(pd.NaT, index=e.index)
+    re_ = pd.to_datetime(e["bericht_ende"], errors="coerce") if "bericht_ende" in e else pd.Series(pd.NaT, index=e.index)
+    explizit = rb.notna() & re_.notna() & (re_ >= rb)
+    roh = list(zip(rb[explizit], re_[explizit]))
+    rest = ~explizit & a.notna()
+    gruppe = e["_datei"].astype("string").fillna("") if "_datei" in e else pd.Series("", index=e.index)
+    for _g, idx in gruppe[rest].groupby(gruppe[rest]).groups.items():
+        roh.append((a[idx].min(), ende[idx].max()))
+    out: list[list] = []
+    for von, bis in sorted(set(roh)):
+        if out and von <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], bis)
+        else:
+            out.append([von, bis])
+    return [(von, bis) for von, bis in out]
+
+
+def deckung(iv: pd.DataFrame, zeitraeume: list[tuple[pd.Timestamp, pd.Timestamp]]) -> np.ndarray:
+    """Je Ringintervall: liegt es ganz in einem (vereinigten) Berichtszeitraum?"""
+    beginn = pd.to_datetime(iv["beginn"]).to_numpy()
+    ende = pd.to_datetime(iv["ende"]).to_numpy()
+    ok = np.zeros(len(iv), dtype=bool)
+    for von, bis in zeitraeume:
+        ok |= (beginn >= np.datetime64(von)) & (ende <= np.datetime64(bis))
+    return ok
+
+
 def aus_ereignissen(iv: pd.DataFrame, ereignisse: pd.DataFrame | None, profil: dict | None
                     ) -> tuple[pd.DataFrame, list[str]]:
-    """Minuten je Ring und Klasse aus der Ueberlappung jedes Ereignisses mit den Ringintervallen; Index = Ring."""
+    """Minuten je Ring und Klasse aus der Ueberlappung jedes Ereignisses mit den Ringintervallen und die Deckung durch
+    die Berichtszeitraeume; Index = Ring. Ohne Deckung bleibt die Dauer leer."""
     from .ereignisse import klassifizieren
     out = pd.DataFrame(index=pd.Index(iv["ring"].astype(int).to_numpy(), name="ring"))
     if ereignisse is None or ereignisse.empty or "zeit_von" not in ereignisse or iv.empty:
@@ -110,9 +149,14 @@ def aus_ereignissen(iv: pd.DataFrame, ereignisse: pd.DataFrame | None, profil: d
     min_ueber = (np.minimum(ende, b[gezaehlt].to_numpy()[None, :]) - np.maximum(beginn, a[gezaehlt].to_numpy()[None, :]))
     min_ueber = np.clip(min_ueber / np.timedelta64(1, "s"), 0, None) / 60.0           # Ringe × Ereignisse [min]
     klassen = e.loc[gezaehlt, "_klasse"].to_numpy()
+    gedeckt = deckung(iv, berichtszeitraeume(e))
     for k in sorted(set(klassen)):
-        out[f"ereignis_dauer[{k}]"] = np.round(min_ueber[:, klassen == k].sum(axis=1), 2)
+        out[f"ereignis_dauer[{k}]"] = np.where(gedeckt, np.round(min_ueber[:, klassen == k].sum(axis=1), 2), np.nan)
+    out["ereignis_deckung"] = np.where(gedeckt, "ja", "nein")
     hinweise = []
+    if (~gedeckt).any():
+        hinweise.append(f"{int((~gedeckt).sum())} von {len(gedeckt)} Ringen außerhalb der Berichtszeiträume der "
+                        "Ereignisse: Dauer dort nicht berichtet (leer)")
     if ohne_ende:
         hinweise.append(f"{ohne_ende} Ereignisse ohne Ende: nicht in der Dauer je Ring")
     gesamt = float(((b - a)[gezaehlt]).dt.total_seconds().sum() / 60.0)
@@ -133,7 +177,7 @@ def je_ring(ringe: pd.DataFrame, schichtberichte: pd.DataFrame | None, ereigniss
     ev, h2 = aus_ereignissen(iv, ereignisse, profil)
     neu = ringe.drop(columns=[c for c in ringe.columns if c.startswith(("taetigkeit_dauer[", "ereignis_dauer["))
                               or c in ("schichtbericht_deckung", "maschinenbericht_stillstand",
-                                       "maschinenbericht_deckung")])
+                                       "maschinenbericht_deckung", "ereignis_deckung")])
     for teil in (sb, mb, ev):
         if len(teil.columns):
             neu = neu.merge(teil, left_on="ring", right_index=True, how="left")
@@ -144,5 +188,7 @@ def je_ring(ringe: pd.DataFrame, schichtberichte: pd.DataFrame | None, ereigniss
                 "ringe_mit_schichtbericht": int((neu.get("schichtbericht_deckung") == "ja").sum())
                 if "schichtbericht_deckung" in neu else 0,
                 "ringe_mit_maschinenbericht": int((neu.get("maschinenbericht_deckung") == "ja").sum())
-                if "maschinenbericht_deckung" in neu else 0}
+                if "maschinenbericht_deckung" in neu else 0,
+                "ringe_mit_ereignisbericht": int((neu.get("ereignis_deckung") == "ja").sum())
+                if "ereignis_deckung" in neu else 0}
     return neu, h1 + h3 + h2, zusammen

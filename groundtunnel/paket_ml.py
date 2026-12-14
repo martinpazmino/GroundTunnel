@@ -32,6 +32,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 import pandas as pd
+import pyarrow.parquet as papq
 
 from . import ablauf
 from . import paket as pk
@@ -138,7 +139,7 @@ def _bauen(ap: Arbeitsplatz, o: Path, ziel: Path) -> dict:
     for thema, quelle, pfad, typ in TABELLEN:
         (ziel / pfad).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(o / quelle, ziel / pfad)
-        zeilen = len(pd.read_parquet(ziel / pfad, columns=[]))
+        zeilen = papq.read_metadata(ziel / pfad).num_rows       # nicht read_parquet(columns=[]): ohne Index 0 Zeilen
         dateien.append(pk.datei_eintrag(ziel, pfad, typ, thema=thema, zeilen=zeilen))
     sb = schichtberichte(ap)
     if sb is None or sb.empty:

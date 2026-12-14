@@ -218,7 +218,7 @@ A PDF whose first page names an alarm or message report (*Alarm report*, *Messag
 `---`), the code and the text. Following lines of the same page continue the text (wrapped text, cells printed one per
 line); header and footer lines of each page are skipped. A line that starts with a time but is not a message is listed
 as not readable, never dropped silently. The CSV (Beginn, Ende, Meldungsnummer, Meldung, Datei, Seite, Zeile im
-Bericht) maps to Thema `ereignisse` without manual work and is classified by the profile of GT34.
+Bericht, Berichtsbeginn, Berichtsende: the first and last message of each PDF as its report period, GT46) maps to Thema `ereignisse` without manual work and is classified by the profile of GT34.
 
 ## 6c. Downtime per ring (GT40, GT42)
 
@@ -228,10 +228,11 @@ taken over. Three sources, kept apart (they overlap, a sum would count twice):
 | Column | Source | Rule |
 |---|---|---|
 | `taetigkeit_dauer[stillstand]`, `[wartung]`, `[werkzeugwechsel]` | shift logs | duration (else Zeit bis − Zeit von) spread evenly over `ring_von … ring_bis`; empty where the ring is in no shift log |
-| `ereignis_dauer[<klasse>]` | events (Thema `ereignisse`, classified by the profile of GT34) | minutes of overlap of each event with the ring interval (from the boring start of the ring to that of the next); events without an end do not count |
+| `ereignis_dauer[<klasse>]` | events (Thema `ereignisse`, classified by the profile of GT34) | minutes of overlap of each event with the ring interval (from the boring start of the ring to that of the next); events without an end do not count; empty where `ereignis_deckung` is `nein` |
 | `schichtbericht_deckung` | shift logs | `ja` if the ring is in any shift log: 0 min with `nein` means "not reported", not "no downtime" |
 | `maschinenbericht_stillstand` | machine Advance Reports (GT42): ring list from `berichte`, taken over as Thema `ringbau` (Größe `dauer_stillstand`) | standstill minutes of the ring's report; several reports for one ring are added and reported; −1 in the report (no value) stays empty |
 | `maschinenbericht_deckung` | machine Advance Reports | `ja` if the ring has a report with a standstill time; `nein` means "not reported" |
+| `ereignis_deckung` | events (GT46) | `ja` if the ring interval lies wholly in a report period of the events: `bericht_beginn` … `bericht_ende` of its messages, else per input file the span from its first message to its latest start or end. `nein` means "not reported": `ereignis_dauer` is empty there, never 0 |
 
 Hints: shift logs of these activities without a duration, rings without shift logs, events without an end, minutes
 of events outside every ring interval. The report has `stillstaende` (columns, minutes per column, rings with shift
@@ -241,6 +242,14 @@ Without shift logs (GT42, the case study): the Advance Reports give the standsti
 (Thema `ereignisse`) the alarms active meanwhile, so the cause of a standstill is an inference from alarms, not a site
 record. Only rings with a report are covered. A ring protocol without standstill times is not a source. The report's
 `stillstaende` adds the number of rings with a machine report. Dictionary 0.9.0.
+
+Event coverage (GT46, Dictionary 0.10.0): alarm reports often cover only part of a drive (some days or weeks). A
+ring outside every report period has no record of its events, so counting it as 0 min would make every gap look like
+a ring without standstill and bias any comparison towards the reported periods. `ereignis_deckung` marks the rings
+whose interval lies wholly in a report period; a ring only partly covered is `nein` (a false 0 is worse than an empty
+value). The periods come from `bericht_beginn`/`bericht_ende` of the messages, else one per input file (first message
+to the latest start or end, which can miss the quiet edges of a report: give the period when it is known). The
+report's `stillstaende` adds `ringe_mit_ereignisbericht`; a hint names the rings outside every period.
 
 ## 6d. Support pressure at the crown and the band smin–smax (GT41)
 

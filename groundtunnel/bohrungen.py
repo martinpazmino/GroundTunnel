@@ -240,6 +240,9 @@ def interpolation_ohne(b: Bohrung, bohrungen: list[Bohrung], radius: float | Non
     ls = laengsschnitt_aus_bohrungen(nachbarn, (min(stationen) - 1.0, max(stationen) + 1.0))
     if ls is None:
         return "", [], None
-    anteile = ls.ortsbrust(b.station, b.achse_hoehe, radius, ls.unterkante_vorschlag(radius))
+    # der Schnitt aus zwei Bohrungen kennt keine Achse: die Unterkante muss unter der Ortsbrust liegen, sonst fehlt
+    # der untere Teil des Kreises (die unterste Schicht reicht wie im Laengsschnitt bis zur Unterkante)
+    unterkante = min(ls.unterkante_vorschlag(radius), b.achse_hoehe - radius - max(2 * radius, 5.0))
+    anteile = ls.ortsbrust(b.station, b.achse_hoehe, radius, unterkante)
     abstand = round(min(abs(x.station - b.station) for x in nachbarn), 2)
     return vorherrschend(anteile, schwelle), [x.id for x in nachbarn], abstand

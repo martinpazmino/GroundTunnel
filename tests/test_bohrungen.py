@@ -115,3 +115,15 @@ def test_interpolation_ohne_die_bohrung(achse):
     assert bh.interpolation_ohne(b2, alle, 2.0, 0.75) == ("gemischt", ["B1", "B3"], 50.0)
     assert bh.interpolation_ohne(b1, alle, 2.0, 0.75) == ("gemischt", ["B2"], 50.0)     # Rand: nur B2, waagrecht
     assert bh.interpolation_ohne(b2, [b2], 2.0, 0.75) == ("", [], None)                # ohne Nachbarn nichts
+
+
+def test_interpolation_ohne_deckt_die_ganze_ortsbrust(achse):
+    """Liegt die Achse tief unter der letzten benannten Grenze, reicht die unterste Schicht bis unter die Ortsbrust
+    (Fehler im Beispielvortrieb: der Schnitt aus zwei Bohrungen hatte seine Unterkante 2 R unter der Grenze)."""
+    b1 = bh.Bohrung("B1", 0.0, 0.0, 30.0, [("Mergel", 30.0, 22.0, "bindig"), ("Sand", 22.0, -20.0, "sand")])
+    b2 = bh.Bohrung("B2", 50.0, 0.0, 30.0, [("Mergel", 30.0, 22.0, "bindig"), ("Sand", 22.0, -20.0, "sand")])
+    b3 = bh.Bohrung("B3", 100.0, 0.0, 30.0, [("Mergel", 30.0, 22.0, "bindig"), ("Sand", 22.0, -20.0, "sand")])
+    alle = [b1, b2, b3]
+    bh.ortsbrust(alle, achse, 4.0, 0.75)
+    assert b2.einheit == "Sand"
+    assert bh.interpolation_ohne(b2, alle, 4.0, 0.75) == ("Sand", ["B1", "B3"], 50.0)

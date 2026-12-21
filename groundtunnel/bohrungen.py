@@ -223,27 +223,42 @@ def laengsschnitt_aus_bohrungen(bohrungen: list[Bohrung], bereich: tuple[float, 
     return ls
 
 
-def interpolation_ohne(b: Bohrung, bohrungen: list[Bohrung], radius: float | None,
-                       schwelle: float) -> tuple[str, list[str], float | None]:
+def beschreibt_ortsbrust(b: Bohrung, schwelle: float) -> bool:
+    """Ob die Bohrung genug von der Ortsbrust an ihrer Station beobachtet: endet sie darueber, bleibt weniger als der
+    Anteil der Vorherrschaft, und ihre unterste Schicht sagt nichts ueber den Boden am Tunnel."""
+    return bool(b.anteile) and b.anteile.get("unter Endteufe", 0.0) <= 1.0 - schwelle + 1e-9
+
+
+def interpolation_anteile(b: Bohrung, bohrungen: list[Bohrung], radius: float | None,
+                          schwelle: float) -> tuple[dict[str, float], list[str], float | None]:
     """Boden an der Ortsbrust der Bohrung b, linear zwischen ihren beiden Nachbarn interpoliert, ohne b selbst (GT47).
 
     So interpoliert eine statische Berechnung zwischen zwei Bohrungen (Hinweis der Zwischenpraesentation vom
     16.12.2026); als Baseline unabhaengig von b. Nachbarn: die naechste Bohrung mit Schichten vor und nach der Station
-    in ``bohrungen`` (dem Korridor). Am Rand gibt es nur einen Nachbarn: seine Schichten gelten waagrecht weiter. Gibt
-    (vorherrschende Schicht, Nachbarn, Stationsabstand zum naeheren Nachbarn); ohne Nachbarn ("", [], None)."""
-    andere = [x for x in bohrungen if x.id != b.id and x.station is not None and x.schichten and x.gok is not None]
+    in ``bohrungen`` (dem Korridor), die die Ortsbrust beschreibt: die unterste Schicht einer flachen Bohrung wuerde sonst
+    bis unter den Tunnel verlaengert, was niemand so zeichnet, und die Baseline waere kuenstlich schwach. Am Rand gibt es nur einen Nachbarn: seine Schichten gelten waagrecht weiter. Gibt
+    (Flaechenanteile, Nachbarn, Stationsabstand zum naeheren Nachbarn); ohne Nachbarn ({}, [], None)."""
+    andere = [x for x in bohrungen if x.id != b.id and x.station is not None and x.schichten and x.gok is not None
+              and beschreibt_ortsbrust(x, schwelle)]
     if b.station is None or b.achse_hoehe is None or not radius or not andere:
-        return "", [], None
+        return {}, [], None
     links = max((x for x in andere if x.station <= b.station), key=lambda x: x.station, default=None)
     rechts = min((x for x in andere if x.station > b.station), key=lambda x: x.station, default=None)
     nachbarn = [x for x in (links, rechts) if x is not None]
     stationen = [x.station for x in nachbarn] + [b.station]
     ls = laengsschnitt_aus_bohrungen(nachbarn, (min(stationen) - 1.0, max(stationen) + 1.0))
     if ls is None:
-        return "", [], None
+        return {}, [], None
     # der Schnitt aus zwei Bohrungen kennt keine Achse: die Unterkante muss unter der Ortsbrust liegen, sonst fehlt
     # der untere Teil des Kreises (die unterste Schicht reicht wie im Laengsschnitt bis zur Unterkante)
     unterkante = min(ls.unterkante_vorschlag(radius), b.achse_hoehe - radius - max(2 * radius, 5.0))
     anteile = ls.ortsbrust(b.station, b.achse_hoehe, radius, unterkante)
     abstand = round(min(abs(x.station - b.station) for x in nachbarn), 2)
-    return vorherrschend(anteile, schwelle), [x.id for x in nachbarn], abstand
+    return anteile, [x.id for x in nachbarn], abstand
+
+
+def interpolation_ohne(b: Bohrung, bohrungen: list[Bohrung], radius: float | None,
+                       schwelle: float) -> tuple[str, list[str], float | None]:
+    """Vorherrschende Schicht der Interpolation ohne die Bohrung, die Nachbarn und der Abstand zum naeheren."""
+    anteile, nachbarn, abstand = interpolation_anteile(b, bohrungen, radius, schwelle)
+    return (vorherrschend(anteile, schwelle) if anteile else ""), nachbarn, abstand

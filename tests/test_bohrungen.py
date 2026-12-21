@@ -127,3 +127,18 @@ def test_interpolation_ohne_deckt_die_ganze_ortsbrust(achse):
     bh.ortsbrust(alle, achse, 4.0, 0.75)
     assert b2.einheit == "Sand"
     assert bh.interpolation_ohne(b2, alle, 4.0, 0.75) == ("Sand", ["B1", "B3"], 50.0)
+
+
+def test_interpolation_nimmt_keine_flache_bohrung(achse):
+    """Eine Bohrung, die ueber dem Tunnel endet, ist kein Nachbar: ihre unterste Schicht reichte sonst bis zur
+    Ortsbrust, und die Baseline waere kuenstlich schwach."""
+    b1 = bh.Bohrung("B1", 0.0, 0.0, 20.0, [("Sand", 20.0, 0.0, "sand")])
+    flach = bh.Bohrung("F", 40.0, 0.0, 20.0, [("Klei", 20.0, 15.0, "bindig")])
+    b2 = bh.Bohrung("B2", 50.0, 0.0, 20.0, [("Sand", 20.0, 0.0, "sand")])
+    b3 = bh.Bohrung("B3", 100.0, 0.0, 20.0, [("Sand", 20.0, 0.0, "sand")])
+    alle = [b1, flach, b2, b3]
+    bh.ortsbrust(alle, achse, 2.0, 0.75)
+    assert not bh.beschreibt_ortsbrust(flach, 0.75) and bh.beschreibt_ortsbrust(b1, 0.75)
+    assert bh.interpolation_ohne(b2, alle, 2.0, 0.75) == ("Sand", ["B1", "B3"], 50.0)
+    anteile, _, _ = bh.interpolation_anteile(b2, alle, 2.0, 0.75)
+    assert anteile == {"Sand": pytest.approx(1.0)}

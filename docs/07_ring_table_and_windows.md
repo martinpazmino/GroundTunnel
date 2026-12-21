@@ -103,8 +103,8 @@ The method of the thesis in GroundTunnel (GT15):
    later step can apply any limit (GroundML ML29) without a new Auswertung; the report counts per width the windows
    that would be references without the limit (`ohne_versatzgrenze`);
 7. **interpolation without the borehole** (GT47): the layers at the station of the borehole interpolated **linearly
-   between its two neighbours** (the nearest borehole with layers before and after it, among **all** boreholes as in a
-   drawn section, so the baseline does not depend on the offset limit of the reference; `interpolation_korridor`
+   between its two neighbours** (the nearest borehole before and after it that describes the face, i.e. does not end
+   above it, among **all** boreholes as in a drawn section, so the baseline does not depend on the offset limit of the reference; `interpolation_korridor`
    restricts the neighbours; at the edge the one neighbour continues horizontally), the borehole itself left out, then the face-area
    weighting and the dominance rule. This is how a static calculation or a drawn section interpolates between two
    boreholes; it is independent of the held-out borehole and serves as a baseline (`interpolation_einheit`, the

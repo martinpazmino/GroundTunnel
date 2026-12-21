@@ -7,8 +7,8 @@
     (offset study) without a new Auswertung; the report counts the windows that would be references without it;
   - `interpolation_einheit`, `interpolation_bohrungen`, `interpolation_abstand`: the layer at the face of each borehole
     interpolated linearly between its two neighbours, without the borehole itself (the way a static calculation
-    interpolates), an independent baseline for GroundML; the neighbours come from all boreholes, so the baseline does
-    not change with the offset limit (`interpolation_korridor` restricts them);
+    interpolates), an independent baseline for GroundML; the neighbours come from all boreholes that
+    reach the face, so the baseline does not change with the offset limit (`interpolation_korridor` restricts them);
   - **driven position** ([docs/06 §3.1](docs/06_project_section_and_model.md)): the deviation from the design axis per
     ring (`lageabweichung_horizontal`, `lageabweichung_vertikal` in the ring build or TBM data, else the surveyed ring
     centres) moves the axis height and the offsets of the boreholes, so the face is computed where the tunnel is; a

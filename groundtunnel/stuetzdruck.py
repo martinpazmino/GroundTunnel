@@ -43,7 +43,7 @@ PROFIL = "groundtunnel-stuetzdruck/0.1"
 G_BAR = 9.81 * 1000 / 1e5             # bar je (t/m³ · m)
 DICHTE_BEREICH = (1.0, 2.0)           # t/m³: Suspension (Bentonit) liegt bei 1.03–1.3
 TOLERANZ = 0.1                        # bar: uebliche Regelgenauigkeit eines Mixschilds mit Druckluftpolster (Annahme,
-                                      # im Projekt anzugeben; P01: an der DAUB-Empfehlung pruefen)
+                                      # im Projekt anzugeben und an der DAUB-Empfehlung zu pruefen)
 
 
 def pruefen(angaben: dict) -> dict:

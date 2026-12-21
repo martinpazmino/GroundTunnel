@@ -105,7 +105,9 @@ The method of the thesis in GroundTunnel (GT15):
 7. **interpolation without the borehole** (GT47): the layers at the station of the borehole interpolated **linearly
    between its two neighbours** (the nearest borehole before and after it that describes the face, i.e. does not end
    above it, among **all** boreholes as in a drawn section, so the baseline does not depend on the offset limit of the reference; `interpolation_korridor`
-   restricts the neighbours; at the edge the one neighbour continues horizontally), the borehole itself left out, then the face-area
+   restricts the neighbours; the layer sequences of the two are correlated from top to bottom without crossing, equal
+   names at the closest height first, so a soil that occurs twice in a borehole (sand, clay, sand) keeps the layer in
+   between, and a layer without a counterpart pinches out towards the other borehole; at the edge the one neighbour continues horizontally), the borehole itself left out, then the face-area
    weighting and the dominance rule. This is how a static calculation or a drawn section interpolates between two
    boreholes; it is independent of the held-out borehole and serves as a baseline (`interpolation_einheit`, the
    neighbours in `interpolation_bohrungen`, the distance to the nearer in `interpolation_abstand`). The report has

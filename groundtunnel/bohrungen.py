@@ -219,6 +219,11 @@ def laengsschnitt_aus_bohrungen(bohrungen: list[Bohrung], bereich: tuple[float, 
         ls.schichten.append(Schicht(name, Linie.aus(s, np.concatenate([[z[0]], z, [z[-1]]]))))
         vorige = z
     ls.schichten.append(Schicht(namen[-1], None))
+    mehrfach = sorted({n for b in mit for n in {x[0] for x in b.schichten} if sum(x[0] == n for x in b.schichten) > 1})
+    if mehrfach:
+        ls.hinweise.append(f"Schichtnamen mehrfach in einer Bohrung ({', '.join(mehrfach)}): im Schnitt zu einer Schicht "
+                           "bis zur tiefsten Unterkante zusammengelegt, Schichten dazwischen fehlen; eindeutige Namen "
+                           "(Homogenbereich) verwenden")
     ls.hinweise.append(f"Schichten zwischen {len(mit)} Bohrungen linear interpoliert (Interpretation, kein Längsschnitt)")
     return ls
 
@@ -227,6 +232,60 @@ def beschreibt_ortsbrust(b: Bohrung, schwelle: float) -> bool:
     """Ob die Bohrung genug von der Ortsbrust an ihrer Station beobachtet: endet sie darueber, bleibt weniger als der
     Anteil der Vorherrschaft, und ihre unterste Schicht sagt nichts ueber den Boden am Tunnel."""
     return bool(b.anteile) and b.anteile.get("unter Endteufe", 0.0) <= 1.0 - schwelle + 1e-9
+
+
+def schichten_zuordnen(links: list, rechts: list) -> list[tuple[int | None, int | None]]:
+    """Schichtfolgen zweier Bohrungen einander zuordnen, von oben nach unten und ohne Kreuzung: gleiche Namen gehoeren
+    zusammen, je naeher in der Hoehe, desto lieber; eine Schicht ohne Gegenstueck keilt zur anderen Bohrung hin aus.
+
+    Noetig, weil derselbe Name in einer Bohrung mehrfach vorkommen kann (Sand, Ton, Sand): nach dem Namen allein
+    zusammengelegt verschwaende die Schicht dazwischen."""
+    n, m = len(links), len(rechts)
+    hoehen = [h for s in (*links, *rechts) for h in s[1:3]]
+    spanne = max(max(hoehen) - min(hoehen), 1e-6)
+
+    def passt(i: int, j: int) -> float:
+        a, b = links[i], rechts[j]
+        if a[0] != b[0]:
+            return -np.inf
+        return 2.0 - (abs(a[1] - b[1]) + abs(a[2] - b[2])) / spanne       # 0 … 2: gleiche Lage zaehlt doppelt
+
+    wert = np.zeros((n + 1, m + 1))
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            wert[i, j] = max(wert[i - 1, j], wert[i, j - 1], wert[i - 1, j - 1] + passt(i - 1, j - 1))
+    paare: list[tuple[int | None, int | None]] = []
+    i, j = n, m
+    while i or j:
+        if i and j and wert[i, j] == wert[i - 1, j - 1] + passt(i - 1, j - 1):
+            paare.append((i - 1, j - 1))
+            i, j = i - 1, j - 1
+        elif j and (not i or wert[i, j] == wert[i, j - 1]):
+            paare.append((None, j - 1))
+            j -= 1
+        else:
+            paare.append((i - 1, None))
+            i -= 1
+    return paare[::-1]
+
+
+def _zwischen(links: Bohrung, rechts: Bohrung, station: float) -> list[tuple[str, float, float]]:
+    """Schichten (Name, Oberkante, Unterkante) an der Station, linear zwischen den zugeordneten Schichten beider
+    Bohrungen; eine auskeilende Schicht hat an der anderen Bohrung die Dicke null an der Grenze, in der sie endet."""
+    spanne = rechts.station - links.station
+    t = 0.0 if spanne <= 0 else min(1.0, max(0.0, (station - links.station) / spanne))
+    ls, rs = links.schichten, rechts.schichten
+    unten_l, unten_r = ls[0][1], rs[0][1]                       # Unterkante der vorigen Schicht je Bohrung (zuerst GOK)
+    oben = (1 - t) * unten_l + t * unten_r
+    out = []
+    for i, j in schichten_zuordnen(ls, rs):
+        name = ls[i][0] if i is not None else rs[j][0]
+        unten_l = ls[i][2] if i is not None else unten_l
+        unten_r = rs[j][2] if j is not None else unten_r
+        unten = (1 - t) * unten_l + t * unten_r
+        out.append((name, oben, unten))
+        oben = unten
+    return out
 
 
 def interpolation_anteile(b: Bohrung, bohrungen: list[Bohrung], radius: float | None,
@@ -245,14 +304,14 @@ def interpolation_anteile(b: Bohrung, bohrungen: list[Bohrung], radius: float | 
     links = max((x for x in andere if x.station <= b.station), key=lambda x: x.station, default=None)
     rechts = min((x for x in andere if x.station > b.station), key=lambda x: x.station, default=None)
     nachbarn = [x for x in (links, rechts) if x is not None]
-    stationen = [x.station for x in nachbarn] + [b.station]
-    ls = laengsschnitt_aus_bohrungen(nachbarn, (min(stationen) - 1.0, max(stationen) + 1.0))
-    if ls is None:
-        return {}, [], None
-    # der Schnitt aus zwei Bohrungen kennt keine Achse: die Unterkante muss unter der Ortsbrust liegen, sonst fehlt
-    # der untere Teil des Kreises (die unterste Schicht reicht wie im Laengsschnitt bis zur Unterkante)
-    unterkante = min(ls.unterkante_vorschlag(radius, b.achse_hoehe), b.achse_hoehe - radius - max(2 * radius, 5.0))
-    anteile = ls.ortsbrust(b.station, b.achse_hoehe, radius, unterkante)
+    schichten = _zwischen(nachbarn[0], nachbarn[-1], b.station)
+    anteile: dict[str, float] = {}
+    for k, (name, oben, unten) in enumerate(schichten):
+        if k == len(schichten) - 1:               # die unterste Schicht reicht wie im Laengsschnitt unter die Ortsbrust
+            unten = min(unten, b.achse_hoehe - radius)
+        a = kreisanteil(unten - b.achse_hoehe, oben - b.achse_hoehe, radius) if oben > unten else 0.0
+        if a > 1e-9:
+            anteile[name] = anteile.get(name, 0.0) + a
     abstand = round(min(abs(x.station - b.station) for x in nachbarn), 2)
     return anteile, [x.id for x in nachbarn], abstand
 

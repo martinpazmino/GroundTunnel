@@ -251,7 +251,7 @@ def interpolation_anteile(b: Bohrung, bohrungen: list[Bohrung], radius: float | 
         return {}, [], None
     # der Schnitt aus zwei Bohrungen kennt keine Achse: die Unterkante muss unter der Ortsbrust liegen, sonst fehlt
     # der untere Teil des Kreises (die unterste Schicht reicht wie im Laengsschnitt bis zur Unterkante)
-    unterkante = min(ls.unterkante_vorschlag(radius), b.achse_hoehe - radius - max(2 * radius, 5.0))
+    unterkante = min(ls.unterkante_vorschlag(radius, b.achse_hoehe), b.achse_hoehe - radius - max(2 * radius, 5.0))
     anteile = ls.ortsbrust(b.station, b.achse_hoehe, radius, unterkante)
     abstand = round(min(abs(x.station - b.station) for x in nachbarn), 2)
     return anteile, [x.id for x in nachbarn], abstand

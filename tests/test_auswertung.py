@@ -141,3 +141,16 @@ def test_interpolation_korridor_begrenzt_die_nachbarn(p00):
     a = aw.auswerten(p, aw.daten_laden(p00))
     assert not a.fenster["interpolation_bohrungen"].str.contains("B4").any()
     assert a.bericht["interpolation"]["korridor_m"] == 25.0
+
+
+def test_bohrungen_mit_nur_einer_schicht():
+    """Ohne Laengsschnitt und mit nur einer Schicht hat der Schnitt aus Bohrungen keine Unterkante; er endete frueher
+    mit einem Fehler. Die Ortsbrust liegt ganz in dieser Schicht."""
+    from groundtunnel import projekt as pj
+    p = pj.pruefen({"ausbruchdurchmesser": 8.0, "ringbreite": 2.0, "ring_anzahl": 20, "vortrieb_station_start": 0.0},
+                   {}, standard())
+    kopf = pd.DataFrame({"bohrung_id": ["B1", "B2"], "station": [10.0, 30.0], "versatz": [0.0, 0.0], "gok_hoehe": 0.0})
+    profil = pd.DataFrame({"bohrung_id": ["B1", "B2"], "tiefe_von": 0.0, "tiefe_bis": 40.0, "homogenbereich": "Sand"})
+    trasse = pd.DataFrame({"station": [0.0, 40.0], "hoehe": [-20.0, -20.0]})
+    a = aw.auswerten(p, aw.Daten(trasse=trasse, bohrungen=kopf, bohrprofile=profil))
+    assert (a.ringe["ortsbrust_einheit"] == "Sand").all() and (a.ringe["ortsbrust_anteil[Sand]"] == 100).all()

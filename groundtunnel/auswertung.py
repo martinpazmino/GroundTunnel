@@ -395,9 +395,13 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
         hinweise += nav.hinweise
         hoehe = nv.auf_achse(nav, achse)
         nav_bericht = nv.bericht(nav, nv.auf_objekte(nav, bohr), hoehe)
-    unterkante = ls.unterkante_vorschlag(radius) if ls is not None else None
     s_c = ringe["station_schneidrad"].to_numpy()
     z_c = achse.hoehe(s_c)
+    unterkante = None
+    if ls is not None and ls.klasse == "interpretation":       # aus Bohrungen gebaut: der Schnitt kennt die Achse nicht
+        unterkante = ls.unterkante_vorschlag(radius, float(np.nanmin(z_c)) if np.isfinite(z_c).any() else None)
+    elif ls is not None:
+        unterkante = ls.unterkante_vorschlag(radius)
     ringe["achse_hoehe"] = np.round(z_c, 3)
     wechsel = np.array([])
     if ls is not None:

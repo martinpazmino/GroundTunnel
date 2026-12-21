@@ -100,3 +100,18 @@ def test_kopftabelle_nur_mit_ansatzhoehe(tmp_path):
     ap = Arbeitsplatz(tmp_path, standard())
     e = demo.vorschlag_uebernehmen(ap, "bohrungen", "kopf.csv", "Bohrung;Ansatzhöhe [m NN];Endteufe [m]\nB 1/20;2,5;30\n".encode())
     assert e["zeilen"]["uebernommen"] == 1 and e["zeilen"]["markiert"] == 0
+
+
+def test_interpolation_ohne_die_bohrung(achse):
+    """GT47: der Boden an der Ortsbrust einer Bohrung, linear zwischen ihren Nachbarn interpoliert, ohne sie selbst
+    (die Interpolation einer statischen Berechnung, Baseline fuer GroundML). Am Rand gilt der eine Nachbar waagrecht."""
+    b1 = bh.Bohrung("B1", 0.0, 0.0, 20.0, [("Sand", 20.0, 5.0, "sand"), ("Ton", 5.0, 0.0, "bindig")])
+    b2 = bh.Bohrung("B2", 50.0, 0.0, 20.0, [("Sand", 20.0, 10.0, "sand"), ("Ton", 10.0, 0.0, "bindig")])
+    b3 = bh.Bohrung("B3", 100.0, 0.0, 20.0, [("Sand", 20.0, 15.0, "sand"), ("Ton", 15.0, 0.0, "bindig")])
+    alle = [b1, b2, b3]
+    bh.ortsbrust(alle, achse, 2.0, 0.75)
+    assert (b1.einheit, b3.einheit) == ("Sand", "Ton")
+    # in der Mitte liegt die Unterkante des Sands auf 10 m, die Ortsbrust (8–12 m) halb in Sand, halb in Ton
+    assert bh.interpolation_ohne(b2, alle, 2.0, 0.75) == ("gemischt", ["B1", "B3"], 50.0)
+    assert bh.interpolation_ohne(b1, alle, 2.0, 0.75) == ("gemischt", ["B2"], 50.0)     # Rand: nur B2, waagrecht
+    assert bh.interpolation_ohne(b2, [b2], 2.0, 0.75) == ("", [], None)                # ohne Nachbarn nichts

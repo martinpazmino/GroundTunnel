@@ -2,6 +2,16 @@
 
 ## 0.9.0 – unreleased
 
+- **After the thesis midterm** (GT47, Data Dictionary 0.11.0, [docs/07 §4, §6d](docs/07_ring_table_and_windows.md)):
+  - windows carry `ausschluss_ohne_versatz`, the exclusions without the offset limit, so GroundML can vary the limit
+    (offset study) without a new Auswertung; the report counts the windows that would be references without it;
+  - `interpolation_einheit`, `interpolation_bohrungen`, `interpolation_abstand`: the layer at the face of each borehole
+    interpolated linearly between its two neighbours in the offset corridor, without the borehole itself (the way a
+    static calculation interpolates), an independent baseline for GroundML;
+  - support pressure holding: `stuetzdruck_abweichung` (crown pressure minus the set value at the crown: the machine's
+    set value with its reference height, else the planned operating pressure `soll` of the band) and
+    `stuetzdruck_haltung[soll|median]` (share of boring records more than the tolerance, default 0.1 bar, off the set
+    value or off the ring median).
 - **Event coverage per ring** (GT46, Data Dictionary 0.10.0, [docs/07 §6c](docs/07_ring_table_and_windows.md)): rings
   outside every report period of the alarm or message reports get `ereignis_deckung` = `nein` and empty
   `ereignis_dauer[...]` instead of 0 min; report periods from `bericht_beginn`/`bericht_ende` (written per PDF by

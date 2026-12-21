@@ -16,10 +16,20 @@ Das Band smin–smax kommt aus der Stuetzdruckberechnung je Stationsbereich (opt
 Datensaetze im Vortrieb mit ``stuetzdruck_firste`` ausserhalb des Bands (``stuetzdruck_band_ausserhalb``, %) und das
 Band selbst (``stuetzdruck_band[smin]``, ``stuetzdruck_band[smax]``) an der Station des Schneidrads.
 
+Haltung des Stuetzdrucks (GT47, Hinweis aus der Zwischenpraesentation vom 16.12.2026): gelingt es dem Fahrer nicht,
+den eingestellten Stuetzdruck zu halten, ist der Boden vermutlich anders als vorhergesagt. Je Datensatz im Vortrieb
+``stuetzdruck_abweichung`` = Firste − Soll an der Firste; das Soll ist das der Maschine (``stuetzdruck_soll``, mit der
+Bezugshoehe ``soll_hoehe`` auf die Firste umgerechnet), sonst der geplante Stuetzdruck des Regelvortriebs (``soll`` im
+Band). Je Ring der Anteil der Datensaetze, die mehr als die Toleranz vom Bezug abweichen: ``stuetzdruck_haltung[soll]``
+(vom Soll) und ``stuetzdruck_haltung[median]`` (vom Median des Rings, die Schwankung; braucht kein Soll). Ein Anteil
+zeigt, dass der Druck schwer zu halten war, nicht warum.
+
 Die Angaben liegen in <arbeit>/zuordnung/stuetzdruck.json (Projektangaben, kein Messwert):
     {"profil": PROFIL, "dichte": 1.15, "dichte_fehler": 0.05,
      "sensoren": {"oben": 3.2, "mitte": 0.0, "unten": -3.2},   # "" fuer eine Spalte ohne Instanz
-     "band": [{"station_von": 1000, "station_bis": 1500, "smin": 1.8, "smax": 2.6}]}
+     "band": [{"station_von": 1000, "station_bis": 1500, "smin": 1.8, "smax": 2.6, "soll": 2.0}],   # soll optional
+     "soll_hoehe": 4.0,      # optional: Hoehe ueber der Achse, auf die sich stuetzdruck_soll der Maschine bezieht
+     "toleranz": 0.1}        # optional, bar: Abweichung, ab der ein Datensatz als nicht gehalten zaehlt
 """
 from __future__ import annotations
 
@@ -32,6 +42,8 @@ import pandas as pd
 PROFIL = "groundtunnel-stuetzdruck/0.1"
 G_BAR = 9.81 * 1000 / 1e5             # bar je (t/m³ · m)
 DICHTE_BEREICH = (1.0, 2.0)           # t/m³: Suspension (Bentonit) liegt bei 1.03–1.3
+TOLERANZ = 0.1                        # bar: uebliche Regelgenauigkeit eines Mixschilds mit Druckluftpolster (Annahme,
+                                      # im Projekt anzugeben; P01: an der DAUB-Empfehlung pruefen)
 
 
 def pruefen(angaben: dict) -> dict:
@@ -56,6 +68,14 @@ def pruefen(angaben: dict) -> dict:
             raise ValueError(f"Band {n}: station_von, station_bis, smin, smax als Zahlen nötig") from e
         if bis < von or hi < lo:
             raise ValueError(f"Band {n}: station_bis ≥ station_von und smax ≥ smin nötig")
+        if b.get("soll") is not None and not isinstance(b["soll"], (int, float)):
+            raise ValueError(f"Band {n}: soll (geplanter Stützdruck des Regelvortriebs) als Zahl in bar")
+    h = angaben.get("soll_hoehe")
+    if h is not None and (not isinstance(h, (int, float)) or abs(h) > 10):
+        raise ValueError("soll_hoehe: Höhe über der Achse in m (|h| ≤ 10), auf die sich das Soll der Maschine bezieht")
+    t = angaben.get("toleranz", TOLERANZ)
+    if not isinstance(t, (int, float)) or not 0 < t <= 2:
+        raise ValueError("toleranz in bar zwischen 0 und 2")
     return angaben
 
 
@@ -119,13 +139,63 @@ def firste(tbm: pd.DataFrame, angaben: dict, radius: float) -> tuple[pd.DataFram
 
 def band_je_station(station: pd.Series, angaben: dict) -> tuple[pd.Series, pd.Series]:
     """smin und smax an jeder Station (der erste passende Bereich gilt); ohne Bereich NaN."""
+    lo, hi, _ = _band_werte(station, angaben)
+    return lo, hi
+
+
+def _band_werte(station: pd.Series, angaben: dict) -> tuple[pd.Series, pd.Series, pd.Series]:
+    """smin, smax und soll an jeder Station (der erste passende Bereich gilt); ohne Bereich oder Angabe NaN."""
     lo = pd.Series(np.nan, index=station.index)
     hi = pd.Series(np.nan, index=station.index)
+    soll = pd.Series(np.nan, index=station.index)
     for b in reversed(angaben.get("band") or []):            # rueckwaerts: der erste Bereich gewinnt
         drin = (station >= float(b["station_von"])) & (station <= float(b["station_bis"]))
         lo[drin] = float(b["smin"])
         hi[drin] = float(b["smax"])
-    return lo, hi
+        soll[drin] = float(b["soll"]) if b.get("soll") is not None else np.nan
+    return lo, hi, soll
+
+
+def _soll_spalte(vt: pd.DataFrame) -> tuple[pd.Series | None, str]:
+    """Soll der Maschine je Datensatz: stuetzdruck_soll, sonst das Mittel seiner Instanzen."""
+    if "stuetzdruck_soll" in vt:
+        return pd.to_numeric(vt["stuetzdruck_soll"], errors="coerce"), "stuetzdruck_soll"
+    inst = [c for c in vt.columns if c.startswith("stuetzdruck_soll[")]
+    if inst:
+        return vt[inst].apply(pd.to_numeric, errors="coerce").mean(axis=1, skipna=True), " + ".join(inst)
+    return None, ""
+
+
+def abweichung(vt: pd.DataFrame, ringe: pd.DataFrame, angaben: dict,
+               radius: float) -> tuple[pd.DataFrame, list[str], dict]:
+    """Je Datensatz im Vortrieb ``stuetzdruck_abweichung`` = Firste − Soll an der Firste (GT47).
+
+    Bezug: das Soll der Maschine, wenn die Projektangaben seine Bezugshoehe nennen (``soll_hoehe``); sonst der geplante
+    Stuetzdruck des Regelvortriebs (``soll`` im Band) an der Station des Schneidrads. Ohne beides keine Spalte und ein
+    Hinweis. Gibt (vt, Hinweise, Bericht)."""
+    bericht: dict = {"toleranz": float(angaben.get("toleranz", TOLERANZ)), "bezug": None}
+    if "stuetzdruck_firste" not in vt:
+        return vt, [], bericht
+    soll, quelle = _soll_spalte(vt)
+    out = vt.copy()
+    if soll is not None and angaben.get("soll_hoehe") is not None:
+        h = float(angaben["soll_hoehe"])
+        rho = float(angaben["dichte"])
+        out["stuetzdruck_abweichung"] = out["stuetzdruck_firste"] - (soll - rho * G_BAR * (radius - h))
+        bericht |= {"bezug": "maschine", "spalte": quelle, "soll_hoehe": h}
+        return out, [], bericht
+    hinweise = []
+    if soll is not None:
+        hinweise.append("Stützdruck: Soll der Maschine vorhanden, aber ohne Bezugshöhe (soll_hoehe) in den "
+                        "Projektangaben nicht auf die Firste umzurechnen; Bezug ist das geplante Soll des Bands")
+    if "station_schneidrad" not in ringe or not any(b.get("soll") is not None for b in angaben.get("band") or []):
+        hinweise.append("Stützdruck: weder Soll der Maschine mit Bezugshöhe noch geplantes Soll im Band: keine "
+                        "Abweichung vom Soll, nur die Schwankung im Ring (stuetzdruck_haltung[median])")
+        return vt, hinweise, bericht
+    _, _, plan = _band_werte(ringe.set_index(ringe["ring"].astype(int))["station_schneidrad"], angaben)
+    out["stuetzdruck_abweichung"] = out["stuetzdruck_firste"] - out["_ring"].astype(int).map(plan)
+    bericht["bezug"] = "plan"
+    return out, hinweise, bericht
 
 
 def band_je_ring(vt: pd.DataFrame, ringe: pd.DataFrame, angaben: dict) -> pd.DataFrame:
@@ -136,6 +206,9 @@ def band_je_ring(vt: pd.DataFrame, ringe: pd.DataFrame, angaben: dict) -> pd.Dat
     lo, hi = band_je_station(ringe.set_index(ringe["ring"].astype(int))["station_schneidrad"], angaben)
     out["stuetzdruck_band[smin]"] = lo
     out["stuetzdruck_band[smax]"] = hi
+    _, _, soll = _band_werte(ringe.set_index(ringe["ring"].astype(int))["station_schneidrad"], angaben)
+    if soll.notna().any():
+        out["stuetzdruck_band[soll]"] = soll
     p = vt["stuetzdruck_firste"]
     r = vt["_ring"].astype(int)
     lo_d, hi_d = r.map(lo), r.map(hi)
@@ -143,4 +216,25 @@ def band_je_ring(vt: pd.DataFrame, ringe: pd.DataFrame, angaben: dict) -> pd.Dat
     aussen = ((p < lo_d) | (p > hi_d)) & ok
     anteil = aussen.groupby(r).sum() / ok.groupby(r).sum().replace(0, np.nan) * 100
     out["stuetzdruck_band_ausserhalb"] = anteil.reindex(out.index).round(1)
+    return out
+
+
+def haltung_je_ring(vt: pd.DataFrame, ringe: pd.DataFrame, angaben: dict) -> pd.DataFrame:
+    """Je Ring der Anteil (%) der Datensaetze im Vortrieb, die mehr als die Toleranz vom Bezug abweichen (GT47):
+    Instanz soll vom Soll (``stuetzdruck_abweichung``), Instanz median vom Median des Rings."""
+    out = pd.DataFrame(index=pd.Index(ringe["ring"].astype(int), name="ring"))
+    if "stuetzdruck_firste" not in vt:
+        return out
+    t = float(angaben.get("toleranz", TOLERANZ))
+    r = vt["_ring"].astype(int)
+    p = vt["stuetzdruck_firste"]
+
+    def anteil(x: pd.Series) -> pd.Series:
+        ok = x.notna()
+        a = ((x.abs() > t) & ok).groupby(r).sum() / ok.groupby(r).sum().replace(0, np.nan) * 100
+        return a.reindex(out.index).round(1)
+
+    if "stuetzdruck_abweichung" in vt:
+        out["stuetzdruck_haltung[soll]"] = anteil(vt["stuetzdruck_abweichung"])
+    out["stuetzdruck_haltung[median]"] = anteil(p - p.groupby(r).transform("median"))
     return out

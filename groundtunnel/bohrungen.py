@@ -220,3 +220,26 @@ def laengsschnitt_aus_bohrungen(bohrungen: list[Bohrung], bereich: tuple[float, 
     ls.schichten.append(Schicht(namen[-1], None))
     ls.hinweise.append(f"Schichten zwischen {len(mit)} Bohrungen linear interpoliert (Interpretation, kein Längsschnitt)")
     return ls
+
+
+def interpolation_ohne(b: Bohrung, bohrungen: list[Bohrung], radius: float | None,
+                       schwelle: float) -> tuple[str, list[str], float | None]:
+    """Boden an der Ortsbrust der Bohrung b, linear zwischen ihren beiden Nachbarn interpoliert, ohne b selbst (GT47).
+
+    So interpoliert eine statische Berechnung zwischen zwei Bohrungen (Hinweis der Zwischenpraesentation vom
+    16.12.2026); als Baseline unabhaengig von b. Nachbarn: die naechste Bohrung mit Schichten vor und nach der Station
+    in ``bohrungen`` (dem Korridor). Am Rand gibt es nur einen Nachbarn: seine Schichten gelten waagrecht weiter. Gibt
+    (vorherrschende Schicht, Nachbarn, Stationsabstand zum naeheren Nachbarn); ohne Nachbarn ("", [], None)."""
+    andere = [x for x in bohrungen if x.id != b.id and x.station is not None and x.schichten and x.gok is not None]
+    if b.station is None or b.achse_hoehe is None or not radius or not andere:
+        return "", [], None
+    links = max((x for x in andere if x.station <= b.station), key=lambda x: x.station, default=None)
+    rechts = min((x for x in andere if x.station > b.station), key=lambda x: x.station, default=None)
+    nachbarn = [x for x in (links, rechts) if x is not None]
+    stationen = [x.station for x in nachbarn] + [b.station]
+    ls = laengsschnitt_aus_bohrungen(nachbarn, (min(stationen) - 1.0, max(stationen) + 1.0))
+    if ls is None:
+        return "", [], None
+    anteile = ls.ortsbrust(b.station, b.achse_hoehe, radius, ls.unterkante_vorschlag(radius))
+    abstand = round(min(abs(x.station - b.station) for x in nachbarn), 2)
+    return vorherrschend(anteile, schwelle), [x.id for x in nachbarn], abstand

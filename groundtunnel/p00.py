@@ -913,11 +913,12 @@ def dateien() -> dict[str, tuple[str, bytes]]:
 
 # --- Stuetzdruck an der Firste (GT41) -----------------------------------------------------------------------------
 # P00 hat einen Sensor an der Firste (h = R): der Stuetzdruck an der Firste ist der gemessene. Das Band smin–smax ist
-# erfunden und so gelegt, dass im zweiten Abschnitt ein Teil der Datensaetze darunter liegt.
+# erfunden und so gelegt, dass im zweiten Abschnitt ein Teil der Datensaetze darunter liegt. Das Soll (GT47) ist der
+# mittlere Druck des Abschnitts; der gemessene folgt der Tiefe der Achse (±0,1 bar), so ist er nicht immer gehalten.
 STUETZDRUCK = {"profil": "groundtunnel-stuetzdruck/0.1", "dichte": 1.15, "dichte_fehler": 0.05,
                "sensoren": {"": DURCHMESSER / 2},
-               "band": [{"station_von": S0, "station_bis": 1500.0, "smin": 1.0, "smax": 4.0},
-                        {"station_von": 1500.0, "station_bis": S1, "smin": 2.6, "smax": 4.0}]}
+               "band": [{"station_von": S0, "station_bis": 1500.0, "smin": 1.0, "smax": 4.0, "soll": 2.5},
+                        {"station_von": 1500.0, "station_bis": S1, "smin": 2.6, "smax": 4.0, "soll": 2.7}]}
 SENSOR_HOEHEN = {"oben": 3.0, "unten": -3.0}       # m ueber der Achse
 DICHTE_WAHR = 1.17                                  # t/m³: die Suspension im Datensatz (angegeben wird 1.15 ± 0.05)
 

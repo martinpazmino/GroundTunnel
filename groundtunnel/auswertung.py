@@ -266,6 +266,16 @@ def _wechsel(ls: Laengsschnitt, achse: Achse, radius: float, unterkante: float, 
     return wechsel, einheiten
 
 
+def _interpolation_bericht(fenster: pd.DataFrame, haupt: float, korridor: float) -> dict:
+    """Wie oft die Interpolation ohne die Bohrung die beobachtete Schicht trifft (Referenzfenster der Hauptbreite)."""
+    if not len(fenster) or "interpolation_einheit" not in fenster:
+        return {"korridor_m": korridor, "fenster": 0}
+    f = fenster[(fenster["halbbreite"] == haupt) & (fenster["ausschluss"] == "") & (fenster["interpolation_einheit"] != "")]
+    gleich = int((f["interpolation_einheit"] == f["ortsbrust_einheit"]).sum())
+    return {"korridor_m": korridor, "regel": "linear zwischen den beiden Nachbarbohrungen ohne die Bohrung",
+            "fenster": int(len(f)), "gleich_beobachtung": gleich}
+
+
 def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
     hinweise: list[str] = []
     radius = projekt.radius
@@ -326,6 +336,9 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
             from . import stuetzdruck as stz
             vt, h, stuetz_bericht = stz.firste(vt, d.stuetzdruck, radius)
             hinweise += h
+            vt, h, haltung = stz.abweichung(vt, ringe, d.stuetzdruck, radius)     # Haltung des Drucks (GT47)
+            hinweise += h
+            stuetz_bericht["haltung"] = haltung
         zahlen = [c for c in vt.columns if not c.startswith("_") and c not in ("ring", "station", "zeit")
                   and pd.api.types.is_numeric_dtype(vt[c])]
         g = vt.groupby(vt["_ring"].astype(int))
@@ -343,6 +356,9 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
             if len(band.columns):
                 ringe = ringe.merge(band, left_on="ring", right_index=True, how="left")
                 stuetz_bericht["band_bereiche"] = len(d.stuetzdruck["band"])
+            haltung = stz.haltung_je_ring(vt, ringe, d.stuetzdruck)
+            if len(haltung.columns):
+                ringe = ringe.merge(haltung, left_on="ring", right_index=True, how="left")
         ohne = sorted(set(agg.index) - set(ringe["ring"]))
         if ohne:
             hinweise.append(f"{len(ohne)} Ringe nur in den TBM-Daten (nicht in der Lage der Ringe): {ohne[:5]}…")
@@ -403,6 +419,10 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
     ringe["fenster_id"] = ""
     max_versatz = float(projekt.param("max_versatz"))
     min_ringe = int(projekt.param("min_ringe"))
+    # Interpolation ohne die Bohrung (GT47): die Schichten linear zwischen ihren beiden Nachbarn im Korridor des
+    # Versatzes, wie eine statische Berechnung zwischen Bohrungen interpoliert; unabhaengige Baseline fuer GroundML
+    korridor = [x for x in mit_station if x.schichten and (x.versatz is None or abs(x.versatz) <= max_versatz)]
+    interpolation = {x.id: bh.interpolation_ohne(x, korridor, radius, schwelle) for x in mit_station if x.anteile}
     # Ring: naechste Sondierung (Versatz in der Grenze) und ihr q_c an der Ortsbrust, wenn sie im Fenster liegt
     nah = [x for x in sond if x.station is not None and (x.versatz is None or abs(x.versatz) <= max_versatz)]
     if nah:
@@ -419,8 +439,9 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
             drin = ringe[np.abs(ringe["station_schneidrad"] - x.station) <= w + 1e-9]
             gueltig = drin[(drin["anlaufphase"] == "nein") & (drin["datensaetze_vortrieb"] > 0)]
             gruende = []
+            versatz_grund = []
             if x.versatz is not None and abs(x.versatz) > max_versatz:
-                gruende.append(f"Versatz {abs(x.versatz):.1f} m > {max_versatz:g} m")
+                versatz_grund.append(f"Versatz {abs(x.versatz):.1f} m > {max_versatz:g} m")
             if x.station_unsicher is not None and x.station_unsicher > w:
                 gruende.append(f"Station unsicher (±{x.station_unsicher:g} m > {w:g} m)")
             if len(wechsel) and np.any(np.abs(wechsel - x.station) <= w):
@@ -435,10 +456,16 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
                 gruende.append("Anlaufphase")
             if len(gueltig) < min_ringe:
                 gruende.append(f"{len(gueltig)} gültige Ringe < {min_ringe}")
+            ohne_versatz = list(gruende)                  # fuer die Versatzstudie (GroundML ML29): alles ausser Versatz
+            gruende = versatz_grund + gruende
+            ip_einheit, ip_ids, ip_abstand = interpolation.get(x.id, ("", [], None))
             zeile = {"fenster_id": fid, "bohrung_id": x.id, "station": x.station, "station_unsicher": x.station_unsicher,
                      "versatz": x.versatz,
                      "halbbreite": w, "ringe": ", ".join(str(r) for r in drin["ring"]),
                      "ringe_gueltig": len(gueltig), "ausschluss": "; ".join(gruende),
+                     "ausschluss_ohne_versatz": "; ".join(ohne_versatz),
+                     "interpolation_einheit": ip_einheit, "interpolation_bohrungen": " | ".join(ip_ids),
+                     "interpolation_abstand": ip_abstand if ip_abstand is not None else math.nan,
                      "versatz_bekannt": "ja" if x.versatz is not None else "nein",
                      "ortsbrust_einheit": x.einheit, "laengsschnitt_einheit": x.laengsschnitt_einheit,
                      **{f"ortsbrust_anteil[{k}]": round(100 * v, 2) for k, v in x.anteile.items()}}
@@ -471,7 +498,12 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
         "sondierungen_an_der_ortsbrust": sum(1 for x in sond if x.ortsbrust),
         "fenster": {f"±{w:g}": {"gesamt": int((fenster["halbbreite"] == w).sum()) if len(fenster) else 0,
                                 "referenz": int(((fenster["halbbreite"] == w) & (fenster["ausschluss"] == "")).sum())
+                                if len(fenster) else 0,
+                                # ohne die Versatzgrenze waeren so viele Referenz (Versatzstudie, GroundML ML29)
+                                "ohne_versatzgrenze": int(((fenster["halbbreite"] == w)
+                                                           & (fenster["ausschluss_ohne_versatz"] == "")).sum())
                                 if len(fenster) else 0} for w in dict.fromkeys(breiten)},
+        "interpolation": _interpolation_bericht(fenster, haupt, max_versatz),
         "ringe_im_fenster": int((ringe["fenster_id"] != "").sum()),
         "parameter": {k: projekt.param(k) for k in ("fenster_halbbreite", "fenster_kontrolle", "max_versatz",
                                                     "min_ringe", "dominanz", "anlaufphase_ringe")},

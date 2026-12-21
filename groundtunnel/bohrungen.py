@@ -34,10 +34,11 @@ class Bohrung:
     achse_hoehe: float | None = None
     laengsschnitt_einheit: str = ""
     station_unsicher: float | None = None          # ± m, wenn die Station nur ungefaehr bekannt ist (Beschriftung)
+    versatz_sollachse: float | None = None         # Versatz vor der Korrektur auf die gefahrene Achse (GT47)
 
     def zeile(self) -> dict:
         return {"bohrung_id": self.id, "station": self.station, "station_unsicher": self.station_unsicher,
-                "versatz": self.versatz, "gok_hoehe": self.gok,
+                "versatz": self.versatz, "versatz_sollachse": self.versatz_sollachse, "gok_hoehe": self.gok,
                 "quelle_station": self.quelle_station, "achse_hoehe": self.achse_hoehe,
                 "ortsbrust_einheit": self.einheit, "laengsschnitt_einheit": self.laengsschnitt_einheit,
                 **{f"ortsbrust_anteil[{k}]": round(100 * v, 2) for k, v in self.anteile.items()},

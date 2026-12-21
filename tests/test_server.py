@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import re
 import zipfile
 
@@ -136,7 +137,9 @@ def test_baugrundmodell_paket(client):
     assert len(client.get("/api/stand").json()["baugrundmodell"]) == 1
 
 
-@pytest.mark.parametrize("name", ["../boese.txt", "/etc/boese", "a/../../boese", "C:/boese", "a\\b"])
+# Unter Windows macht zipfile aus "a\\b" schon beim Schreiben und beim Lesen "a/b", einen Pfad im Ordner: nichts abzulehnen
+@pytest.mark.parametrize("name", ["../boese.txt", "/etc/boese", "a/../../boese", "C:/boese", pytest.param(
+    "a\\b", marks=pytest.mark.skipif(os.sep == "\\", reason="zipfile liest den Rückstrich unter Windows als /"))])
 def test_zip_mit_unsicherem_pfad(client, tmp_path, name):
     r = client.post("/api/baugrundmodell", files={"datei": ("x.zip", _zip({name: b"x"}))})
     assert r.status_code == 400 and "unsicherer Pfad" in r.json()["detail"]

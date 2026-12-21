@@ -39,6 +39,12 @@ AUSWERTUNG: dict[str, tuple[object, float, float, str]] = {
     "fenster_halbbreite": (5.0, 0.5, 50.0, "Halbe Breite des Bohrungsfensters in m (Hauptauswertung)"),
     "fenster_kontrolle": ([2.0, 10.0], 0.5, 50.0, "Weitere halbe Breiten in m als Kontrolle"),
     "max_versatz": (25.0, 0.0, 500.0, "Größter seitlicher Versatz einer Bohrung zur Achse in m"),
+    "interpolation_korridor": (0.0, 0.0, 5000.0, "Größter Versatz der Nachbarbohrungen der Interpolation ohne die "
+                               "Bohrung in m (0 = alle Bohrungen)"),
+    "navigation": ("ja", 0, 0, "Gefahrene Lage (Lageabweichung je Ring) auf Achshöhe und Versatz anwenden: ja, nein"),
+    "navigation_vorzeichen_h": (1, -1, 1, "Horizontale Lageabweichung der Quelle: 1 = rechts in Vortriebsrichtung "
+                                "positiv, −1 = links"),
+    "navigation_vorzeichen_v": (1, -1, 1, "Vertikale Lageabweichung der Quelle: 1 = nach oben positiv, −1 = nach unten"),
     "min_ringe": (3, 1, 100, "Mindestanzahl gültiger Ringe je Fenster"),
     "dominanz": (75.0, 50.0, 100.0, "Anteil an der Ortsbrust in %, ab dem eine Schicht vorherrscht"),
     "anlaufphase_ringe": (0, 0, 5000, "Ringe der Anlaufphase ab dem ersten Ring (nicht in der Referenz)"),
@@ -46,6 +52,7 @@ AUSWERTUNG: dict[str, tuple[object, float, float, str]] = {
     "modell_ringe": ("alle", 0, 0, "Tunnel im Modell: alle (je Ring ein Körper), roehre (ein Körper), keine"),
 }
 MODELL_RINGE = ("alle", "roehre", "keine")
+AUSWAHL = {"modell_ringe": MODELL_RINGE, "navigation": ("ja", "nein")}
 
 
 class ProjektFehler(ValueError):
@@ -130,9 +137,9 @@ def pruefen(werte: dict, auswertung: dict | None, w: Woerterbuch) -> Projekt:
             fehler.append(f"unbekannter Parameter {k!r}")
             continue
         std, lo, hi, text = AUSWERTUNG[k]
-        if k == "modell_ringe":
-            if roh not in MODELL_RINGE:
-                fehler.append(f"{text}: „{roh}“ (erlaubt: {', '.join(MODELL_RINGE)})")
+        if k in AUSWAHL:
+            if roh not in AUSWAHL[k]:
+                fehler.append(f"{text}: „{roh}“ (erlaubt: {', '.join(AUSWAHL[k])})")
             else:
                 aus[k] = roh
             continue
@@ -143,7 +150,7 @@ def pruefen(werte: dict, auswertung: dict | None, w: Woerterbuch) -> Projekt:
         zahlen = []
         for x in liste:
             z, befund = zahl_lesen(x)
-            if befund or z is None or not lo <= z <= hi:
+            if befund or z is None or not lo <= z <= hi or (k.startswith("navigation_vorzeichen") and abs(z) != 1):
                 fehler.append(f"{text}: „{x}“ (erlaubt {lo:g} … {hi:g})")
             else:
                 zahlen.append(int(z) if isinstance(std, int) else float(z))

@@ -46,6 +46,9 @@ Parameters of the analysis (not Größen, settings of this app; defaults from th
 | `fenster_halbbreite` | 5 m | half-width of the borehole window (primary, D4.1) |
 | `fenster_kontrolle` | 2 m, 10 m | further half-widths as sensitivity checks |
 | `max_versatz` | 25 m | largest lateral offset of a borehole from the axis (D3.2) |
+| `interpolation_korridor` | 0 = all | largest offset of the neighbouring boreholes used by the interpolation without the borehole ([07 §4](07_ring_table_and_windows.md)) |
+| `navigation` | `ja` | apply the driven position (deviation per ring, §3.1) to the axis height and the offsets |
+| `navigation_vorzeichen_h`, `navigation_vorzeichen_v` | 1, 1 | sign of the source: 1 = right in the direction of drive / up is positive, −1 = left / down |
 | `min_ringe` | 3 | valid rings needed for a window (Phase 4 check) |
 | `dominanz` | 75 % | share at the face from which one layer is dominant, otherwise *gemischt* |
 | `anlaufphase_ringe` | 0 | rings of the learning phase from the first ring, kept out of the reference (D4.3) |
@@ -238,6 +241,22 @@ at the **cutterhead** while the ring is bored: `station_schneidrad = station_rin
 Boreholes with coordinates are projected on the Trasse polyline: their **station and lateral offset** follow (right
 of the direction of rising station positive). This fills the gap the thesis plan names (offsets missing in the
 exports, D3.1).
+
+### 3.1 Driven position (navigation)
+
+The Längsschnitt gives the **design** axis. Where the machine drove off it, the face composition and the offsets are
+those of another place. `navigation.py` (GT47) uses the deviation per ring, first available of:
+
+1. `lageabweichung_horizontal` / `lageabweichung_vertikal` (mm) in the ring build data, at the station of the ring;
+2. the same Größen in the TBM data, median per ring while advancing, at the station of the cutterhead;
+3. the offset of the surveyed ring centres from the Trasse (lateral only).
+
+Positive is right in the direction of drive and up; `navigation_vorzeichen_h` / `_v` = −1 turns a source with the
+other convention. Then: height of the axis = design height + vertical deviation (not when the heights are already
+surveyed), offset of a borehole = offset to the design axis − lateral deviation at its station. A borehole keeps the
+original as `versatz_sollachse`. Beyond the driven rings nothing is known and the design axis holds. Deviations above
+2 m are reported as a probable unit error. The report has `navigation` (source, median and largest deviation, what
+was corrected); `navigation` = `nein` computes on the design axis, which shows how much the position matters.
 
 ## 4. Straightened 3D model (IFC 4.3)
 

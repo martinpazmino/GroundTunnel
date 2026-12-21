@@ -1,3 +1,6 @@
 # Das Beispiel (docs/08) ist mit sha256 im Manifest festgehalten: Git darf seine Zeilenenden nie umwandeln
 # (unter Windows mit core.autocrlf wurden die Pakete sonst ungueltig), wie in GroundML. Hausregel in tests/test_hausregeln.py.
 beispiel/** -text
+# Woerterbuch und Schemas werden in GroundML byte-gleich gehalten (sha256): immer mit LF auschecken
+dictionary/*.json text eol=lf
+schemas/*.json text eol=lf

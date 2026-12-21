@@ -57,6 +57,7 @@ class Achse:
     gradiente: Linie | None = None          # Hoehe der Tunnelachse ueber der Station
     grundriss: Grundriss | None = None
     quelle_hoehe: str = ""
+    vermessen: bool = False                 # Hoehe aus vermessenen Ringen: schon die gefahrene Lage (GT47)
     hinweise: list[str] = field(default_factory=list)
 
     def hoehe(self, s) -> np.ndarray:
@@ -155,6 +156,7 @@ def achse_bauen(projekt: Projekt, laengsschnitt: Laengsschnitt | None, trasse: p
         r = ringe.dropna(subset=["hoehe"])
         a.gradiente = Linie.aus(r["station_ring"], r["hoehe"])
         a.quelle_hoehe = f"vermessene Ringe ({ringquelle})"
+        a.vermessen = True
         return a
     if laengsschnitt is not None:
         a_, b_ = laengsschnitt.bereich

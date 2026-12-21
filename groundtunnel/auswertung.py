@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 
 from . import bohrungen as bh
+from . import navigation as nv
 from . import sondierungen as sd
 from .achse import Achse, achse_bauen, ringlage
 from .laengsschnitt import Laengsschnitt, vorherrschend
@@ -266,8 +267,9 @@ def _wechsel(ls: Laengsschnitt, achse: Achse, radius: float, unterkante: float, 
     return wechsel, einheiten
 
 
-def _interpolation_bericht(fenster: pd.DataFrame, haupt: float, korridor: float) -> dict:
-    """Wie oft die Interpolation ohne die Bohrung die beobachtete Schicht trifft (Referenzfenster der Hauptbreite)."""
+def _interpolation_bericht(fenster: pd.DataFrame, haupt: float, korridor: float | None) -> dict:
+    """Wie oft die Interpolation ohne die Bohrung die beobachtete Schicht trifft (Referenzfenster der Hauptbreite);
+    korridor_m None: zwischen allen Bohrungen."""
     if not len(fenster) or "interpolation_einheit" not in fenster:
         return {"korridor_m": korridor, "fenster": 0}
     f = fenster[(fenster["halbbreite"] == haupt) & (fenster["ausschluss"] == "") & (fenster["interpolation_einheit"] != "")]
@@ -382,6 +384,17 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
         ls = bh.laengsschnitt_aus_bohrungen(bohr, (s_min, s_max))
         if ls is not None:
             hinweise += ls.hinweise
+    # Gefahrene Lage (GT47): Achshoehe und Versatz der Bohrungen an der wirklichen statt an der geplanten Achse. Die
+    # Sondierungen uebernehmen den Versatz ihrer Bohrung und sind damit schon korrigiert.
+    nav, nav_bericht = None, None
+    if projekt.param("navigation") == "ja":
+        nav = nv.bestimmen(ringe, d.ringbau, projekt.richtung,
+                           vorzeichen_h=float(projekt.param("navigation_vorzeichen_h")),
+                           vorzeichen_v=float(projekt.param("navigation_vorzeichen_v")))
+    if nav is not None:
+        hinweise += nav.hinweise
+        hoehe = nv.auf_achse(nav, achse)
+        nav_bericht = nv.bericht(nav, nv.auf_objekte(nav, bohr), hoehe)
     unterkante = ls.unterkante_vorschlag(radius) if ls is not None else None
     s_c = ringe["station_schneidrad"].to_numpy()
     z_c = achse.hoehe(s_c)
@@ -419,9 +432,11 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
     ringe["fenster_id"] = ""
     max_versatz = float(projekt.param("max_versatz"))
     min_ringe = int(projekt.param("min_ringe"))
-    # Interpolation ohne die Bohrung (GT47): die Schichten linear zwischen ihren beiden Nachbarn im Korridor des
-    # Versatzes, wie eine statische Berechnung zwischen Bohrungen interpoliert; unabhaengige Baseline fuer GroundML
-    korridor = [x for x in mit_station if x.schichten and (x.versatz is None or abs(x.versatz) <= max_versatz)]
+    # Interpolation ohne die Bohrung (GT47): die Schichten linear zwischen ihren beiden Nachbarn, wie eine statische
+    # Berechnung zwischen Bohrungen interpoliert; unabhaengige Baseline fuer GroundML. Standard: alle Bohrungen, wie im
+    # Laengsschnitt, damit die Baseline nicht vom Grenzwert des Versatzes der Referenz abhaengt
+    breite_ip = float(projekt.param("interpolation_korridor")) or math.inf
+    korridor = [x for x in mit_station if x.schichten and (x.versatz is None or abs(x.versatz) <= breite_ip)]
     interpolation = {x.id: bh.interpolation_ohne(x, korridor, radius, schwelle) for x in mit_station if x.anteile}
     # Ring: naechste Sondierung (Versatz in der Grenze) und ihr q_c an der Ortsbrust, wenn sie im Fenster liegt
     nah = [x for x in sond if x.station is not None and (x.versatz is None or abs(x.versatz) <= max_versatz)]
@@ -503,10 +518,13 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
                                 "ohne_versatzgrenze": int(((fenster["halbbreite"] == w)
                                                            & (fenster["ausschluss_ohne_versatz"] == "")).sum())
                                 if len(fenster) else 0} for w in dict.fromkeys(breiten)},
-        "interpolation": _interpolation_bericht(fenster, haupt, max_versatz),
+        "interpolation": _interpolation_bericht(fenster, haupt, breite_ip if math.isfinite(breite_ip) else None),
+        "navigation": nav_bericht,
         "ringe_im_fenster": int((ringe["fenster_id"] != "").sum()),
         "parameter": {k: projekt.param(k) for k in ("fenster_halbbreite", "fenster_kontrolle", "max_versatz",
-                                                    "min_ringe", "dominanz", "anlaufphase_ringe")},
+                                                    "min_ringe", "dominanz", "anlaufphase_ringe",
+                                                    "interpolation_korridor", "navigation",
+                                                    "navigation_vorzeichen_h", "navigation_vorzeichen_v")},
         "hinweise": hinweise,
     }
     if stuetz_bericht is not None:

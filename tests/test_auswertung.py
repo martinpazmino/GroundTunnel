@@ -119,14 +119,25 @@ def test_bohrung_ueber_der_sohle_ist_keine_referenz(p00):
 
 def test_fenster_fuer_versatzstudie_und_interpolation(ergebnis, p00):
     """GT47: ohne die Versatzgrenze waere B4 (40 m neben der Achse) eine Referenz; die Interpolation ohne die Bohrung
-    nimmt nur Nachbarn im Korridor (B4 nie) und steht in jedem Referenzfenster."""
+    nimmt alle Bohrungen als Nachbarn (auch B4), nie die Bohrung selbst, und steht in jedem Referenzfenster."""
     import json
     f = ergebnis[1].set_index("fenster_id")
     assert f.loc["B4±5", "ausschluss"].startswith("Versatz 40.0 m") and f.loc["B4±5", "ausschluss_ohne_versatz"] == ""
     ohne_versatz = f["ausschluss"].str.replace(r"^Versatz [0-9.]+ m > [0-9.]+ m(; )?", "", regex=True)
     assert (ohne_versatz == f["ausschluss_ohne_versatz"]).all()
-    assert not f["interpolation_bohrungen"].str.contains("B4").any()
+    nachbarn = {i: str(z).split(" | ") for i, z in zip(f["bohrung_id"], f["interpolation_bohrungen"])}
+    assert any("B4" in n for n in nachbarn.values()) and not any(i in n for i, n in nachbarn.items())
     ref = f[(f["ausschluss"] == "") & (f["halbbreite"] == 5)]
     assert (ref["interpolation_einheit"] != "").all() and (ref["interpolation_abstand"] > 0).all()
     b = json.loads((p00.wurzel / "auswertung" / "bericht.json").read_text(encoding="utf-8"))["interpolation"]
-    assert b["fenster"] == len(ref) and 0 <= b["gleich_beobachtung"] <= len(ref) and b["korridor_m"] == 25.0
+    assert b["fenster"] == len(ref) and 0 <= b["gleich_beobachtung"] <= len(ref) and b["korridor_m"] is None
+
+
+def test_interpolation_korridor_begrenzt_die_nachbarn(p00):
+    """Der Korridor der Interpolation ist ein eigener Parameter: mit 25 m ist B4 (40 m) kein Nachbar mehr."""
+    from groundtunnel import projekt as pj
+    p = pj.laden(p00.wurzel, p00.w)
+    p.auswertung["interpolation_korridor"] = 25.0
+    a = aw.auswerten(p, aw.daten_laden(p00))
+    assert not a.fenster["interpolation_bohrungen"].str.contains("B4").any()
+    assert a.bericht["interpolation"]["korridor_m"] == 25.0

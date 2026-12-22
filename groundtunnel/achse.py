@@ -28,17 +28,28 @@ class Grundriss:
     x: np.ndarray
     y: np.ndarray
     quelle: str
+    gefahren: bool = False                  # aus vermessenen Ringmitten: der Versatz gilt schon zur gefahrenen Achse
+    luecke: float = np.inf                  # laengere Abschnitte sind Luecken zwischen Ringen, dort ist keine Lage bekannt
+
+    def lage(self, x: float, y: float) -> tuple[float, float] | None:
+        """Wie projizieren; None, wenn der Punkt neben einer Luecke oder neben dem Ende vermessener Ringe liegt."""
+        abstand, s, v, laengs = self._naechster(x, y)
+        return None if self.gefahren and laengs > max(2.0, 0.1 * abstand) else (s, v)
 
     def projizieren(self, x: float, y: float) -> tuple[float, float]:
         """(Station, Versatz) eines Punkts; Versatz rechts in Richtung steigender Station positiv."""
+        return self._naechster(x, y)[1:3]
+
+    def _naechster(self, x: float, y: float) -> tuple[float, float, float, float]:
+        """(Abstand, Station, Versatz, Rest laengs der Achse) zum naechsten Punkt; der Rest ist > 0 neben einem Ende."""
         p = np.array([x, y], dtype=float)
-        besten = (np.inf, 0.0, 0.0)
+        besten = (np.inf, 0.0, 0.0, 0.0)
         for i in range(len(self.station) - 1):
             a = np.array([self.x[i], self.y[i]])
             b = np.array([self.x[i + 1], self.y[i + 1]])
             d = b - a
             laenge2 = float(d @ d)
-            if laenge2 == 0:
+            if laenge2 == 0 or laenge2 > self.luecke ** 2:
                 continue
             t = min(1.0, max(0.0, float((p - a) @ d) / laenge2))
             q = a + t * d
@@ -46,10 +57,11 @@ class Grundriss:
             if abstand < besten[0]:
                 links = d[0] * (p - a)[1] - d[1] * (p - a)[0]           # > 0: links der Richtung
                 s = self.station[i] + t * (self.station[i + 1] - self.station[i])
-                besten = (abstand, float(s), -abstand if links > 0 else abstand)
+                besten = (abstand, float(s), -abstand if links > 0 else abstand,
+                          abs(float((p - q) @ d)) / float(np.sqrt(laenge2)))
         if not np.isfinite(besten[0]):
             raise AchseFehler("Achse im Grundriss ohne Länge")
-        return besten[1], besten[2]
+        return besten
 
 
 @dataclass
@@ -78,6 +90,29 @@ def grundriss_aus_trasse(trasse: pd.DataFrame | None) -> Grundriss | None:
     if len(t) < 2:
         return None
     return Grundriss(t["station"].to_numpy(), t["rechtswert"].to_numpy(), t["hochwert"].to_numpy(), "Trasse")
+
+
+def grundriss_aus_ringen(ringbau: pd.DataFrame | None, ringe: pd.DataFrame) -> tuple[Grundriss | None, list[str]]:
+    """Die gefahrene Achse im Grundriss: vermessene Ringmitten an der Station ihres Rings (GT47c). Fuer Bohrungen mit
+    Koordinaten, wenn es keine Trasse gibt. Einzelne Ringe weit neben ihren Nachbarn (Messfehler) zaehlen nicht."""
+    if ringbau is None or not {"ring", "rechtswert", "hochwert"} <= set(ringbau.columns):
+        return None, []
+    r = _zahlen(ringbau, ["ring", "rechtswert", "hochwert"]).dropna().drop_duplicates("ring")
+    t = r.merge(_zahlen(ringe, ["ring", "station_ring"]).dropna(), on="ring").sort_values("station_ring")
+    t = t.drop_duplicates("station_ring")
+    if len(t) < 2:
+        return None, []
+    hinweise = []
+    m = t[["rechtswert", "hochwert"]].rolling(11, center=True, min_periods=3).median()
+    ab = np.hypot(t["rechtswert"] - m["rechtswert"], t["hochwert"] - m["hochwert"])
+    schritt = float(np.median(np.diff(t["station_ring"])))
+    falsch = (ab > 20 * schritt).fillna(False)
+    if falsch.any():
+        hinweise.append(f"{int(falsch.sum())} Ringe mit Koordinaten weit neben ihren Nachbarn nicht verwendet: "
+                        f"{[int(x) for x in t.loc[falsch, 'ring'].head(5)]}")
+        t = t[~falsch]
+    return Grundriss(t["station_ring"].to_numpy(), t["rechtswert"].to_numpy(), t["hochwert"].to_numpy(),
+                     "vermessene Ringmitten", gefahren=True, luecke=5 * schritt), hinweise
 
 
 def _zahlen(df: pd.DataFrame, spalten: list[str]) -> pd.DataFrame:
@@ -109,6 +144,25 @@ def ringe_aus_koordinaten(ringbau: pd.DataFrame, projekt: Projekt, grundriss: Gr
     return r, hinweis
 
 
+def station_aus_folge(ring, station, richtung: int, breite: float | None = None, fenster: int = 41
+                      ) -> tuple[np.ndarray, np.ndarray]:
+    """Station der Ringe, gegen die Folge der Ringe geprueft (GT47c): (Station, ersetzt ja/nein).
+
+    Der Logger haelt im Stillstand oft einen alten Tunnelmeter fest; einzelne Ringe liegen dann viele Meter neben
+    ihren Nachbarn. Ringe folgen einander im Abstand der Ringbreite: der laufende Median von Station − Ringnummer ×
+    Ringbreite gibt die Lage, an die ein Ring gehoert. Mehr als zwei Ringbreiten daneben gilt diese Lage."""
+    ring, station = np.asarray(ring, dtype=float), np.asarray(station, dtype=float)
+    ersetzt = np.zeros(len(ring), dtype=bool)
+    if len(ring) < 15:                                       # zu kurz fuer eine Folge
+        return station, ersetzt
+    if not breite:
+        breite = float(np.median(np.abs(np.diff(station)) / np.maximum(np.diff(ring), 1)))
+    rest = pd.Series(station - richtung * breite * ring)
+    folge = richtung * breite * ring + rest.rolling(fenster, center=True, min_periods=8).median().to_numpy()
+    ersetzt = np.abs(station - folge) > 2 * breite
+    return np.where(ersetzt, folge, station), ersetzt
+
+
 def ringlage(projekt: Projekt, ringbau: pd.DataFrame | None, tbm: pd.DataFrame | None,
              grundriss: Grundriss | None) -> tuple[pd.DataFrame, str, list[str]]:
     """Je Ring die Station seiner Mitte (`station_ring`) und, wenn vermessen, seine Hoehe; mit der Quelle."""
@@ -132,6 +186,13 @@ def ringlage(projekt: Projekt, ringbau: pd.DataFrame | None, tbm: pd.DataFrame |
             ab = float(projekt.wert("abstand_schneidrad_ringbau", 0.0))
             # Logger-Station → Schneidrad → Ring (der Ring liegt um den Abstand Schneidrad–Ringbau zurueck)
             r["station_ring"] = r["station_logger"] + projekt.richtung * (versatz - ab)
+            alt = r["station_ring"].to_numpy()
+            r["station_ring"], ersetzt = station_aus_folge(r["ring"], alt, projekt.richtung, projekt.wert("ringbreite"))
+            if ersetzt.any():
+                weit = float(np.max(np.abs(alt - r["station_ring"].to_numpy())))
+                hinweise.append(f"{int(ersetzt.sum())} Ringe mit einer Station der TBM-Daten neben der Folge der Ringe (bis "
+                                f"{weit:.0f} m): Station aus den Nachbarringen, z. B. Ring "
+                                f"{', '.join(str(int(x)) for x in r.loc[ersetzt, 'ring'].head(5))}")
             if not versatz and not ab:
                 hinweise.append("Bezug der Station unbekannt: Station der TBM-Daten als Lage des Rings genommen")
             return r[["ring", "station_ring"]], "TBM-Daten (Station je Ring)", hinweise

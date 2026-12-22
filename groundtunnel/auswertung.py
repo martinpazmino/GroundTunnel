@@ -285,11 +285,14 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
         raise ValueError("im Projekt fehlt der Ausbruchdurchmesser")
     schwelle = float(projekt.param("dominanz")) / 100
     # --- Lage der Ringe und Achse ---------------------------------------------------------------------------------
-    from .achse import grundriss_aus_trasse
+    from .achse import grundriss_aus_ringen, grundriss_aus_trasse
     ringe, ringquelle, h = ringlage(projekt, d.ringbau, d.tbm, grundriss_aus_trasse(d.trasse))
     hinweise += h
     achse = achse_bauen(projekt, d.laengsschnitt, d.trasse, ringe, ringquelle)
     hinweise += achse.hinweise
+    if achse.grundriss is None:                    # keine Trasse: Bohrungen auf die vermessenen Ringmitten (GT47c)
+        achse.grundriss, h = grundriss_aus_ringen(d.ringbau, ringe)
+        hinweise += h
     ringe = ringe.copy()
     ringe["ring"] = ringe["ring"].astype(int)
     b = float(projekt.wert("ringbreite", 0.0) or 0.0)
@@ -378,6 +381,11 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
         if offen:
             hinweise.append(f"Flächen ohne bestätigten Namen aus der Legende: {', '.join(offen)}")
     bohr = bh.lesen(d.bohrungen, d.bohrprofile, achse)
+    lagen = [achse.grundriss.lage(*x.koordinaten) for x in bohr if x.koordinaten and achse.grundriss is not None]
+    weit = [abs(x[1]) for x in lagen if x is not None]
+    if len(weit) >= 3 and min(weit) > 200:
+        hinweise.append(f"alle {len(weit)} Bohrungen mit Koordinaten liegen über {min(weit):.0f} m neben der Achse: "
+                        "Bezugssystem der Koordinaten prüfen (z. B. UTM gegen Gauß-Krüger)")
     if ls is None and bohr:
         s_min = float(ringe["station_schneidrad"].min()) - 50
         s_max = float(ringe["station_schneidrad"].max()) + 50

@@ -6,7 +6,7 @@ import pytest
 from groundtunnel import auswertung as aw
 from groundtunnel import navigation as nv
 from groundtunnel import projekt as pj
-from groundtunnel.achse import Achse
+from groundtunnel.achse import Achse, grundriss_aus_ringen, station_aus_folge
 from groundtunnel.bohrungen import Bohrung
 from groundtunnel.laengsschnitt import Linie
 from groundtunnel.woerterbuch import standard
@@ -99,3 +99,63 @@ def test_auswertung_rechnet_die_ortsbrust_an_der_gefahrenen_achse():
 def test_parameter_werden_geprueft(a):
     with pytest.raises(pj.ProjektFehler):
         _projekt(**a)
+
+
+def _ringmitten(n=50, fehlt=(), falsch=()):
+    """Ringe im 2-m-Abstand nach Osten, 0,5 m noerdlich der Linie y = 0."""
+    k = np.array([i for i in range(1, n + 1) if i not in fehlt])
+    return pd.DataFrame({"ring": k, "station": 2.0 * k - 1, "rechtswert": 1000.0 + 2.0 * k - 1,
+                         "hochwert": [900.0 if i in falsch else 0.5 for i in k], "hoehe": -20.0})
+
+
+def test_grundriss_aus_vermessenen_ringen():
+    rb = _ringmitten(fehlt=range(20, 31), falsch=[40])
+    g, h = grundriss_aus_ringen(rb, rb.rename(columns={"station": "station_ring"}))
+    assert g.gefahren and any("[40]" in x for x in h)
+    assert g.lage(1010.0, -7.5) == (pytest.approx(10.0), pytest.approx(8.0))          # rechts der steigenden Station
+    assert g.lage(1079.0, 10.5) == (pytest.approx(79.0), pytest.approx(-10.0))        # ueber den Messfehler hinweg
+    assert g.lage(1048.0, 3.0) is None and g.lage(1150.0, 3.0) is None                # Luecke, hinter dem Ende
+    assert grundriss_aus_ringen(rb.drop(columns="hochwert"), rb) == (None, [])
+
+
+def test_bohrungen_auf_vermessene_ringe_ohne_trasse():
+    """Ohne Trasse geben die Ringmitten Station und Versatz der Bohrungen; die Lageabweichung zaehlt nicht doppelt."""
+    d = _daten(_ringmitten().assign(**{H: 500.0}))
+    d.trasse = None
+    d.bohrungen = pd.DataFrame({"bohrung_id": ["B1", "B2"], "rechtswert": [1030.0, 1070.0], "hochwert": [-2.5, 3.5],
+                                "gok_hoehe": 0.0})
+    b = aw.auswerten(_projekt(), d).bohrungen.set_index("bohrung_id")
+    assert b.loc["B1", "station"] == pytest.approx(30.0) and b.loc["B1", "versatz"] == pytest.approx(3.0)
+    assert b.loc["B2", "versatz"] == pytest.approx(-3.0) and "Ringmitten" in b.loc["B1", "quelle_station"]
+
+
+def test_anderes_bezugssystem_wird_gemeldet():
+    d = _daten(_ringmitten())
+    d.trasse = None
+    d.bohrungen = pd.DataFrame({"bohrung_id": ["B1", "B2", "B3"], "rechtswert": [1030.0, 1050.0, 1070.0], "hochwert": 445.0,
+                                "gok_hoehe": 0.0})
+    a = aw.auswerten(_projekt(), d)
+    assert any("Bezugssystem der Koordinaten prüfen" in h for h in a.bericht["hinweise"])
+
+
+@pytest.mark.parametrize("richtung", [1, -1])
+def test_station_neben_der_folge_der_ringe(richtung):
+    """Der Logger haelt im Stillstand einen alten Tunnelmeter fest: die Station kommt dann aus den Nachbarringen."""
+    ring = np.arange(1, 81)
+    soll = 500 + richtung * 1.5 * ring + 0.2 * np.sin(ring)
+    st = soll.copy()
+    st[[30, 31, 60]] = [soll[10], soll[10], soll[75]]
+    aus, ersetzt = station_aus_folge(ring, st, richtung, 1.5)
+    assert list(ring[ersetzt]) == [31, 32, 61] and np.abs(aus - soll).max() < 0.6
+    ohne_breite, e = station_aus_folge(ring, st, richtung)
+    assert list(ring[e]) == [31, 32, 61] and np.abs(ohne_breite - soll).max() < 0.6
+    assert not station_aus_folge(ring[:10], st[:10], richtung, 1.5)[1].any()
+
+
+def test_ringlage_aus_tbm_daten_meldet_ersetzte_stationen():
+    from groundtunnel.achse import ringlage
+    ring = np.repeat(np.arange(1, 51), 3)
+    tbm = pd.DataFrame({"ring": ring, "station": np.where(ring == 25, 10.0, 2.0 * ring)})
+    r, quelle, h = ringlage(_projekt(), None, tbm, None)
+    assert r.set_index("ring").loc[25, "station_ring"] == pytest.approx(50.0) and quelle.startswith("TBM-Daten")
+    assert any("1 Ringe mit einer Station" in x and "Ring 25" in x for x in h)

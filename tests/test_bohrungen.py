@@ -91,6 +91,31 @@ def test_genauere_station_gilt():
     assert b["B 3/20"].station == 300.0 and b["B 3/20"].station_unsicher is None
 
 
+def test_genauere_station_bringt_ihren_versatz_mit():
+    """Station und Versatz kommen aus derselben Angabe: gewinnt die genauere Station, gilt auch ihr Versatz."""
+    kopf = pd.DataFrame([
+        {"bohrung_id": "B 1/20", "station": 140.0, "versatz": 60.0, "_pruefung": "unsicher:station=±33.0 m (Kennung)"},
+        {"bohrung_id": "B 1/20", "station": 150.0, "versatz": 8.0, "_pruefung": ""}])
+    b = bh.lesen(kopf, None, Achse())[0]
+    assert (b.station, b.versatz, b.station_unsicher) == (150.0, 8.0, None)
+
+
+def test_koordinaten_vor_ungefaehrer_station(achse):
+    """Symbol im Lageplan (±33 m, 60 m daneben) gegen Koordinaten 6 m neben der Achse: die Koordinaten gelten, auch
+    wenn sie aus einer zweiten Tabelle kommen; eine Station ohne Unsicherheit bleibt."""
+    plan = "unsicher:station=±33.0 m (Symbol im Lageplan, ohne Symbol: Mitte der Kennung)"
+    kopf = pd.DataFrame([
+        {"bohrung_id": "B 1/20", "station": 90.0, "versatz": 60.0, "_pruefung": plan},
+        {"bohrung_id": "B 1/20", "rechtswert": 40.0, "hochwert": -6.0, "_pruefung": ""},
+        {"bohrung_id": "B 2/20", "station": 70.0, "versatz": 2.0, "rechtswert": 40.0, "hochwert": -6.0, "_pruefung": ""}])
+    b = {x.id: x for x in bh.lesen(kopf, None, achse)}
+    assert (b["B 1/20"].station, b["B 1/20"].versatz) == (pytest.approx(40.0), pytest.approx(6.0))
+    assert b["B 1/20"].station_unsicher is None and b["B 1/20"].quelle_station == "aus Koordinaten auf die Trasse projiziert"
+    assert any("Station 90.0 m" in h and "nicht verwendet" in h for h in b["B 1/20"].hinweise)
+    assert (b["B 2/20"].station, b["B 2/20"].versatz) == (70.0, 2.0)
+    assert any("aus Koordinaten 40.0 m" in h for h in b["B 2/20"].hinweise)
+
+
 def test_kopftabelle_nur_mit_ansatzhoehe(tmp_path):
     """Schichtenverzeichnisse nennen oft Ansatzhoehe und Endteufe, aber keine Lage: die Tabelle wird uebernommen,
     die Station kommt aus einer weiteren Angabe (Woerterbuch 0.2.1)."""

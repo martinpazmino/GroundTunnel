@@ -14,6 +14,11 @@
     ring (`lageabweichung_horizontal`, `lageabweichung_vertikal` in the ring build or TBM data, else the surveyed ring
     centres) moves the axis height and the offsets of the boreholes, so the face is computed where the tunnel is; a
     borehole keeps `versatz_sollachse`, the report has `navigation`, parameter `navigation` = `nein` turns it off;
+  - **positions checked against measurements** (GT47c, [docs/06 §3](docs/06_project_section_and_model.md)): the
+    coordinates of a borehole hold before a station read from a Lageplan or a label; without a Trasse, boreholes are
+    projected on the surveyed ring centres; a ring whose logged station lies more than two ring widths from the sequence
+    of its neighbours takes the place of the sequence; the report asks for the coordinate system when every borehole
+    lies more than 200 m beside the axis;
   - Data Dictionary and schemas are always checked out with LF: the byte comparison with GroundML holds on Windows;
   - support pressure holding: `stuetzdruck_abweichung` (crown pressure minus the set value at the crown: the machine's
     set value with its reference height, else the planned operating pressure `soll` of the band) and

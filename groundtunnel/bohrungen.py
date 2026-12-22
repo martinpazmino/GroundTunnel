@@ -3,7 +3,7 @@
 Schritt 1 des Verfahrens der Bohrungsfenster: aus den Schichttiefen, der Ansatzhoehe und der Hoehe der Tunnelachse
 an der Station der Bohrung folgt der Anteil jeder Schicht an der kreisfoermigen Ortsbrust (Flaechengewichtung). Das
 ist eine Beobachtung (an der Bohrung), keine Prognose. Fehlt die Station, wird sie aus den Koordinaten auf die Trasse
-projiziert; der Versatz ergibt sich dabei mit.
+projiziert, ohne Trasse auf die vermessenen Ringmitten; der Versatz ergibt sich dabei mit.
 """
 from __future__ import annotations
 
@@ -35,6 +35,8 @@ class Bohrung:
     laengsschnitt_einheit: str = ""
     station_unsicher: float | None = None          # ± m, wenn die Station nur ungefaehr bekannt ist (Beschriftung)
     versatz_sollachse: float | None = None         # Versatz vor der Korrektur auf die gefahrene Achse (GT47)
+    koordinaten: tuple[float, float] | None = None # Rechts-, Hochwert
+    versatz_gefahren: bool = False                 # Versatz schon zur gefahrenen Achse (vermessene Ringmitten, GT47c)
 
     def zeile(self) -> dict:
         return {"bohrung_id": self.id, "station": self.station, "station_unsicher": self.station_unsicher,
@@ -53,6 +55,38 @@ def _zahl(v) -> float | None:
     return f if np.isfinite(f) else None
 
 
+def _koordinaten(z: pd.Series) -> tuple[float, float] | None:
+    x, y = _zahl(z.get("rechtswert")), _zahl(z.get("hochwert"))
+    return (x, y) if x is not None and y is not None else None
+
+
+def _aus_koordinaten(b: Bohrung, achse: Achse) -> None:
+    """Station und Versatz aus den Koordinaten. Sie gelten vor einer ungefaehren Station (Symbol im Lageplan,
+    Beschriftung im Laengsschnitt); eine Station ohne Unsicherheit bleibt, ein Widerspruch wird vermerkt (GT47c)."""
+    if b.koordinaten is None:
+        return
+    if achse.grundriss is None:
+        if b.station is None:
+            b.hinweise.append("ohne Station: Koordinaten brauchen eine Trasse oder vermessene Ringmitten")
+        return
+    lage = achse.grundriss.lage(*b.koordinaten)
+    if lage is None:
+        b.hinweise.append("Koordinaten neben einer Lücke oder dem Ende der vermessenen Ringe: Station daraus nicht bestimmt")
+        return
+    s, v = lage
+    if b.station is None or b.station_unsicher is not None:
+        if b.station is not None and abs(s - b.station) > max(0.5, b.station_unsicher):
+            b.hinweise.append(f"Station {b.station:.1f} m ({b.quelle_station}) nicht verwendet: aus Koordinaten {s:.1f} m")
+        b.station, b.station_unsicher, b.versatz = s, None, v
+        b.quelle_station = f"aus Koordinaten auf die {achse.grundriss.quelle} projiziert"
+        b.versatz_gefahren = achse.grundriss.gefahren
+        return
+    if abs(s - b.station) > 5.0:
+        b.hinweise.append(f"Station der Tabelle {b.station:.1f} m, aus Koordinaten {s:.1f} m")
+    if b.versatz is None:
+        b.versatz, b.versatz_gefahren = v, achse.grundriss.gefahren
+
+
 def _ergaenzen(b: Bohrung, z: pd.Series) -> None:
     """Eine weitere Angabe derselben Bohrung (z. B. Kopfdaten aus dem Gutachten, Station aus dem Laengsschnitt-PDF
     oder dem Lageplan): sie fuellt, was fehlt. Bei der Station gilt die genauere Angabe (eine Station ohne
@@ -60,6 +94,8 @@ def _ergaenzen(b: Bohrung, z: pd.Series) -> None:
     andere wird vermerkt, wenn sie ausserhalb der Unsicherheiten liegt. Sonst gilt die erste Angabe und ein
     Widerspruch wird vermerkt."""
     st, v, gok = _zahl(z.get("station")), _zahl(z.get("versatz")), _zahl(z.get("gok_hoehe"))
+    b.koordinaten = b.koordinaten or _koordinaten(z)
+    genauer = False
     if st is not None:
         m = _UNSICHER.search(str(z.get("_pruefung") or ""))
         u = float(m.group(1).replace(",", ".")) if m else None
@@ -74,7 +110,7 @@ def _ergaenzen(b: Bohrung, z: pd.Series) -> None:
             if genauer:
                 b.station, b.station_unsicher, b.quelle_station = st, u, quelle
     if v is not None:
-        if b.versatz is None:
+        if b.versatz is None or genauer:                    # Station und Versatz aus derselben Angabe
             b.versatz = v
         elif abs(v - b.versatz) > 0.5:
             b.hinweise.append(f"weitere Angabe mit Versatz {v:.1f} m nicht verwendet")
@@ -114,18 +150,12 @@ def lesen(kopf: pd.DataFrame | None, profile: pd.DataFrame | None, achse: Achse)
             if m and b.station is not None:
                 b.station_unsicher = float(m.group(1).replace(",", "."))
                 b.quelle_station = f"ungefähr (±{b.station_unsicher:g} m): {m.group(2).strip()}"
-            x, y = _zahl(z.get("rechtswert")), _zahl(z.get("hochwert"))
-            if x is not None and y is not None and achse.grundriss is not None:
-                s, v = achse.grundriss.projizieren(x, y)
-                if b.station is None:
-                    b.station, b.quelle_station = s, "aus Koordinaten auf die Trasse projiziert"
-                elif abs(s - b.station) > 5.0:
-                    b.hinweise.append(f"Station der Tabelle {b.station:.1f} m, aus Koordinaten {s:.1f} m")
-                if b.versatz is None:
-                    b.versatz = v
-            elif b.station is None:
-                b.hinweise.append("ohne Station: Koordinaten brauchen eine Trasse")
+            b.koordinaten = _koordinaten(z)
             bohrungen[bid] = b
+        for b in bohrungen.values():
+            _aus_koordinaten(b, achse)
+            if b.station is None and b.koordinaten is None:
+                b.hinweise.append("ohne Station: Koordinaten brauchen eine Trasse")
     if profile is not None and "bohrung_id" in profile.columns:
         p = profile.copy()
         p["bohrung_id"] = p["bohrung_id"].astype("string").str.strip()

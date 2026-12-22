@@ -234,13 +234,29 @@ extrapolated.
 | TBM data with `ring` and `station` | median station of the ring's records, moved by the cutterhead offsets of the project |
 | Project | start station + (ring − first ring + ½) × ring width − cutterhead-to-ring distance |
 
-Without any of them the analysis stops with a message: the position of a ring is never guessed. The ground is taken
+Without any of them the analysis stops with a message: the position of a ring is never guessed.
+
+A station from the TBM data is checked against the **sequence of the rings** (GT47c). A logger can hold an old
+Tunnelmeter while the machine stands still, and the median of such a ring lies many metres from its neighbours. Rings
+follow each other at one ring width, so the running median (41 rings) of station − ring number × ring width gives the
+place a ring belongs to; a ring more than two ring widths off takes that place, and the report names how many and how
+far. Smaller differences stay as logged.
+
+The ground is taken
 at the **cutterhead** while the ring is bored: `station_schneidrad = station_ring + direction × abstand_schneidrad_ringbau`
 (D2.1 of the thesis plan; without the distance the ring's station is used and the report says so).
 
 Boreholes with coordinates are projected on the Trasse polyline: their **station and lateral offset** follow (right
 of the direction of rising station positive). This fills the gap the thesis plan names (offsets missing in the
-exports, D3.1).
+exports, D3.1). Without a Trasse the **surveyed ring centres** (Thema `ringbau` with `rechtswert`, `hochwert`) are the
+line (GT47c): the offset is then to the driven axis and is not corrected a second time (§3.1). A point beside a gap in
+the rings (more than five ring widths) or beyond their end gets no station from them, and single rings far beside
+their neighbours are left out as survey errors.
+
+**Coordinates hold before an approximate station** (symbol in the Lageplan, label in the Längsschnitt; GT47c); the
+replaced station is noted when it lies outside its own uncertainty. A station without uncertainty (a table) stays and
+a difference above 5 m is noted. When every borehole with coordinates lies more than 200 m beside the axis, the
+report asks for the coordinate system (UTM and Gauß-Krüger differ by such amounts).
 
 ### 3.1 Driven position (navigation)
 

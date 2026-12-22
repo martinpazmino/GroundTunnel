@@ -57,8 +57,9 @@ From the Themen `bohrungen` (one row per borehole) and `bohrprofile` (one row pe
   *ungefähr (±u m)*; from a Lageplan (06 §2.5) the station and the offset come with ±u of a few metres. Several entries
   of one borehole (head data from the report without a station, the station from the Längsschnitt labels or the
   Lageplan) complement each other: a later entry fills what is missing. For the station the **more precise** entry
-  holds (a station without uncertainty before an approximate one, the Lageplan before a label); the other is noted when
-  the two differ by more than both uncertainties. For offset and Ansatzhöhe the first holds and a contradiction is
+  holds (a station without uncertainty before an approximate one, the Lageplan before a label) and brings its own
+  offset; the other is noted when the two differ by more than both uncertainties. Coordinates hold before any
+  approximate station ([06 §3](06_project_section_and_model.md)). For offset and Ansatzhöhe the first holds and a contradiction is
   noted on the borehole.
 - **Layers in heights**: Ansatzhöhe − depth; a missing `tiefe_von` is the previous `tiefe_bis`; consecutive layers of
   the same name are joined. The name is the Homogenbereich, else the description, else the grouped class. When the

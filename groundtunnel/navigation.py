@@ -115,7 +115,7 @@ def auf_objekte(nav: Navigation, objekte) -> int:
     ``versatz_sollachse``. Gibt die Zahl der korrigierten Objekte zurueck."""
     n = 0
     for x in objekte:
-        if x.versatz_sollachse is not None:                         # schon korrigiert
+        if x.versatz_sollachse is not None or getattr(x, "versatz_gefahren", False):     # schon an der gefahrenen Achse
             continue
         if x.station is None or x.versatz is None:
             continue

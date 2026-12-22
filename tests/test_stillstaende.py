@@ -31,11 +31,58 @@ def test_ereignisse_nach_ueberlappung():
                        "ende": pd.to_datetime(["2026-01-05 08:30", "2026-01-05 10:00"])})
     ev = pd.DataFrame({"zeit_von": pd.to_datetime(["2026-01-05 08:20", "2026-01-05 09:00", "2026-01-05 07:10"]),
                        "zeit_bis": pd.to_datetime(["2026-01-05 08:40", "2026-01-05 09:05", pd.NaT]),
-                       "ereignis_code": ["M1", "L1", "M2"]})
+                       "ereignis_code": ["M1", "L1", "M2"],
+                       "bericht_beginn": pd.Timestamp("2026-01-05 06:00"), "bericht_ende": pd.Timestamp("2026-01-05 12:00")})
     out, hinweise = st.aus_ereignissen(iv, ev, p00.EREIGNIS_PROFIL)
     assert out["ereignis_dauer[maschine]"].tolist() == [10, 10]                  # ueber die Ringgrenze geteilt
     assert out["ereignis_dauer[logistik]"].tolist() == [0, 5]
+    assert out["ereignis_deckung"].tolist() == ["ja", "ja"]
     assert any("1 Ereignisse ohne Ende" in h for h in hinweise)
+
+
+def _ringe_alle_90_min(n: int) -> pd.DataFrame:
+    beginn = pd.date_range("2026-01-05 07:00", periods=n, freq="90min")
+    return pd.DataFrame({"ring": range(1, n + 1), "beginn": beginn, "ende": beginn + pd.Timedelta(minutes=90)})
+
+
+def test_ereignisse_nur_im_berichtszeitraum_gedeckt():
+    """GT46: Berichte decken nur einen Teil der Ringe. Ausserhalb jedes Berichtszeitraums bleibt die Dauer leer
+    (nicht berichtet), nie 0; innerhalb ist 0 ein berichteter Ring ohne Ereignis."""
+    iv = _ringe_alle_90_min(10)
+    t = lambda s: pd.Timestamp(f"2026-01-05 {s}")                                   # noqa: E731
+    # zwei Protokolle als Dateien ohne Zeitraum (Spanne der Meldungen) und eines mit Zeitraum
+    ev = pd.DataFrame({"zeit_von": [t("07:00"), t("10:00"), pd.Timestamp("2026-01-05 22:00"), t("13:30")],
+                       "zeit_bis": [t("07:05"), t("11:59"), pd.Timestamp("2026-01-05 22:10"), t("13:40")],
+                       "ereignis_code": ["M1", "M2", "L1", "M3"],
+                       "_datei": ["a", "a", "b", "c"],
+                       "bericht_beginn": [pd.NaT, pd.NaT, pd.NaT, t("13:00")],
+                       "bericht_ende": [pd.NaT, pd.NaT, pd.NaT, t("16:00")]})
+    assert st.berichtszeitraeume(ev) == [(t("07:00"), t("11:59")), (t("13:00"), t("16:00")),
+                                         (pd.Timestamp("2026-01-05 22:00"), pd.Timestamp("2026-01-05 22:10"))]
+    out, hinweise = st.aus_ereignissen(iv, ev, p00.EREIGNIS_PROFIL)
+    # Ringe: 1 07:00–08:30, 2 –10:00, 3 –11:30, 4 –13:00, 5 –14:30, 6 –16:00, 7 –17:30 …
+    assert out["ereignis_deckung"].tolist() == ["ja", "ja", "ja", "nein", "ja", "ja", "nein", "nein", "nein", "nein"]
+    m = out["ereignis_dauer[maschine]"]
+    assert m.loc[1] == 5 and m.loc[2] == 0 and m.loc[3] == 90 and m.loc[5] == 10 and m.loc[6] == 0
+    assert m.loc[[4, 7, 8, 9, 10]].isna().all()                                    # nicht berichtet, nicht 0
+    assert out.loc[[4, 7, 8, 9, 10], "ereignis_dauer[logistik]"].isna().all()
+    assert any("5 von 10 Ringen außerhalb der Berichtszeiträume" in h for h in hinweise)
+    ringe = pd.DataFrame({"ring": iv["ring"], "vortrieb_beginn": iv["beginn"],
+                          "vortrieb_ende": iv["ende"] - pd.Timedelta(minutes=10)})
+    neu, _h, zusammen = st.je_ring(ringe, None, ev, p00.EREIGNIS_PROFIL)
+    assert zusammen["ringe_mit_ereignisbericht"] == 5 and zusammen["summe_min"]["ereignis_dauer[maschine]"] == 105
+    assert "ereignis_deckung" not in zusammen["spalten"]
+
+
+def test_ereignisse_ohne_berichtszeitraum_an_den_raendern_nicht_gedeckt():
+    """GT46: ohne bericht_beginn/bericht_ende deckt eine Datei nur die Spanne ihrer Meldungen; ein Ring, den sie nur
+    zum Teil deckt, ist nicht gedeckt (ein falsches 0 ist schlimmer als ein leeres Feld)."""
+    iv = _ringe_alle_90_min(3)
+    ev = pd.DataFrame({"zeit_von": pd.to_datetime(["2026-01-05 07:30", "2026-01-05 10:30"]),
+                       "zeit_bis": pd.to_datetime(["2026-01-05 07:40", "2026-01-05 10:40"]), "ereignis_code": ["M1", "M1"]})
+    out, _ = st.aus_ereignissen(iv, ev, p00.EREIGNIS_PROFIL)
+    assert out["ereignis_deckung"].tolist() == ["nein", "ja", "nein"]
+    assert out["ereignis_dauer[maschine]"].isna().tolist() == [True, False, True]
 
 
 def test_p00_ringtabelle(tmp_path):
@@ -55,6 +102,14 @@ def test_p00_ringtabelle(tmp_path):
     assert r["taetigkeit_dauer[stillstand]"].sum() == 25 and (r["schichtbericht_deckung"] == "ja").all()
     assert abs(r.loc[p00.STILLSTAND_RING, "ereignis_dauer[logistik]"] - 25) < 0.01
     assert abs(r.loc[p00.WARTUNG_RING, "ereignis_dauer[maschine]"] - 20) < 0.01
+    # GT46: das Alarmprotokoll endet mit Ring 460, danach leer statt 0
+    gedeckt = r["ereignis_deckung"] == "ja"
+    assert gedeckt.loc[:p00.EREIGNIS_BERICHT_BIS_RING].all() and not gedeckt.loc[p00.EREIGNIS_BERICHT_BIS_RING + 1:].any()
+    assert r.loc[p00.EREIGNIS_BERICHT_BIS_RING + 1:, "ereignis_dauer[maschine]"].isna().all()
+    assert (r.loc[:p00.EREIGNIS_BERICHT_BIS_RING, "ereignis_dauer[maschine]"].notna()).all()
+    assert bericht["stillstaende"]["ringe_mit_ereignisbericht"] == p00.EREIGNIS_BERICHT_BIS_RING
+    assert any("außerhalb der Berichtszeiträume der Ereignisse" in h for h in bericht["hinweise"])
+    assert "ringtabelle" in w.groesse("ereignis_deckung").themen
     assert bericht["stillstaende"]["ringe_mit_schichtbericht"] == len(r)
     for c in r.columns:
         if c.startswith(("taetigkeit_dauer", "ereignis_dauer")):

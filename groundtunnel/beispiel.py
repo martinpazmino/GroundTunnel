@@ -415,7 +415,11 @@ EREIGNIS_PROFIL = {"profil": "groundtunnel-ereignisklassen/0.1",
 
 
 def ereignisse_csv() -> bytes:
-    """Alarmprotokoll der Steuerung: Beginn, Ende, Meldungsnummer, Meldung (Text bleibt im Arbeitsplatz)."""
+    """Alarmprotokoll der Steuerung: Beginn, Ende, Meldungsnummer, Meldung (Text bleibt im Arbeitsplatz) und der
+    Berichtszeitraum (GT46): das Protokoll deckt den ganzen Vortrieb, jeder Ring hat ereignis_deckung ja."""
+    f = "%d.%m.%Y %H:%M:%S"
+    zeitraum = {"Berichtsbeginn": (T0 - timedelta(hours=1)).strftime(f),
+                "Berichtsende": (_ring_beginn(RINGE + 1) + timedelta(days=1)).strftime(f)}
     meldungen = [(WERKZEUGWECHSEL, 5, 30, "M120", "Verschleiß Abbauwerkzeug Grenzwert"),
                  (WARTUNG, 2, 15, "M110", "Wartungsintervall Hauptantrieb erreicht"),
                  (STILLSTAND, 1, 470, "L305", "Förderpumpe P2 Störung"),
@@ -428,7 +432,7 @@ def ereignisse_csv() -> bytes:
         a = _ring_beginn(ring) + timedelta(minutes=MINUTEN_JE_RING + minute)
         zeilen.append({"Beginn": a.strftime("%d.%m.%Y %H:%M:%S"),
                        "Ende": (a + timedelta(minutes=dauer)).strftime("%d.%m.%Y %H:%M:%S"),
-                       "Meldungsnummer": code, "Meldung": text})
+                       "Meldungsnummer": code, "Meldung": text} | zeitraum)
     return _csv(pd.DataFrame(zeilen))
 
 

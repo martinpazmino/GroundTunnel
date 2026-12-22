@@ -66,6 +66,7 @@ def test_alarmbericht_wird_zu_ereignissen(tmp_path, capsys):
     assert df.loc[1, "Meldung"] == "Wartungsintervall Hauptantrieb erreicht"          # umbrochener Text
     assert pd.isna(df.loc[3, "Ende"]) and df.loc[3, "Meldung"] == "Brecher Überdruck"   # Ende ---
     assert df["Seite"].tolist() == [1, 1, 1, 2, 2, 2, 2]
+    assert (df["Berichtsbeginn"] == df["Beginn"].min()).all() and (df["Berichtsende"] >= df["Beginn"].max()).all()
     assert mb.alarme_lesen(p00.maschinenbericht_pdf(3), "r.pdf")[0].empty               # kein Alarmbericht
     (tmp_path / "alarme.pdf").write_bytes(p00.alarmbericht_pdf())
     ziel = tmp_path / "ereignisse.csv"
@@ -75,7 +76,8 @@ def test_alarmbericht_wird_zu_ereignissen(tmp_path, capsys):
     t = el.datei_lesen(ziel, w)
     zs = [zo.Zuordnung(v.spalte, v.groesse, v.einheit, v.instanz) for v in zo.vorschlagen(t, "ereignisse", w)
           if v.groesse]
-    assert {"zeit_von", "zeit_bis", "ereignis_code", "ereignis_text"} <= {z.groesse for z in zs}
+    assert {"zeit_von", "zeit_bis", "ereignis_code", "ereignis_text", "bericht_beginn", "bericht_ende"} <= {
+        z.groesse for z in zs}                                    # GT46: Berichtszeitraum je PDF
     e = nz.anwenden(t, "ereignisse", zs, w).daten
     klassen = er.klassifizieren(e, p00.EREIGNIS_PROFIL)
     referenz = er.klassifizieren(pd.DataFrame({"ereignis_code": [x[3] for x in p00.EREIGNISSE]}), p00.EREIGNIS_PROFIL)

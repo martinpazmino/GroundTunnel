@@ -810,15 +810,21 @@ EREIGNIS_PROFIL = {"profil": "groundtunnel-ereignisklassen/0.1",
                               {"code": "^L", "klasse": "logistik"}]}
 
 
+EREIGNIS_BERICHT_BIS_RING = 460      # das Alarmprotokoll endet mit Ring 460: die Ringe danach sind nicht berichtet (GT46)
+
+
 def ereignisse_csv() -> bytes:
-    """Thema ereignisse: Alarmprotokoll zum Datenlogger von tbm_csv (ein Ring alle 90 min ab dem 5.1.2026, 7 Uhr)."""
+    """Thema ereignisse: Alarmprotokoll zum Datenlogger von tbm_csv (ein Ring alle 90 min ab dem 5.1.2026, 7 Uhr) mit
+    seinem Berichtszeitraum: vom Beginn des Vortriebs bis zum Ende von Ring EREIGNIS_BERICHT_BIS_RING."""
     t0 = datetime(2026, 1, 5, 7, 0)
+    f = "%d.%m.%Y %H:%M:%S"
+    zeitraum = {"Berichtsbeginn": t0.strftime(f),
+                "Berichtsende": (t0 + timedelta(minutes=90 * EREIGNIS_BERICHT_BIS_RING)).strftime(f)}
     zeilen = []
     for ring, minute, dauer, code, text in EREIGNISSE:
         a = t0 + timedelta(minutes=90 * (ring - 1) + minute)
-        zeilen.append({"Beginn": a.strftime("%d.%m.%Y %H:%M:%S"),
-                       "Ende": (a + timedelta(minutes=dauer)).strftime("%d.%m.%Y %H:%M:%S"),
-                       "Meldungsnummer": code, "Meldung": text})
+        zeilen.append({"Beginn": a.strftime(f), "Ende": (a + timedelta(minutes=dauer)).strftime(f),
+                       "Meldungsnummer": code, "Meldung": text} | zeitraum)
     return _csv(pd.DataFrame(zeilen))
 
 

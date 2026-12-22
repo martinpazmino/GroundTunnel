@@ -2,6 +2,31 @@
 
 ## 0.9.0 – unreleased
 
+- **After the thesis midterm** (GT47, Data Dictionary 0.11.0, [docs/07 §4, §6d](docs/07_ring_table_and_windows.md)):
+  - windows carry `ausschluss_ohne_versatz`, the exclusions without the offset limit, so GroundML can vary the limit
+    (offset study) without a new Auswertung; the report counts the windows that would be references without it;
+  - `interpolation_einheit`, `interpolation_bohrungen`, `interpolation_abstand`: the layer at the face of each borehole
+    interpolated linearly between its two neighbours, without the borehole itself (the way a static calculation
+    interpolates), an independent baseline for GroundML; the neighbours come from all boreholes that
+    reach the face, so the baseline does not change with the offset limit (`interpolation_korridor` restricts them); layer
+    sequences are correlated, so repeated soil names keep the layer between them;
+  - **driven position** ([docs/06 §3.1](docs/06_project_section_and_model.md)): the deviation from the design axis per
+    ring (`lageabweichung_horizontal`, `lageabweichung_vertikal` in the ring build or TBM data, else the surveyed ring
+    centres) moves the axis height and the offsets of the boreholes, so the face is computed where the tunnel is; a
+    borehole keeps `versatz_sollachse`, the report has `navigation`, parameter `navigation` = `nein` turns it off;
+  - **positions checked against measurements** (GT47c, [docs/06 §3](docs/06_project_section_and_model.md)): the
+    coordinates of a borehole hold before a station read from a Lageplan or a label; without a Trasse, boreholes are
+    projected on the surveyed ring centres; a ring whose logged station lies more than two ring widths from the sequence
+    of its neighbours takes the place of the sequence; the report asks for the coordinate system when every borehole
+    lies more than 200 m beside the axis;
+  - **ring clock** (GT47d, [docs/06 §3.2](docs/06_project_section_and_model.md)): where the logger holds an old ring
+    number or Tunnelmeter while the machine advances, the records go to the ring their distance bored belongs to; the
+    report has `ringuhr`, parameter `ringnummer_pruefen` = `nein` turns it off;
+  - Data Dictionary and schemas are always checked out with LF: the byte comparison with GroundML holds on Windows;
+  - support pressure holding: `stuetzdruck_abweichung` (crown pressure minus the set value at the crown: the machine's
+    set value with its reference height, else the planned operating pressure `soll` of the band) and
+    `stuetzdruck_haltung[soll|median]` (share of boring records more than the tolerance, default 0.1 bar, off the set
+    value or off the ring median).
 - **Event coverage per ring** (GT46, Data Dictionary 0.10.0, [docs/07 §6c](docs/07_ring_table_and_windows.md)): rings
   outside every report period of the alarm or message reports get `ereignis_deckung` = `nein` and empty
   `ereignis_dauer[...]` instead of 0 min; report periods from `bericht_beginn`/`bericht_ende` (written per PDF by

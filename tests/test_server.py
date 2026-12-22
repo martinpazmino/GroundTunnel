@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import re
 import zipfile
 
@@ -35,7 +36,7 @@ def test_seite_und_info(client):
     assert r.status_code == 200 and "GroundTunnel" in r.text and "/static/app.js" in r.text
     assert client.get("/static/app.js").status_code == 200 and client.get("/static/stil.css").status_code == 200
     info = client.get("/api/info").json()
-    assert info["kennung"] == "ground-dict@0.10" and info["quellcode"].startswith("https://github.com/")
+    assert info["kennung"] == "ground-dict@0.11" and info["quellcode"].startswith("https://github.com/")
     wb = client.get("/api/woerterbuch").json()
     assert [t["id"] for t in wb["themen"]][:3] == ["projekt", "trasse", "laengsschnitt"]
     stuetz = next(g for g in wb["groessen"] if g["id"] == "stuetzdruck")
@@ -118,7 +119,7 @@ def _zip(dateien: dict[str, bytes]) -> bytes:
 
 def _modellpaket(ifc: bytes = b"ISO-10303-21;") -> bytes:
     m = {"package": pk.PAKET, "project": "demo-tunnel", "from": "ground-model", "next": "ground-tunnel",
-         "dictionary": "ground-dict@0.10", "crs": "EPSG:25832", "created": "2026-12-01T10:00:00Z",
+         "dictionary": "ground-dict@0.11", "crs": "EPSG:25832", "created": "2026-12-01T10:00:00Z",
          "files": [{"path": "model.ifc", "type": "IFC4X3", "sha256": pk.hashlib.sha256(b"ISO-10303-21;").hexdigest()}],
          "inherits": []}
     return _zip({"paket/ground-package.json": json.dumps(m).encode(), "paket/model.ifc": ifc})
@@ -136,7 +137,9 @@ def test_baugrundmodell_paket(client):
     assert len(client.get("/api/stand").json()["baugrundmodell"]) == 1
 
 
-@pytest.mark.parametrize("name", ["../boese.txt", "/etc/boese", "a/../../boese", "C:/boese", "a\\b"])
+# Unter Windows macht zipfile aus "a\\b" schon beim Schreiben und beim Lesen "a/b", einen Pfad im Ordner: nichts abzulehnen
+@pytest.mark.parametrize("name", ["../boese.txt", "/etc/boese", "a/../../boese", "C:/boese", pytest.param(
+    "a\\b", marks=pytest.mark.skipif(os.sep == "\\", reason="zipfile liest den Rückstrich unter Windows als /"))])
 def test_zip_mit_unsicherem_pfad(client, tmp_path, name):
     r = client.post("/api/baugrundmodell", files={"datei": ("x.zip", _zip({name: b"x"}))})
     assert r.status_code == 400 and "unsicherer Pfad" in r.json()["detail"]

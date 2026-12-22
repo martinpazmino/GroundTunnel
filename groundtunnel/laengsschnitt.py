@@ -132,14 +132,18 @@ class Laengsschnitt:
             out.append((UNTERHALB, oben.copy(), np.full(s.shape, unterkante)))
         return out
 
-    def unterkante_vorschlag(self, radius: float | None) -> float:
-        """Modellunterkante: eine Tunnelhoehe (oder 5 m) unter der tiefsten Sohle und der tiefsten Unterkante."""
+    def unterkante_vorschlag(self, radius: float | None, achse_hoehe: float | None = None) -> float:
+        """Modellunterkante: eine Tunnelhoehe (oder 5 m) unter der tiefsten Sohle und der tiefsten Unterkante.
+        achse_hoehe: tiefste Achshoehe, wenn der Schnitt den Tunnel nicht selbst kennt (aus Bohrungen gebaut; bei nur
+        einer Schicht gibt es auch keine Unterkante)."""
         a, b = self.bereich
         s = np.linspace(a, b, 400)
         werte = [sch.basis.hoehe for sch in self.schichten if sch.basis]
         mitte = self.tunnel_mitte(s, radius)
         if radius and np.any(np.isfinite(mitte)):
             werte.append(mitte[np.isfinite(mitte)] - radius)
+        if achse_hoehe is not None and np.isfinite(achse_hoehe):
+            werte.append(np.array([achse_hoehe - (radius or 0.0)]))
         if not werte:
             raise LaengsschnittFehler("weder Schichten noch Tunnel im Längsschnitt")
         return float(np.nanmin(np.concatenate([np.ravel(w) for w in werte]))) - max(2 * radius if radius else 0, 5.0)

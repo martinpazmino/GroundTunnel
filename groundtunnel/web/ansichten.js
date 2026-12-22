@@ -46,10 +46,11 @@ async function projektFuellen(block) {
   }
   const fsA = el("fieldset", {}, el("legend", { text: "Auswertung (Bohrungsfenster, Modell)" }));
   const param = {};
+  const AUSWAHL = { modell_ringe: ["alle", "roehre", "keine"], navigation: ["ja", "nein"], ringnummer_pruefen: ["ja", "nein"] };
   for (const [k, d] of Object.entries(p.parameter)) {
     const v = p.auswertung[k];
     let e;
-    if (k === "modell_ringe") e = el("select", {}, ["alle", "roehre", "keine"].map((o) => el("option", { value: o, text: o, selected: o === v })));
+    if (AUSWAHL[k]) e = el("select", {}, AUSWAHL[k].map((o) => el("option", { value: o, text: o, selected: o === v })));
     else e = el("input", { type: "text", value: Array.isArray(v) ? v.join("; ") : String(v) });
     param[k] = e;
     fsA.append(el("label", { klasse: "feld", title: d.text }, el("span", { text: d.text }), el("span", { klasse: "eingabe" }, e)));

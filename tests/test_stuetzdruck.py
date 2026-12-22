@@ -61,3 +61,45 @@ def test_band_je_ring_im_vortrieb(p00):
     assert (zweiter["stuetzdruck_band_ausserhalb"] > 0).any()
     # Sensor an der Firste (h = R): der Druck an der Firste ist der gemessene
     assert (ringe["stuetzdruck_firste_median"] - ringe["stuetzdruck_median"]).abs().max() < 1e-9
+
+
+def _haltung_daten():
+    vt = pd.DataFrame({"_ring": [1] * 4 + [2] * 4 + [3] * 4,
+                       "stuetzdruck_firste": [2.0, 2.05, 1.95, 2.0, 2.0, 2.4, 1.6, 2.0, 2.3, 2.3, 2.3, 2.3]})
+    ringe = pd.DataFrame({"ring": [1, 2, 3], "station_schneidrad": [10.0, 20.0, 30.0]})
+    return vt, ringe
+
+
+def test_haltung_vom_geplanten_soll_und_vom_median():
+    """GT47: gehalten ist ein Datensatz bis zur Toleranz (0,1 bar). Ring 2 schwankt (je die Haelfte daneben), Ring 3
+    liegt ruhig, aber 0,3 bar ueber dem Soll: vom Soll nie gehalten, vom Median immer."""
+    vt, ringe = _haltung_daten()
+    a = angaben(band=[{"station_von": 0, "station_bis": 40, "smin": 1.5, "smax": 3.0, "soll": 2.0}])
+    vt, hinweise, bericht = stz.abweichung(vt, ringe, a, 3.0)
+    assert bericht["bezug"] == "plan" and hinweise == []
+    assert vt["stuetzdruck_abweichung"].tolist() == pytest.approx([0, 0.05, -0.05, 0, 0, 0.4, -0.4, 0, .3, .3, .3, .3])
+    h = stz.haltung_je_ring(vt, ringe, a)
+    assert h["stuetzdruck_haltung[soll]"].tolist() == [0.0, 50.0, 100.0]
+    assert h["stuetzdruck_haltung[median]"].tolist() == [0.0, 50.0, 0.0]
+    band = stz.band_je_ring(vt, ringe, a)
+    assert (band["stuetzdruck_band[soll]"] == 2.0).all()
+
+
+def test_haltung_mit_soll_der_maschine_und_ohne_soll():
+    """Das Soll der Maschine zaehlt nur mit seiner Bezugshoehe (hier die Firste, h = R); ohne Soll bleibt nur die
+    Schwankung im Ring, und der Bericht sagt es."""
+    vt, ringe = _haltung_daten()
+    vt["stuetzdruck_soll"] = 2.3
+    mit, _, bericht = stz.abweichung(vt, ringe, angaben(soll_hoehe=3.0), 3.0)
+    assert bericht["bezug"] == "maschine" and mit["stuetzdruck_abweichung"].iloc[-1] == pytest.approx(0.0)
+    ohne, hinweise, bericht = stz.abweichung(vt, ringe, angaben(), 3.0)
+    assert "stuetzdruck_abweichung" not in ohne and bericht["bezug"] is None
+    assert any("ohne Bezugshöhe" in h for h in hinweise) and any("nur die Schwankung" in h for h in hinweise)
+    assert list(stz.haltung_je_ring(ohne, ringe, angaben()).columns) == ["stuetzdruck_haltung[median]"]
+
+
+@pytest.mark.parametrize("fehler", [{"toleranz": 0}, {"toleranz": 3}, {"soll_hoehe": 20},
+                                    {"band": [{"station_von": 1, "station_bis": 2, "smin": 1, "smax": 2, "soll": "x"}]}])
+def test_haltung_angaben_werden_geprueft(fehler):
+    with pytest.raises(ValueError):
+        stz.pruefen(angaben(**fehler))

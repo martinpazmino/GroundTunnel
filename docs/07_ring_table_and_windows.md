@@ -57,8 +57,9 @@ From the Themen `bohrungen` (one row per borehole) and `bohrprofile` (one row pe
   *ungefähr (±u m)*; from a Lageplan (06 §2.5) the station and the offset come with ±u of a few metres. Several entries
   of one borehole (head data from the report without a station, the station from the Längsschnitt labels or the
   Lageplan) complement each other: a later entry fills what is missing. For the station the **more precise** entry
-  holds (a station without uncertainty before an approximate one, the Lageplan before a label); the other is noted when
-  the two differ by more than both uncertainties. For offset and Ansatzhöhe the first holds and a contradiction is
+  holds (a station without uncertainty before an approximate one, the Lageplan before a label) and brings its own
+  offset; the other is noted when the two differ by more than both uncertainties. Coordinates hold before any
+  approximate station ([06 §3](06_project_section_and_model.md)). For offset and Ansatzhöhe the first holds and a contradiction is
   noted on the borehole.
 - **Layers in heights**: Ansatzhöhe − depth; a missing `tiefe_von` is the previous `tiefe_bis`; consecutive layers of
   the same name are joined. The name is the Homogenbereich, else the description, else the grouped class. When the
@@ -99,9 +100,22 @@ The method of the thesis in GroundTunnel (GT15):
    - all rings in the learning phase;
    - fewer valid rings than 3;
 5. **values of a window**: median and IQR of the ring medians of its valid rings, every ring weighted equally (D4.4).
+6. **for an offset study** (GT47): `ausschluss_ohne_versatz` holds every exclusion except the offset limit, so a
+   later step can apply any limit (GroundML ML29) without a new Auswertung; the report counts per width the windows
+   that would be references without the limit (`ohne_versatzgrenze`);
+7. **interpolation without the borehole** (GT47): the layers at the station of the borehole interpolated **linearly
+   between its two neighbours** (the nearest borehole before and after it that describes the face, i.e. does not end
+   above it, among **all** boreholes as in a drawn section, so the baseline does not depend on the offset limit of the reference; `interpolation_korridor`
+   restricts the neighbours; the layer sequences of the two are correlated from top to bottom without crossing, equal
+   names at the closest height first, so a soil that occurs twice in a borehole (sand, clay, sand) keeps the layer in
+   between, and a layer without a counterpart pinches out towards the other borehole; at the edge the one neighbour continues horizontally), the borehole itself left out, then the face-area
+   weighting and the dominance rule. This is how a static calculation or a drawn section interpolates between two
+   boreholes; it is independent of the held-out borehole and serves as a baseline (`interpolation_einheit`, the
+   neighbours in `interpolation_bohrungen`, the distance to the nearer in `interpolation_abstand`). The report has
+   `interpolation` (corridor, `null` = all boreholes; reference windows, how many agree with the observed layer).
 
 `bohrungsfenster` (table): `fenster_id` (`B5±5`), `bohrung_id`, `station`, `station_unsicher`, `versatz`, `versatz_bekannt`, `halbbreite`,
-`ringe` (all rings in the window), `ringe_gueltig`, `ausschluss` (empty = reference), the face of the borehole
+`ringe` (all rings in the window), `ringe_gueltig`, `ausschluss` (empty = reference), `ausschluss_ohne_versatz`, the interpolation without the borehole, the face of the borehole
 (`ortsbrust_anteil[…]`, `ortsbrust_einheit`), `laengsschnitt_einheit`, and `<größe>_median` / `<größe>_iqr`.
 The window is the unit of analysis (neighbouring rings are not independent), and every result can be repeated with
 ±2 m and ±10 m to show how much it depends on the choice.
@@ -256,7 +270,8 @@ report's `stillstaende` adds `ringe_mit_ereignisbericht`; a hint names the rings
 `groundtunnel/stuetzdruck.py`, run by `auswerten` when `<arbeit>/zuordnung/stuetzdruck.json` exists (project inputs,
 not measurements): slurry density ρ (t/m³) and its error, the height h of each sensor above the axis (m, below
 negative; key `""` for a column without instance) and optionally the band per station range from the support pressure
-calculation.
+calculation (smin, smax and optionally `soll`, the planned operating pressure), the reference height `soll_hoehe` of the
+machine's set value and the tolerance `toleranz` (GT47).
 
 Each boring record, each sensor, hydrostatic in the slurry (ρ constant):
 
@@ -268,6 +283,26 @@ Each boring record, each sensor, hydrostatic in the slurry (ρ constant):
 | `stuetzdruck_firste_median`, `_iqr` | mean of the sensors per record, then median and IQR per ring |
 | `stuetzdruck_band[smin]`, `[smax]` | the band at the cutter station of the ring (first matching range); empty outside every range |
 | `stuetzdruck_band_ausserhalb` | % of boring records of the ring with crown pressure below smin or above smax |
+
+**Holding the support pressure** (GT47): the supervisors named at the midterm (2026-12-16) the difficulty of the
+operator to hold the set face pressure as an indicator that the ground differs from the prediction. Per boring record
+
+    stuetzdruck_abweichung = p_crown − p_set,crown
+
+with the machine's set value `stuetzdruck_soll` referred to the crown from its height `soll_hoehe` (project input;
+without it the machine's set value is not used, because a set value at another height would show hydrostatics as a
+deviation), else the planned operating pressure `soll` of the band at the cutter station. Per ring:
+
+| Column | Rule |
+|---|---|
+| `stuetzdruck_abweichung_median`, `_iqr` | median and IQR of the deviation over the boring records |
+| `stuetzdruck_band[soll]` | the planned operating pressure at the cutter station, when the band names it |
+| `stuetzdruck_haltung[soll]` | % of boring records with \|deviation\| above the tolerance (`toleranz`, default 0.1 bar) |
+| `stuetzdruck_haltung[median]` | % of boring records more than the tolerance off the ring's own median crown pressure: the fluctuation, measurable without any set value |
+
+A high share says the pressure was hard to hold, not why (the ground, the slurry circuit, a stop). The default
+tolerance is an assumption about the control accuracy of a slurry shield with an air cushion; set it per project.
+Labels (`rolle: label`): GroundML never uses them as features.
 
 Check: with two or more sensors the median spread between their crown pressures must stay within the density error
 (`dichte_fehler` · 0.0981 · height difference). If it does not, the report has a hint: the density or a sensor

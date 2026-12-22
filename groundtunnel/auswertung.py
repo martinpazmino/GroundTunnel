@@ -14,13 +14,14 @@ Median und IQR der Ring-Mediane (jeder Ring zaehlt gleich). Ausschluesse werden 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import pandas as pd
 
 from . import bohrungen as bh
 from . import navigation as nv
+from . import ringuhr as ru
 from . import sondierungen as sd
 from .achse import Achse, achse_bauen, ringlage
 from .laengsschnitt import Laengsschnitt, vorherrschend
@@ -284,6 +285,12 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
     if not radius:
         raise ValueError("im Projekt fehlt der Ausbruchdurchmesser")
     schwelle = float(projekt.param("dominanz")) / 100
+    # --- Ringnummer und Tunnelmeter der TBM-Daten gegen den gefahrenen Weg (GT47d) ----------------------------------
+    tbm, uhr_bericht = d.tbm, None
+    if tbm is not None and len(tbm) and projekt.param("ringnummer_pruefen") == "ja":
+        tbm, uhr_bericht, h = ru.pruefen(tbm, projekt.wert("ringbreite"), projekt.richtung)
+        hinweise += h
+    d = replace(d, tbm=tbm)
     # --- Lage der Ringe und Achse ---------------------------------------------------------------------------------
     from .achse import grundriss_aus_ringen, grundriss_aus_trasse
     ringe, ringquelle, h = ringlage(projekt, d.ringbau, d.tbm, grundriss_aus_trasse(d.trasse))
@@ -532,11 +539,13 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
                                 if len(fenster) else 0} for w in dict.fromkeys(breiten)},
         "interpolation": _interpolation_bericht(fenster, haupt, breite_ip if math.isfinite(breite_ip) else None),
         "navigation": nav_bericht,
+        "ringuhr": uhr_bericht,
         "ringe_im_fenster": int((ringe["fenster_id"] != "").sum()),
         "parameter": {k: projekt.param(k) for k in ("fenster_halbbreite", "fenster_kontrolle", "max_versatz",
                                                     "min_ringe", "dominanz", "anlaufphase_ringe",
                                                     "interpolation_korridor", "navigation",
-                                                    "navigation_vorzeichen_h", "navigation_vorzeichen_v")},
+                                                    "navigation_vorzeichen_h", "navigation_vorzeichen_v",
+                                                    "ringnummer_pruefen")},
         "hinweise": hinweise,
     }
     if stuetz_bericht is not None:

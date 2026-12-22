@@ -19,6 +19,9 @@
     projected on the surveyed ring centres; a ring whose logged station lies more than two ring widths from the sequence
     of its neighbours takes the place of the sequence; the report asks for the coordinate system when every borehole
     lies more than 200 m beside the axis;
+  - **ring clock** (GT47d, [docs/06 §3.2](docs/06_project_section_and_model.md)): where the logger holds an old ring
+    number or Tunnelmeter while the machine advances, the records go to the ring their distance bored belongs to; the
+    report has `ringuhr`, parameter `ringnummer_pruefen` = `nein` turns it off;
   - Data Dictionary and schemas are always checked out with LF: the byte comparison with GroundML holds on Windows;
   - support pressure holding: `stuetzdruck_abweichung` (crown pressure minus the set value at the crown: the machine's
     set value with its reference height, else the planned operating pressure `soll` of the band) and

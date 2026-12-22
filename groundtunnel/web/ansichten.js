@@ -46,7 +46,7 @@ async function projektFuellen(block) {
   }
   const fsA = el("fieldset", {}, el("legend", { text: "Auswertung (Bohrungsfenster, Modell)" }));
   const param = {};
-  const AUSWAHL = { modell_ringe: ["alle", "roehre", "keine"], navigation: ["ja", "nein"] };
+  const AUSWAHL = { modell_ringe: ["alle", "roehre", "keine"], navigation: ["ja", "nein"], ringnummer_pruefen: ["ja", "nein"] };
   for (const [k, d] of Object.entries(p.parameter)) {
     const v = p.auswertung[k];
     let e;

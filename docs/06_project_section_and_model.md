@@ -274,6 +274,27 @@ original as `versatz_sollachse`. Beyond the driven rings nothing is known and th
 2 m are reported as a probable unit error. The report has `navigation` (source, median and largest deviation, what
 was corrected); `navigation` = `nein` computes on the design axis, which shows how much the position matters.
 
+### 3.2 Ring clock (which ring was bored when)
+
+A logger that misses a value often repeats an old one. When the **ring number** stands still, one ring collects the
+records of many others and those stay empty; when the **Tunnelmeter** stands still, the ring lies in the wrong place.
+Neither shows in the statistics of a single column. `ringuhr.py` (GT47d) uses a physical condition: while the machine
+advances, the Tunnelmeter moves with the distance bored, the sum of the Vortriebsgeschwindigkeit over time.
+
+1. **Anchors** are the records while advancing whose Tunnelmeter follows the distance (slope 0.6–1.4 over ±0.1 m) and
+   does not jump back in time (longest non-decreasing sequence).
+2. Between anchors the Tunnelmeter follows from the distance bored.
+3. The **limits of the rings** in Tunnelmeter come from the rings whose number and anchors agree over about one ring
+   width.
+4. A ring number with records more than one ring beside their Tunnelmeter is held: its records go to the ring of
+   their Tunnelmeter. All other ring numbers stay as logged.
+
+It needs `zeit`, `ring`, `station` and `vortriebsgeschwindigkeit`, and does nothing when fewer than half of the records
+are anchors (another unit, too coarse a raster). The report has `ringuhr` (share of anchors, corrected records, held and
+newly filled rings) and a hint; `ringnummer_pruefen` = `nein` keeps the logger as it is. The input files are never
+changed. A second count of the rings, such as the navigation system, is the independent check: compare the ring in
+progress when a ring is first surveyed.
+
 ## 4. Straightened 3D model (IFC 4.3)
 
 `modell.py` (GT16). The alignment is laid straight: **x = Station − reference station**, y across the axis (left

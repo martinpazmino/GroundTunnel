@@ -45,6 +45,8 @@ AUSWERTUNG: dict[str, tuple[object, float, float, str]] = {
     "navigation_vorzeichen_h": (1, -1, 1, "Horizontale Lageabweichung der Quelle: 1 = rechts in Vortriebsrichtung "
                                 "positiv, −1 = links"),
     "navigation_vorzeichen_v": (1, -1, 1, "Vertikale Lageabweichung der Quelle: 1 = nach oben positiv, −1 = nach unten"),
+    "ringnummer_pruefen": ("ja", 0, 0, "Ringnummer und Tunnelmeter der TBM-Daten gegen den gefahrenen Weg prüfen und "
+                           "festgehaltene Werte berichtigen: ja, nein"),
     "min_ringe": (3, 1, 100, "Mindestanzahl gültiger Ringe je Fenster"),
     "dominanz": (75.0, 50.0, 100.0, "Anteil an der Ortsbrust in %, ab dem eine Schicht vorherrscht"),
     "anlaufphase_ringe": (0, 0, 5000, "Ringe der Anlaufphase ab dem ersten Ring (nicht in der Referenz)"),
@@ -52,7 +54,7 @@ AUSWERTUNG: dict[str, tuple[object, float, float, str]] = {
     "modell_ringe": ("alle", 0, 0, "Tunnel im Modell: alle (je Ring ein Körper), roehre (ein Körper), keine"),
 }
 MODELL_RINGE = ("alle", "roehre", "keine")
-AUSWAHL = {"modell_ringe": MODELL_RINGE, "navigation": ("ja", "nein")}
+AUSWAHL = {"modell_ringe": MODELL_RINGE, "navigation": ("ja", "nein"), "ringnummer_pruefen": ("ja", "nein")}
 
 
 class ProjektFehler(ValueError):

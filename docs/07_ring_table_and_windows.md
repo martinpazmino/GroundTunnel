@@ -242,7 +242,7 @@ taken over. Three sources, kept apart (they overlap, a sum would count twice):
 | Column | Source | Rule |
 |---|---|---|
 | `taetigkeit_dauer[stillstand]`, `[wartung]`, `[werkzeugwechsel]` | shift logs | duration (else Zeit bis − Zeit von) spread evenly over `ring_von … ring_bis`; empty where the ring is in no shift log |
-| `ereignis_dauer[<klasse>]` | events (Thema `ereignisse`, classified by the profile of GT34) | minutes of overlap of each event with the ring interval (from the boring start of the ring to that of the next); events without an end do not count; empty where `ereignis_deckung` is `nein` |
+| `ereignis_dauer[<klasse>]` | events (Thema `ereignisse`, classified by the profile of GT34) | minutes of the ring interval (from the boring start of the ring to that of the next) in which at least one event of the class is active, simultaneous events counted once (GT48); events without an end do not count; empty where `ereignis_deckung` is `nein` |
 | `schichtbericht_deckung` | shift logs | `ja` if the ring is in any shift log: 0 min with `nein` means "not reported", not "no downtime" |
 | `maschinenbericht_stillstand` | machine Advance Reports (GT42): ring list from `berichte`, taken over as Thema `ringbau` (Größe `dauer_stillstand`) | standstill minutes of the ring's report; several reports for one ring are added and reported; −1 in the report (no value) stays empty |
 | `maschinenbericht_deckung` | machine Advance Reports | `ja` if the ring has a report with a standstill time; `nein` means "not reported" |
@@ -264,6 +264,13 @@ whose interval lies wholly in a report period; a ring only partly covered is `ne
 value). The periods come from `bericht_beginn`/`bericht_ende` of the messages, else one per input file (first message
 to the latest start or end, which can miss the quiet edges of a report: give the period when it is known). The
 report's `stillstaende` adds `ringe_mit_ereignisbericht`; a hint names the rings outside every period.
+
+Simultaneous events and gaps (GT48): alarms of one class often overlap; their minutes are the **union** of their
+periods, so a ring never has more minutes than its interval. Classes stay separate and may overlap, so they are not to
+be added up. Where the next ring numbers are missing in the TBM data (logger gap), the end of the ring before the gap is
+unknown: its interval ends with its last boring record, `ereignis_deckung` is `nein` and `ereignis_dauer` empty, and
+events in the gap get no ring, also in the package for GroundML. Hints name the minutes counted once and the rings before
+a gap. A gap between two consecutive rings is not detected: the time still belongs to the earlier ring.
 
 ## 6d. Support pressure at the crown and the band smin–smax (GT41)
 

@@ -14,8 +14,9 @@ Summe waere doppelt):
   hat. Ersetzt die Schichtberichte, wo es keine gibt; ohne Bericht heisst leer "nicht berichtet", nicht 0.
 - **Ereignisse**: je Ereignis mit Beginn und Ende die Zeit im Intervall jedes Rings (Ueberlappung, aus der
   Ringtabelle: Vortrieb bis zum Vortrieb des naechsten Rings) → ``ereignis_dauer[<klasse>]``; ohne Ende zaehlt es nicht
-  zur Dauer. Klassen aus dem Klassifikationsprofil (GT34). ``ereignis_deckung`` (GT46) sagt, ob das Intervall des
-  Rings ganz in einem Berichtszeitraum liegt: aus ``bericht_beginn``/``bericht_ende`` der Meldungen, sonst je Datei
+  zur Dauer. Gleichzeitige Ereignisse einer Klasse zaehlen einmal; fehlen nach einem Ring die naechsten (Luecke des
+  Loggers), ist sein Ende unbekannt und die Dauer leer (GT48). Klassen aus dem Klassifikationsprofil (GT34).
+  ``ereignis_deckung`` (GT46) sagt, ob das Intervall des Rings ganz in einem Berichtszeitraum liegt: aus ``bericht_beginn``/``bericht_ende`` der Meldungen, sonst je Datei
   (Spalte ``_datei``) von der ersten bis zur letzten Meldung. Ohne Deckung bleibt ``ereignis_dauer`` leer ("nicht
   berichtet"), nie 0: Alarmprotokolle decken oft nur einen Teil des Vortriebs.
 """
@@ -130,10 +131,22 @@ def deckung(iv: pd.DataFrame, zeitraeume: list[tuple[pd.Timestamp, pd.Timestamp]
     return ok
 
 
+def _vereinigt(von: pd.Series, bis: pd.Series) -> tuple[np.ndarray, np.ndarray]:
+    """Zeitraeume ohne Ueberlappung: gleichzeitige Meldungen sind dieselbe Zeit (GT48)."""
+    out: list[list] = []
+    for a, b in sorted(zip(von.to_numpy("datetime64[ns]"), bis.to_numpy("datetime64[ns]"))):
+        if out and a <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return np.array([x[0] for x in out], "datetime64[ns]"), np.array([x[1] for x in out], "datetime64[ns]")
+
+
 def aus_ereignissen(iv: pd.DataFrame, ereignisse: pd.DataFrame | None, profil: dict | None
                     ) -> tuple[pd.DataFrame, list[str]]:
-    """Minuten je Ring und Klasse aus der Ueberlappung jedes Ereignisses mit den Ringintervallen und die Deckung durch
-    die Berichtszeitraeume; Index = Ring. Ohne Deckung bleibt die Dauer leer."""
+    """Minuten je Ring und Klasse, in denen mindestens ein Ereignis der Klasse ansteht (gleichzeitige zaehlen einmal,
+    GT48), und die Deckung durch die Berichtszeitraeume; Index = Ring. Ohne Deckung und bei unbekanntem Ende des Rings
+    (`luecke` in iv: danach fehlen Ringe) bleibt die Dauer leer."""
     from .ereignisse import klassifizieren
     out = pd.DataFrame(index=pd.Index(iv["ring"].astype(int).to_numpy(), name="ring"))
     if ereignisse is None or ereignisse.empty or "zeit_von" not in ereignisse or iv.empty:
@@ -146,21 +159,33 @@ def aus_ereignissen(iv: pd.DataFrame, ereignisse: pd.DataFrame | None, profil: d
     ende = pd.to_datetime(iv["ende"]).to_numpy()[:, None]
     ohne_ende = int(b.isna().sum())
     gezaehlt = b.notna() & (b >= a)
-    min_ueber = (np.minimum(ende, b[gezaehlt].to_numpy()[None, :]) - np.maximum(beginn, a[gezaehlt].to_numpy()[None, :]))
-    min_ueber = np.clip(min_ueber / np.timedelta64(1, "s"), 0, None) / 60.0           # Ringe × Ereignisse [min]
-    klassen = e.loc[gezaehlt, "_klasse"].to_numpy()
-    gedeckt = deckung(iv, berichtszeitraeume(e))
+    klassen = e["_klasse"][gezaehlt]
+    im_bericht = deckung(iv, berichtszeitraeume(e))
+    luecke = iv["luecke"].to_numpy(dtype=bool) if "luecke" in iv else np.zeros(len(iv), dtype=bool)
+    gedeckt = im_bericht & ~luecke
+    minute = np.timedelta64(60, "s")
+    gesamt = zugeordnet = 0.0
     for k in sorted(set(klassen)):
-        out[f"ereignis_dauer[{k}]"] = np.where(gedeckt, np.round(min_ueber[:, klassen == k].sum(axis=1), 2), np.nan)
+        idx = klassen.index[klassen == k]
+        von, bis = _vereinigt(a[idx], b[idx])
+        ueber = np.clip((np.minimum(ende, bis[None, :]) - np.maximum(beginn, von[None, :])) / minute, 0, None)
+        je_ring_min = ueber.sum(axis=1)                                             # Ringe × Zeitraeume → Ringe [min]
+        gesamt += float(((bis - von) / minute).sum())
+        zugeordnet += float(je_ring_min.sum())
+        out[f"ereignis_dauer[{k}]"] = np.where(gedeckt, np.round(je_ring_min, 2), np.nan)
     out["ereignis_deckung"] = np.where(gedeckt, "ja", "nein")
     hinweise = []
-    if (~gedeckt).any():
-        hinweise.append(f"{int((~gedeckt).sum())} von {len(gedeckt)} Ringen außerhalb der Berichtszeiträume der "
+    if (~im_bericht).any():
+        hinweise.append(f"{int((~im_bericht).sum())} von {len(im_bericht)} Ringen außerhalb der Berichtszeiträume der "
                         "Ereignisse: Dauer dort nicht berichtet (leer)")
     if ohne_ende:
         hinweise.append(f"{ohne_ende} Ereignisse ohne Ende: nicht in der Dauer je Ring")
-    gesamt = float(((b - a)[gezaehlt]).dt.total_seconds().sum() / 60.0)
-    zugeordnet = float(min_ueber.sum())
+    if luecke.any():
+        hinweise.append(f"{int(luecke.sum())} Ringe vor einer Lücke in den Ringen der TBM-Daten: Ende unbekannt, Dauer der "
+                        f"Ereignisse leer (Ring {', '.join(str(int(x)) for x in iv.loc[luecke, 'ring'].head(5))})")
+    gleichzeitig = float((b - a)[gezaehlt].dt.total_seconds().sum() / 60.0) - gesamt
+    if gleichzeitig > 0.5:
+        hinweise.append(f"{gleichzeitig:.0f} min gleichzeitiger Ereignisse derselben Klasse nur einmal gezählt")
     if gesamt - zugeordnet > 0.5:
         hinweise.append(f"{gesamt - zugeordnet:.0f} min Ereignisse außerhalb der Ringintervalle: ohne Ring")
     return out, hinweise

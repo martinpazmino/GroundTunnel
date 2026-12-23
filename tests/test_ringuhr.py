@@ -73,3 +73,60 @@ def test_auswertung_belegt_die_leeren_ringe():
     assert (a.loc[41:60, "penetration_median"] == np.arange(41, 61)).all()
     assert mit.bericht["ringuhr"]["ringe_festgehalten"] == 1 and ohne.bericht["ringuhr"] is None
     assert any("Ringnummer der TBM-Daten zeitweise festgehalten" in x for x in mit.bericht["hinweise"])
+
+
+def _vortrieb(breiten, richtung=1, sprung=None):
+    """Logger mit richtigen Nummern und Tunnelmetern: Ringe beliebiger Breite, 1-min-Takt, 20 min Stillstand je Ring;
+    sprung: {Ring: Meter}, um die das Bezugssystem der Station ab diesem Ring springt."""
+    t, s, z = pd.Timestamp("2026-01-01"), 1000.0, []
+    for ring, breite in enumerate(breiten, 1):
+        s += (sprung or {}).get(ring, 0.0)
+        n = int(round(breite * 1000 / 40))
+        for _ in range(n):
+            t += pd.Timedelta(minutes=1)
+            s += breite / n
+            z.append((t, ring, 1000 + richtung * (s - 1000), breite * 1000 / n))
+        for _ in range(20):
+            t += pd.Timedelta(minutes=1)
+            z.append((t, ring, 1000 + richtung * (s - 1000), 0.0))
+    return pd.DataFrame(z, columns=["zeit", "ring", "station", "vortriebsgeschwindigkeit"])
+
+
+@pytest.mark.parametrize("richtung", [1, -1])
+@pytest.mark.parametrize("breiten, projekt, sprung", [
+    ([2.0] * 150 + [1.2] * 60, 2.0, None), ([2.0] * 150 + [1.5] * 60, 2.0, None), ([1.2] * 60 + [2.0] * 60, 1.2, None),
+    ([1.2] * 120, 1.5, None), ([1.7] * 120, 1.5, None), ([2.0] * 50 + [1.2] * 30 + [2.0] * 50, 2.0, None),
+    ([1.5] * 100, 1.5, {92: 6.0})])
+def test_richtige_nummern_bleiben_bei_anderer_ringbreite(breiten, projekt, sprung, richtung):
+    """GT49: die Ringbreite kommt aus den Daten, nicht aus dem Projekt; ein Wechsel der Breite oder ein Sprung der
+    Station ist kein festgehaltener Wert. Vorher wurden bis zu 18 % der Datensaetze umgeschrieben."""
+    d = _vortrieb(breiten, richtung, sprung)
+    neu, b, h = ru.pruefen(d, projekt, richtung)
+    assert b is not None and b["ring_berichtigt"] == 0 and b["ringe"] == []
+    assert not any("Ringnummer" in x for x in h)
+    assert neu is d or (neu["ring"] == d["ring"]).all()
+
+
+def test_uebersprungene_nummern_sind_nicht_festgehalten():
+    d = _vortrieb([1.5] * 90)
+    d.loc[d["ring"] > 80, "ring"] += 10
+    assert ru.pruefen(d, 1.5)[1]["ring_berichtigt"] == 0
+
+
+def test_festgehalten_auch_bei_wechselnder_ringbreite():
+    wahr = _vortrieb([2.0] * 60 + [1.2] * 60)
+    d = wahr.copy()
+    d.loc[d["ring"].between(81, 95), "ring"] = 80
+    neu, b, h = ru.pruefen(d, 2.0)
+    f = wahr["vortriebsgeschwindigkeit"] > 0
+    assert (neu.loc[f, "ring"] - wahr.loc[f, "ring"]).abs().max() <= 1
+    assert (neu.loc[f, "ring"] == wahr.loc[f, "ring"]).mean() > 0.98 and b["ringe_festgehalten"] == 1
+
+
+def test_jede_berichtigung_steht_im_bericht():
+    """GT49: welche Ringe berichtigt sind, steht vollstaendig im Bericht, nicht nur fuenf Beispiele."""
+    wahr = logger()
+    _neu, b, _h = ru.pruefen(gestoert(wahr), RB)
+    assert {z["ring_logger"] for z in b["ringe"]} == {40}
+    assert sum(z["datensaetze"] for z in b["ringe"]) == b["ring_berichtigt"]
+    assert set(range(42, 60)) <= {z["ring"] for z in b["ringe"]}

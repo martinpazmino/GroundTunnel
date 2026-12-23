@@ -144,23 +144,43 @@ def ringe_aus_koordinaten(ringbau: pd.DataFrame, projekt: Projekt, grundriss: Gr
     return r, hinweis
 
 
-def station_aus_folge(ring, station, richtung: int, breite: float | None = None, fenster: int = 41
-                      ) -> tuple[np.ndarray, np.ndarray]:
+def _laufender_median(x: np.ndarray, halb: int = 20, rand: int = 5) -> np.ndarray:
+    """Median ueber ±halb Nachbarn; zum Rand hin ein symmetrisch kleineres Fenster (mindestens rand auf einer Seite),
+    damit ein Wechsel kurz vor dem Ende den Rand nicht verzieht."""
+    n = len(x)
+    out = np.empty(n)
+    for i in range(n):
+        w = min(halb, max(rand, min(i, n - 1 - i)))
+        out[i] = np.median(x[max(0, i - w):i + w + 1])
+    return out
+
+
+def folge(ring, wert) -> np.ndarray:
+    """Die Folge, die die Werte (Station oder Beginn je Ring) von Ring zu Ring bilden, ohne Ausreisser. Der Abstand der
+    Ringe kommt aus den Daten: laufender Median der Schritte je Ring, damit ein Wechsel der Ringbreite kein Ausreisser
+    ist (GT49)."""
+    ring, wert = np.asarray(ring, dtype=float), np.asarray(wert, dtype=float)
+    dr = np.diff(ring)
+    schritt = _laufender_median(np.diff(wert) / dr)
+    bahn = np.r_[0.0, np.cumsum(schritt * dr)]
+    return bahn + _laufender_median(wert - bahn)
+
+
+def station_aus_folge(ring, station, richtung: int, breite: float | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Station der Ringe, gegen die Folge der Ringe geprueft (GT47c): (Station, ersetzt ja/nein).
 
     Der Logger haelt im Stillstand oft einen alten Tunnelmeter fest; einzelne Ringe liegen dann viele Meter neben
-    ihren Nachbarn. Ringe folgen einander im Abstand der Ringbreite: der laufende Median von Station − Ringnummer ×
-    Ringbreite gibt die Lage, an die ein Ring gehoert. Mehr als zwei Ringbreiten daneben gilt diese Lage."""
+    ihren Nachbarn. Die Folge der Nachbarn (`folge`) gibt die Lage, an die ein Ring gehoert. Mehr als zwei Ringbreiten
+    daneben gilt diese Lage."""
     ring, station = np.asarray(ring, dtype=float), np.asarray(station, dtype=float)
     ersetzt = np.zeros(len(ring), dtype=bool)
     if len(ring) < 15:                                       # zu kurz fuer eine Folge
         return station, ersetzt
     if not breite:
         breite = float(np.median(np.abs(np.diff(station)) / np.maximum(np.diff(ring), 1)))
-    rest = pd.Series(station - richtung * breite * ring)
-    folge = richtung * breite * ring + rest.rolling(fenster, center=True, min_periods=8).median().to_numpy()
-    ersetzt = np.abs(station - folge) > 2 * breite
-    return np.where(ersetzt, folge, station), ersetzt
+    soll = folge(ring, station)
+    ersetzt = np.abs(station - soll) > 2 * breite
+    return np.where(ersetzt, soll, station), ersetzt
 
 
 def ringlage(projekt: Projekt, ringbau: pd.DataFrame | None, tbm: pd.DataFrame | None,

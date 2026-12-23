@@ -171,6 +171,8 @@ def _bauen(ap: Arbeitsplatz, o: Path, ziel: Path) -> dict:
         _erbe_kopieren(basis, m, ziel / rel)
         erbt.append({"manifest": (rel / pk.MANIFEST).as_posix(), "sha256": pk.sha256_datei(ziel / rel / pk.MANIFEST),
                      "from": app})
+    if ablauf.veraltet(ap):
+        hinweise.append("Eingaben oder Projekt sind nach der Auswertung geändert: das Paket enthält den alten Stand, neu rechnen")
     if not erbt:
         hinweise.append("kein Paket aus GroundModel im Lauf: GroundML kennt den Prüfstand der Bohrungen nicht")
 

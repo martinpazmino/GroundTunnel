@@ -91,3 +91,8 @@ def test_text():
     assert wt.text_lesen("  Sand, kiesig ") == ("Sand, kiesig", None)
     assert wt.text_lesen(12.0) == ("12", None)
     assert wt.text_lesen("-") == (None, None)
+
+
+def test_station_vor_dem_nullpunkt():
+    """GT50: das Vorzeichen gilt fuer den ganzen Wert, auch bei -0+050."""
+    assert wt.station_lesen("-0+050") == (-50.0, None) and wt.station_lesen("-1+050,5") == (-1050.5, None)

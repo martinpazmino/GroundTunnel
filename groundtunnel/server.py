@@ -32,7 +32,7 @@ from . import projekt as pj
 from . import normalisieren as nz
 from . import paket_ml
 from . import zuordnung as zo
-from .arbeitsplatz import Arbeitsplatz, ArbeitsplatzFehler, standard_wurzel
+from .arbeitsplatz import Arbeitsplatz, ArbeitsplatzFehler, max_bytes, standard_wurzel
 from .woerterbuch import Woerterbuch, standard
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -120,11 +120,24 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
             erwartet = "Basic " + base64.b64encode(f"{benutzer}:{passwort}".encode()).decode()
             if not hmac.compare_digest(kopf.encode(), erwartet.encode()):
                 return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="GroundTunnel"'})
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            # Schreiben nur von der eigenen Seite: der Browser nennt die Herkunft der Anfrage (GT50); curl und Skripte
+            # senden den Kopf nicht
+            if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+                return JSONResponse({"detail": "Schreiben ist nur von der Seite von GroundTunnel erlaubt"}, status_code=403)
+            laenge = request.headers.get("content-length", "")
+            if laenge.isdigit() and int(laenge) > 4 * max_bytes() + 1024 * 1024:
+                return JSONResponse({"detail": f"Anfrage zu groß (Datei bis {max_bytes() // (1024 * 1024)} MB, "
+                                               "GROUNDTUNNEL_MAX_MB)"}, status_code=413)
         antwort = await call_next(request)
         # Seite und Skripte jedes Mal pruefen (ETag): nach einem Update zeigt der Browser sonst die alte Seite
         if request.url.path == "/" or request.url.path.startswith("/static/"):
             antwort.headers.setdefault("Cache-Control", "no-cache")
         return antwort
+
+    @app.exception_handler(pj.ProjektFehler)
+    async def projekt_defekt(_request: Request, e: pj.ProjektFehler) -> JSONResponse:
+        return JSONResponse({"detail": str(e), "befunde": e.befunde}, status_code=422)
 
     def tabelle(thema: str, id: str, blatt: str | None = None, kopfzeile: int | None = None) -> el.Rohtabelle:
         try:
@@ -217,7 +230,8 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
         p = pj.laden(ap.wurzel, w)
         s["projekt"] = {"fehlt": pj.vollstaendig(p, w), "gespeichert": p.geaendert}
         b = ablauf.bericht(ap)
-        s["auswertung"] = {k: b.get(k) for k in ("erstellt", "ringe", "fenster", "ringe_im_fenster")} if b else None
+        s["auswertung"] = {k: b.get(k) for k in ("erstellt", "ringe", "fenster", "ringe_im_fenster")} | {
+            "veraltet": ablauf.veraltet(ap)} if b else None
         fl = aw.flaechen_laden(ap)
         s["flaechen"] = {"quelle": fl.quelle, "namen": fl.namen} if fl is not None else None
         return s
@@ -371,7 +385,7 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
 
     @app.get("/api/auswertung")
     def auswertung_lesen() -> dict:
-        return {"bericht": ablauf.bericht(ap), "ansicht": ablauf.gespeicherte_ansicht(ap),
+        return {"bericht": ablauf.bericht(ap), "veraltet": ablauf.veraltet(ap), "ansicht": ablauf.gespeicherte_ansicht(ap),
                 "dateien": {n: f"/api/auswertung/datei/{n}" for n in ablauf.DATEIEN}}
 
     @app.get("/api/auswertung/datei/{name}")
@@ -421,7 +435,7 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
 
     @app.post("/api/thema/{thema}/datei")
     async def hochladen(thema: str, datei: UploadFile = File(...)) -> dict:
-        daten = await datei.read()
+        daten = await datei.read(max_bytes() + 1)
         try:
             id = ap.eingabe_speichern(thema, datei.filename or "", daten)
         except ArbeitsplatzFehler as e:

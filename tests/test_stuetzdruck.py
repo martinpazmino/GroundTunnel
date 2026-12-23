@@ -1,4 +1,5 @@
 """Stuetzdruck an der Firste und Band smin–smax (GT41) am synthetischen P00."""
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -103,3 +104,15 @@ def test_haltung_mit_soll_der_maschine_und_ohne_soll():
 def test_haltung_angaben_werden_geprueft(fehler):
     with pytest.raises(ValueError):
         stz.pruefen(angaben(**fehler))
+
+
+def test_ausgefallener_sensor_wird_genannt():
+    """GT50: faellt ein Sensor zeitweise aus, zieht er den Mittelwert an der Firste; der Median der Streuung merkt es nicht."""
+    n = 100
+    d = pd.DataFrame({f"stuetzdruck[{p}]": np.full(n, 2.0) for p in ("a", "b", "c")})
+    d.loc[:9, "stuetzdruck[b]"] = 0.0
+    an = {"dichte": 1.1, "sensoren": {"a": 0.0, "b": 0.0, "c": 0.0}, "dichte_fehler": 0.05}
+    _, h, b = stz.firste(d, an, 5.0)
+    assert any("10 Datensätzen" in x and "[b]" in x for x in h) and b["ausreisser"] == 10
+    _, h, b = stz.firste(d.iloc[10:], an, 5.0)
+    assert b["ausreisser"] == 0 and not h

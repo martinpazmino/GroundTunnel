@@ -27,6 +27,12 @@
     set value with its reference height, else the planned operating pressure `soll` of the band) and
     `stuetzdruck_haltung[soll|median]` (share of boring records more than the tolerance, default 0.1 bar, off the set
     value or off the ring median).
+- **Input and server** (GT50): a station `0+800,00` in a column in km is 800 m, not 800 km, and `-0+050` keeps its sign;
+  overlapping layers of a borehole and gaps between them are named, and an overlap at the face excludes the window; the
+  report counts marked records in the medians, repeated times, mixed time zones, far boreholes in the section and a
+  pressure sensor that drops out; a ring list with a missing ring no longer stretches the ring before; page and package
+  say when the evaluation is older than its input; damaged ZIP and project files give a message; requests that write are
+  refused from other sites; text cells that look like formulas are escaped in the CSV files.
 - **Which ring a record belongs to, corrected** (GT49, [docs/06 §3.2](docs/06_project_section_and_model.md)): the ring
   clock and the sequence of the rings read the ring width from the data, so a second ring width, skipped numbers or a jump
   of the station no longer rewrite correct records; the report lists every correction (`ringuhr.ringe`); records with a

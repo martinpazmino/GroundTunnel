@@ -209,3 +209,36 @@ def test_prognose_wird_nicht_zur_beobachtung():
                       "geo_quelle": "prognose"})
     f = pd.DataFrame({"fenster_id": ["A", "B"], "ortsbrust_einheit": ["Sand", "Ton"]})
     assert aw._geo_quelle(r, f).tolist() == ["beobachtung", "prognose", "prognose", "prognose"]
+
+
+def _einfach(**spalten):
+    tbm, wahr = _logger_ohne_ring()
+    projekt = pj.pruefen({"ausbruchdurchmesser": 5.0, "ringbreite": 1.5}, {}, standard())
+    return aw.auswerten(projekt, aw.Daten(tbm=tbm.assign(ring=wahr, **spalten))).bericht["hinweise"]
+
+
+def test_markierte_werte_in_den_medianen_werden_gezaehlt():
+    """GT50: ein markierter Wert geht in den Median ein; der Bericht sagt, wie viele und warum."""
+    n = 300
+    marken = [None] * n
+    marken[5] = marken[6] = "ausserhalb:vorschubkraft"
+    h = _einfach(_pruefung=marken)
+    assert any("2 Datensätze im Vortrieb mit Markierung" in x and "ausserhalb:vorschubkraft" in x for x in h)
+    assert not any("mit Markierung" in x for x in _einfach())
+
+
+def test_doppelte_zeiten_und_gemischte_zeitzonen():
+    tbm, wahr = _logger_ohne_ring()
+    tbm = tbm.assign(ring=wahr, _quelle="a.csv", _pruefung=None)
+    projekt = pj.pruefen({"ausbruchdurchmesser": 5.0, "ringbreite": 1.5}, {}, standard())
+    zwei = tbm.head(40).assign(_quelle="b.csv", _pruefung="zeitzone:zeit")
+    h = aw.auswerten(projekt, aw.Daten(tbm=pd.concat([tbm, zwei], ignore_index=True))).bericht["hinweise"]
+    assert any("40 Zeitpunkte" in x and "b.csv" in x for x in h)
+    assert any("Zeitzone" in x and "b.csv" in x for x in h)
+
+
+def test_ende_nur_vom_direkt_folgenden_ring():
+    """GT50: fehlt Ring 3 in der Liste, endet Ring 2 nicht erst mit dem Beginn von Ring 4 (wie GT48 bei den Ereignissen)."""
+    t = pd.to_datetime(["2026-01-01 00:00", "2026-01-01 01:00", "2026-01-01 03:00", "2026-01-01 04:00"])
+    iv, h = aw.ring_intervalle(pd.DataFrame({"ring": [1, 2, 4, 5], "vortrieb_beginn": t}))
+    assert set(iv["ring"]) == {1, 4} and any("ohne Beginn oder Ende" in x for x in h)

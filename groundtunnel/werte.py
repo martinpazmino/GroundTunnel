@@ -51,7 +51,23 @@ def zahl_lesen(v: object) -> tuple[float | None, str | None]:
     return float(t), None
 
 
-_STATION = re.compile(r"^(?:km\s*)?([+-]?\d+)\s*\+\s*(\d{1,3}(?:[.,]\d*)?)$", re.I)
+_STATION = re.compile(r"^(?:km\s*)?([+-]?)(\d+)\s*\+\s*(\d{1,3}(?:[.,]\d*)?)$", re.I)
+
+
+def ist_kilometrierung(v: object) -> bool:
+    """'1+234,50': der gelesene Wert ist schon in Metern, unabhaengig von der Einheit im Spaltenkopf (GT50)."""
+    return isinstance(v, str) and bool(_STATION.match(v.strip()))
+
+
+_TAUSENDER = re.compile(r"^[+-]?[1-9]\d{0,2}\.\d{3}$")
+
+
+def punkt_als_tausender(werte: list[object]) -> int:
+    """Werte wie '1.234' in einer Spalte, die sonst ein Dezimalkomma hat: gelesen als 1,234, gemeint wohl 1234."""
+    texte = [v.strip() for v in werte if isinstance(v, str)]
+    if not any("," in t for t in texte):
+        return 0
+    return sum(bool(_TAUSENDER.match(t)) for t in texte)
 
 
 def station_lesen(v: object) -> tuple[float | None, str | None]:
@@ -59,10 +75,10 @@ def station_lesen(v: object) -> tuple[float | None, str | None]:
     if isinstance(v, str):
         m = _STATION.match(v.strip())
         if m:
-            km, rest = int(m.group(1)), float(m.group(2).replace(",", "."))
+            km, rest = int(m.group(2)), float(m.group(3).replace(",", "."))
             if rest >= 1000:
                 return None, "nicht_lesbar"
-            return (km * 1000 + rest if km >= 0 else km * 1000 - rest), None
+            return (-1 if m.group(1) == "-" else 1) * (km * 1000 + rest), None
     return zahl_lesen(v)
 
 

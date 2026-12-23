@@ -14,6 +14,7 @@ Median und IQR der Ring-Mediane (jeder Ring zaehlt gleich). Ausschluesse werden 
 from __future__ import annotations
 
 import math
+from collections import Counter
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -210,7 +211,7 @@ def ring_intervalle(ringbau: pd.DataFrame | None) -> tuple[pd.DataFrame, list[st
     if iv["beginn"].isna().all():
         return leer, []
     hinweise = []
-    naechster = iv["beginn"].shift(-1)
+    naechster = iv["beginn"].shift(-1).where(iv["ring"].shift(-1) == iv["ring"] + 1)    # nur der direkt folgende Ring
     ergaenzt = iv["ende"].isna() & naechster.notna()
     if ergaenzt.any():
         hinweise.append(f"{int(ergaenzt.sum())} Ringe ohne Ende: bis zum Beginn des nächsten Rings")
@@ -286,6 +287,35 @@ def _interpolation_bericht(fenster: pd.DataFrame, haupt: float, korridor: float 
             "fenster": int(len(f)), "gleich_beobachtung": gleich}
 
 
+def _guete(tbm: pd.DataFrame, vt: pd.DataFrame) -> list[str]:
+    """Was in den TBM-Daten zweifelhaft ist und trotzdem in die Ringwerte eingeht, mit Anzahl (GT50)."""
+    out = []
+    if "_pruefung" in vt:
+        marken = vt["_pruefung"].dropna().astype(str)
+        marken = marken[marken.str.strip() != ""]
+        je = Counter(m.split("=")[0].strip() for t in marken for m in t.split(";") if m.strip())
+        je.pop("zeitzone:zeit", None)
+        if je:
+            betroffen = int(sum(any(m.split("=")[0].strip() in je for m in t.split(";")) for t in marken))
+            out.append(f"{betroffen} Datensätze im Vortrieb mit Markierung ({', '.join(f'{k} {n}×' for k, n in je.most_common(5))}): "
+                       "Werte außerhalb des Bereichs gehen in die Ringwerte ein, nicht lesbare fehlen")
+    if {"zeit", "_quelle"} <= set(tbm.columns):
+        t = tbm.dropna(subset=["zeit"])
+        je_zeit = t.groupby("zeit")["_quelle"].nunique()
+        doppelt = je_zeit.index[je_zeit > 1]
+        if len(doppelt):
+            namen = ", ".join(map(str, t.loc[t["zeit"].isin(doppelt), "_quelle"].unique()[:4]))
+            out.append(f"{len(doppelt)} Zeitpunkte der TBM-Daten stehen in mehreren Dateien ({namen}): sie zählen mehrfach")
+        if "_pruefung" in t:
+            zone = t["_pruefung"].astype("string").str.contains("zeitzone:zeit", regex=False).fillna(False).astype(bool)
+            je_datei = zone.groupby(t["_quelle"]).mean()
+            mit, ohne = je_datei.index[je_datei > 0], je_datei.index[je_datei == 0]
+            if len(mit) and len(ohne):
+                out.append(f"TBM-Daten mit Zeitzone (als UTC geführt: {', '.join(map(str, mit[:3]))}) neben Dateien ohne "
+                           f"Zeitzone ({', '.join(map(str, ohne[:3]))}): die Zeiten können um 1–2 h versetzt sein")
+    return out
+
+
 def _fuer_lage(tbm: pd.DataFrame | None) -> pd.DataFrame | None:
     """Datensaetze, aus denen die Lage der Ringe folgt: die im Vortrieb, ihr Median ist die Mitte des gefahrenen Rings.
     Im Stillstand danach steht die Maschine am Ende des Rings. Ringe ohne Vortrieb behalten alle ihre Datensaetze."""
@@ -357,6 +387,7 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
         hinweise.append("TBM-Daten ohne Ring und ohne Station und keine Ringliste mit Zeiten: keinem Ring zuzuordnen")
     elif d.tbm is not None and len(d.tbm):
         vt, regel = _vortrieb(d.tbm)
+        hinweise += _guete(d.tbm, vt)
         vt = kennzahlen(vt, projekt.ortsbrustflaeche)
         if ring_regel == "zeit":
             zr, ausserhalb, doppelt = _ring_nach_zeit(vt["zeit"], iv)
@@ -429,6 +460,12 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
         ls = bh.laengsschnitt_aus_bohrungen(bohr, (s_min, s_max))
         if ls is not None:
             hinweise += ls.hinweise
+            weit_weg = [x for x in bohr if x.schichten and x.versatz is not None
+                        and abs(x.versatz) > float(projekt.param("max_versatz"))]
+            if weit_weg:                       # sie bauen den Schnitt mit, sind aber keine Referenz (GT17, GT50)
+                hinweise.append(f"{len(weit_weg)} Bohrungen über {float(projekt.param('max_versatz')):g} m neben der Achse bauen "
+                                "den Längsschnitt mit auf (sie sind keine Referenz): "
+                                + ", ".join(f"{x.id} {abs(x.versatz):.0f} m" for x in sorted(weit_weg, key=lambda x: -abs(x.versatz))[:4]))
     # Gefahrene Lage (GT47): Achshoehe und Versatz der Bohrungen an der wirklichen statt an der geplanten Achse. Die
     # Sondierungen uebernehmen den Versatz ihrer Bohrung und sind damit schon korrigiert.
     nav, nav_bericht = None, None
@@ -512,6 +549,8 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
                 gruende.append("Schichtgrenze im Fenster")
             if not x.anteile:
                 gruende.append("kein Boden an der Ortsbrust der Bohrung")
+            elif x.ueberlappung and sum(x.anteile.values()) > 1.001:       # zwei Schichten am selben Ort: kein Befund
+                gruende.append("Schichten der Bohrung überlappen sich an der Ortsbrust")
             elif not bh.beschreibt_ortsbrust(x, schwelle):
                 # endet die Bohrung ueber der Sohle, beobachtet sie nur einen Teil der Ortsbrust: reicht der Teil
                 # nicht fuer die Vorherrschaft, waere die Bezugseinheit kein Befund

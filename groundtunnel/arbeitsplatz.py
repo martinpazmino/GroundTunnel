@@ -18,6 +18,7 @@ import re
 import shutil
 import stat
 import zipfile
+import zlib
 from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
@@ -202,11 +203,15 @@ class Arbeitsplatz:
             if ziel.exists():
                 shutil.rmtree(ziel)
             ziel.mkdir(parents=True)
-            for i in eintraege:
-                p = ziel / i.filename
-                p.parent.mkdir(parents=True, exist_ok=True)
-                with archiv.open(i) as quelle, open(p, "wb") as senke:
-                    shutil.copyfileobj(quelle, senke)
+            try:
+                for i in eintraege:
+                    p = ziel / i.filename
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    with archiv.open(i) as quelle, open(p, "wb") as senke:
+                        shutil.copyfileobj(quelle, senke)
+            except (zipfile.BadZipFile, zlib.error, NotImplementedError, RuntimeError, EOFError) as e:
+                shutil.rmtree(ziel, ignore_errors=True)         # beschaedigt oder verschluesselt: nichts Halbes behalten
+                raise ArbeitsplatzFehler(f"ZIP nicht lesbar: {e}") from e
         manifeste = sorted(ziel.rglob(pk.MANIFEST), key=lambda p: len(p.parts))
         if not manifeste:
             befunde, manifest, basis = ["ground-package.json fehlt im ZIP"], None, ziel
@@ -215,7 +220,7 @@ class Arbeitsplatz:
             try:
                 manifest = json.loads(manifeste[0].read_text(encoding="utf-8"))
                 befunde = pk.pruefen(manifest, basis, self.w)
-            except json.JSONDecodeError as e:
+            except ValueError as e:                             # kein JSON oder kein UTF-8
                 manifest, befunde = None, [f"ground-package.json ist kein JSON: {e}"]
         pruefung = {"id": id, "name": Path(name).name, "uebernommen": _jetzt(), "gueltig": not befunde,
                     "befunde": befunde, "manifest": manifest, "quelle": adresse,

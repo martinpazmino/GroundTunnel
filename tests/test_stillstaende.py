@@ -8,7 +8,7 @@ import pandas as pd
 
 from groundtunnel import ablauf, p00, projekt as pj, stillstaende as st
 from groundtunnel.arbeitsplatz import Arbeitsplatz
-from groundtunnel.ereignisse import profil_speichern
+from groundtunnel.ereignisse import profil_speichern, ring_intervalle_aus_ringtabelle, ringe_zuordnen
 from groundtunnel.woerterbuch import standard
 
 
@@ -38,6 +38,51 @@ def test_ereignisse_nach_ueberlappung():
     assert out["ereignis_dauer[logistik]"].tolist() == [0, 5]
     assert out["ereignis_deckung"].tolist() == ["ja", "ja"]
     assert any("1 Ereignisse ohne Ende" in h for h in hinweise)
+
+
+def test_gleichzeitige_ereignisse_zaehlen_einmal():
+    """GT48: gleichzeitige Meldungen einer Klasse sind dieselbe Zeit. Vereinigt statt summiert, sonst hat ein Ring mehr
+    Minuten als sein Intervall; verschiedene Klassen bleiben getrennt."""
+    iv = pd.DataFrame({"ring": [1, 2], "beginn": pd.to_datetime(["2026-01-05 07:00", "2026-01-05 09:00"]),
+                       "ende": pd.to_datetime(["2026-01-05 09:00", "2026-01-05 11:00"])})
+    t = lambda s: pd.Timestamp(f"2026-01-05 {s}")                                   # noqa: E731
+    ev = pd.DataFrame({"zeit_von": [t("07:10"), t("07:10"), t("07:40"), t("07:50"), t("08:50"), t("07:20")],
+                       "zeit_bis": [t("08:10"), t("08:10"), t("08:30"), t("07:55"), t("09:10"), t("07:30")],
+                       "ereignis_code": ["M1", "M2", "M3", "M4", "M5", "L1"],
+                       "bericht_beginn": t("06:00"), "bericht_ende": t("12:00")})
+    out, hinweise = st.aus_ereignissen(iv, ev, p00.EREIGNIS_PROFIL)
+    assert out["ereignis_dauer[maschine]"].tolist() == [90, 10]                     # 07:10–08:30 und 08:50–09:00 | 09:00–09:10
+    assert out["ereignis_dauer[logistik]"].tolist() == [10, 0]
+    assert any("95 min gleichzeitiger Ereignisse derselben Klasse" in h for h in hinweise)
+    assert not any("ohne Ring" in h for h in hinweise)                              # Gleichzeitiges ist nicht "ohne Ring"
+    ohne, h = st.aus_ereignissen(iv, ev.iloc[[0, 4]], p00.EREIGNIS_PROFIL)
+    assert ohne["ereignis_dauer[maschine]"].tolist() == [70, 10] and not any("gleichzeitig" in x for x in h)
+
+
+def test_luecke_im_logger_geht_nicht_an_den_letzten_ring():
+    """GT48: fehlen Ringe in den TBM-Daten, ist das Ende des Rings davor unbekannt. Er bekommt weder die Zeit der Luecke
+    noch die Ereignisse der fehlenden Ringe; seine Dauer bleibt leer statt zu klein."""
+    beginn = pd.date_range("2026-01-05 07:00", periods=10, freq="60min")
+    ringe = pd.DataFrame({"ring": range(1, 11), "vortrieb_beginn": beginn, "vortrieb_ende": beginn + pd.Timedelta(minutes=40)})
+    luecke = ringe.copy()
+    luecke.loc[luecke["ring"].between(5, 7), ["vortrieb_beginn", "vortrieb_ende"]] = pd.NaT
+    t = lambda s: pd.Timestamp(f"2026-01-05 {s}")                                   # noqa: E731
+    ev = pd.DataFrame({"zeit_von": [t("10:10"), t("12:10"), t("14:10")], "zeit_bis": [t("10:15"), t("12:30"), t("14:20")],
+                       "ereignis_code": ["M1", "M2", "M3"], "bericht_beginn": t("06:00"), "bericht_ende": t("20:00")})
+    for tabelle in (luecke, luecke.dropna(subset=["vortrieb_beginn"])):              # Ring ohne Vortrieb oder ohne Zeile
+        neu, hinweise, _z = st.je_ring(tabelle, None, ev, p00.EREIGNIS_PROFIL)
+        neu = neu.set_index("ring")
+        assert np.isnan(neu.loc[4, "ereignis_dauer[maschine]"]) and neu.loc[4, "ereignis_deckung"] == "nein"
+        assert neu.loc[8, "ereignis_dauer[maschine]"] == 10 and neu.loc[8, "ereignis_deckung"] == "ja"
+        assert (neu.loc[[1, 2, 3, 9], "ereignis_dauer[maschine]"] == 0).all()
+        assert any("1 Ringe vor einer Lücke" in h and "Ring 4" in h for h in hinweise)
+        assert not any("außerhalb der Berichtszeiträume" in h for h in hinweise)
+        assert any("20 min Ereignisse außerhalb der Ringintervalle" in h for h in hinweise)
+        z = ringe_zuordnen(ev, ring_intervalle_aus_ringtabelle(tabelle))
+        assert z["ring_von"].tolist()[0] == 4 and pd.isna(z["ring_von"].tolist()[1]) and z["ring_von"].tolist()[2] == 8
+    voll, hinweise, _z = st.je_ring(ringe, None, ev, p00.EREIGNIS_PROFIL)            # ohne Luecke wie bisher
+    assert voll.set_index("ring")["ereignis_dauer[maschine]"].tolist() == [0, 0, 0, 5, 0, 20, 0, 10, 0, 0]
+    assert (voll["ereignis_deckung"] == "ja").all() and not any("Lücke" in h for h in hinweise)
 
 
 def _ringe_alle_90_min(n: int) -> pd.DataFrame:

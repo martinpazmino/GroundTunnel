@@ -27,6 +27,10 @@
     set value with its reference height, else the planned operating pressure `soll` of the band) and
     `stuetzdruck_haltung[soll|median]` (share of boring records more than the tolerance, default 0.1 bar, off the set
     value or off the ring median).
+- **Event minutes corrected** (GT48, [docs/07 §6c](docs/07_ring_table_and_windows.md)): simultaneous events of one class
+  count once in `ereignis_dauer[...]` instead of being added up; a ring before a logger gap (missing ring numbers) no
+  longer gets the time and the events of the missing rings, its minutes stay empty with `ereignis_deckung` = `nein`.
+  Results with alarm minutes have to be computed again.
 - **Event coverage per ring** (GT46, Data Dictionary 0.10.0, [docs/07 §6c](docs/07_ring_table_and_windows.md)): rings
   outside every report period of the alarm or message reports get `ereignis_deckung` = `nein` and empty
   `ereignis_dauer[...]` instead of 0 min; report periods from `bericht_beginn`/`bericht_ende` (written per PDF by

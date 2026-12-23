@@ -72,11 +72,15 @@ def klassifizieren(ereignisse: pd.DataFrame, profil: dict | None) -> pd.Series:
 
 def ring_intervalle_aus_ringtabelle(ringe: pd.DataFrame) -> pd.DataFrame:
     """Intervalle je Ring aus der Ringtabelle: vom ersten Vortriebsdatensatz bis zum ersten des naechsten Rings
-    (der Ringbau gehoert zum Ring); der letzte Ring endet mit seinem letzten Vortriebsdatensatz."""
+    (der Ringbau gehoert zum Ring); der letzte Ring endet mit seinem letzten Vortriebsdatensatz. Fehlen danach Ringe
+    (Luecke des Loggers, GT48), endet auch der Ring davor dort, und `luecke` sagt, dass sein wahres Ende unbekannt ist:
+    sonst bekaeme er die Zeit und die Ereignisse der fehlenden Ringe."""
     r = ringe.dropna(subset=["vortrieb_beginn"]).sort_values("ring")
     beginn = pd.to_datetime(r["vortrieb_beginn"])
-    ende = beginn.shift(-1).fillna(pd.to_datetime(r["vortrieb_ende"]))
-    return pd.DataFrame({"ring": r["ring"].to_numpy(), "beginn": beginn.to_numpy(), "ende": ende.to_numpy()})
+    luecke = r["ring"].shift(-1) - r["ring"] > 1
+    ende = beginn.shift(-1).mask(luecke).fillna(pd.to_datetime(r["vortrieb_ende"]))
+    return pd.DataFrame({"ring": r["ring"].to_numpy(), "beginn": beginn.to_numpy(), "ende": ende.to_numpy(),
+                         "luecke": luecke.to_numpy(dtype=bool)})
 
 
 def ringe_zuordnen(ereignisse: pd.DataFrame, iv: pd.DataFrame) -> pd.DataFrame:

@@ -97,6 +97,10 @@ def pruefen(manifest: dict, ordner: Path | str | None = None, woerterbuch: Woert
         for e in manifest["inherits"]:
             if "://" in e["manifest"]:
                 continue  # entfernte Pakete prueft die App, die sie holt; hier gibt es kein Netz (GT10)
+            if (e["manifest"].startswith("/") or "\\" in e["manifest"] or ".." in Path(e["manifest"]).parts
+                    or e["manifest"][1:2] == ":"):
+                befunde.append(f"inherits: unsicherer Pfad {e['manifest']!r}")      # nie ausserhalb des Pakets lesen
+                continue
             p = basis / e["manifest"]
             if not p.is_file():
                 befunde.append(f"inherits/{e['manifest']}: fehlt")

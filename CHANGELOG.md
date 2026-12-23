@@ -27,6 +27,8 @@
     set value with its reference height, else the planned operating pressure `soll` of the band) and
     `stuetzdruck_haltung[soll|median]` (share of boring records more than the tolerance, default 0.1 bar, off the set
     value or off the ring median).
+- **One verdict per package** (GT50): an inherited path outside the package is a finding and is not read;
+  `tests/test_paketvertrag.py` holds the same cases as in GroundML.
 - **Package from GroundModel** (GT50): coordinates whose system cannot be compared (the package or the project names
   none) and blow counts that are lower bounds (">50") are named as hints; starting in the network without a password
   prints a warning.

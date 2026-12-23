@@ -128,3 +128,31 @@ def test_pfade_muessen_passen_und_sicher_sein(arbeit):
     assert r.status_code == 400 and "unsicherer Pfad" in r.json()["detail"]
     r = c.post("/api/baugrundmodell/dateien", data={"pfade": "kein json"}, files=[("dateien", ("a", b"x"))])
     assert r.status_code == 400
+
+
+def test_nicht_vergleichbares_koordinatensystem_wird_genannt(arbeit):
+    c = TestClient(app_bauen(arbeit))
+    pr = _senden(c, p00.groundmodel_paket()).json()
+    assert not any("nicht verglichen" in h for h in pr["themen"]["hinweise"])   # beide nennen dasselbe: nichts zu sagen
+    dateien = p00.groundmodel_paket()
+    m = json.loads(dateien["ground-package.json"])
+    m["crs"] = None                                                       # Koordinaten da, System nicht genannt
+    dateien["ground-package.json"] = json.dumps(m).encode()
+    pr = _senden(c, dateien).json()
+    assert sum("das Paket nennt keines" in h for h in pr["themen"]["hinweise"]) == 1
+
+
+def test_schlagzahlen_als_untergrenze_werden_genannt(arbeit):
+    import hashlib
+    dateien = p00.groundmodel_paket()
+    h = json.loads(dateien["herkunft.json"])
+    kennung = next(iter(h["sondierungen"]))
+    h["sondierungen"][kennung]["zensiert"] = 3
+    dateien["herkunft.json"] = json.dumps(h).encode()
+    m = json.loads(dateien["ground-package.json"])
+    for f in m["files"]:
+        if f["path"] == "herkunft.json" and "sha256" in f:
+            f["sha256"] = hashlib.sha256(dateien["herkunft.json"]).hexdigest()
+    dateien["ground-package.json"] = json.dumps(m).encode()
+    pr = _senden(TestClient(app_bauen(arbeit)), dateien).json()
+    assert any(f"3 Schlagzahlen sind Untergrenzen" in x and kennung in x for x in pr["themen"]["hinweise"])

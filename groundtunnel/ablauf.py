@@ -317,6 +317,15 @@ def paket_themen_uebernehmen(ap: Arbeitsplatz, pruefung: dict) -> dict:
     if ohne_koordinaten:
         out["hinweise"].append(f"Koordinaten des Pakets in {paket_crs}, das Projekt in {projekt_crs}: Rechts- und "
                                "Hochwert nicht übernommen (Lage aus Lageplan oder Längsschnitt)")
+    ohne_crs = ""
+    if not paket_crs or not projekt_crs:                       # nicht vergleichbar: uebernommen, aber nicht still (GT50)
+        fehlt = " und ".join(["das Paket"] * (not paket_crs) + ["das Projekt"] * (not projekt_crs))
+        ohne_crs = (f"Koordinatensystem nicht verglichen ({fehlt} nennt keines): Rechts- und Hochwert ungeprüft "
+                    "übernommen")
+    grenzwerte = {k: h["zensiert"] for k, h in (herkunft.get("sondierungen") or {}).items() if h.get("zensiert")}
+    if grenzwerte:
+        out["hinweise"].append(f"{sum(grenzwerte.values())} Schlagzahlen sind Untergrenzen (im Gutachten z. B. „>50“), keine "
+                               f"Messwerte: {', '.join(f'{k} ({n})' for k, n in sorted(grenzwerte.items()))}")
     for f in manifest.get("files", []):
         thema = f.get("thema")
         if thema not in PAKET_THEMEN:
@@ -334,6 +343,9 @@ def paket_themen_uebernehmen(ap: Arbeitsplatz, pruefung: dict) -> dict:
             if kennung in ungeprueft:
                 _markieren(e, i, "ungeprueft", "bohrung_id", "in Ground Model nicht geprüft")
         e.bericht["quelle_paket"] = quelle
+        if ohne_crs and "rechtswert" in e.daten.columns and e.daten["rechtswert"].notna().any():
+            out["hinweise"].append(ohne_crs)
+            ohne_crs = ""
         ap.ergebnis_speichern(thema, id, e)
         out["themen"][thema] = {"id": id, "zeilen": e.bericht["zeilen"], "markierungen": e.bericht.get("markierungen", {})}
     # erst jetzt die frueheren Pakete weg (scheitert die Uebernahme, bleibt das alte); eine Eingabe gleichen Inhalts

@@ -27,6 +27,9 @@
     set value with its reference height, else the planned operating pressure `soll` of the band) and
     `stuetzdruck_haltung[soll|median]` (share of boring records more than the tolerance, default 0.1 bar, off the set
     value or off the ring median).
+- **Package from GroundModel** (GT50): coordinates whose system cannot be compared (the package or the project names
+  none) and blow counts that are lower bounds (">50") are named as hints; starting in the network without a password
+  prints a warning.
 - **Input and server** (GT50): a station `0+800,00` in a column in km is 800 m, not 800 km, and `-0+050` keeps its sign;
   overlapping layers of a borehole and gaps between them are named, and an overlap at the face excludes the window; the
   report counts marked records in the medians, repeated times, mixed time zones, far boreholes in the section and a

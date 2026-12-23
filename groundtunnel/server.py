@@ -543,4 +543,6 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
 
 def starten(port: int = 8600, host: str = "127.0.0.1", arbeit: str | None = None) -> None:
     import uvicorn
+    if host not in ("127.0.0.1", "localhost", "::1") and not os.environ.get("GROUNDTUNNEL_PASSWORT"):
+        print("Achtung: im Netz erreichbar, aber ohne GROUNDTUNNEL_PASSWORT - jeder kann die Daten sehen und aendern.")
     uvicorn.run(app_bauen(arbeit), host=host, port=port)

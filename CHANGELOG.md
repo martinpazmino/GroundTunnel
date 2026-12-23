@@ -27,6 +27,12 @@
     set value with its reference height, else the planned operating pressure `soll` of the band) and
     `stuetzdruck_haltung[soll|median]` (share of boring records more than the tolerance, default 0.1 bar, off the set
     value or off the ring median).
+- **Which ring a record belongs to, corrected** (GT49, [docs/06 §3.2](docs/06_project_section_and_model.md)): the ring
+  clock and the sequence of the rings read the ring width from the data, so a second ring width, skipped numbers or a jump
+  of the station no longer rewrite correct records; the report lists every correction (`ringuhr.ringe`); records with a
+  station but no ring number go to the ring around the cutterhead instead of half of them to the next; boring records
+  without a ring are counted; the place of a ring comes from its boring records only; `geo_quelle` says `beobachtung`
+  only where the borehole shows the unit of the ring. Results have to be computed again.
 - **Event minutes corrected** (GT48, [docs/07 §6c](docs/07_ring_table_and_windows.md)): simultaneous events of one class
   count once in `ereignis_dauer[...]` instead of being added up; a ring before a logger gap (missing ring numbers) no
   longer gets the time and the events of the missing rings, its minutes stay empty with `ereignis_deckung` = `nein`.

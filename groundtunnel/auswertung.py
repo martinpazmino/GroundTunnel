@@ -243,18 +243,25 @@ def _ring_nach_zeit(zeit: pd.Series, iv: pd.DataFrame) -> tuple[pd.Series, int, 
     return pd.Series(ring, index=zeit.index), int((~np.isnat(t) & ~drin).sum()), int(doppelt.sum())
 
 
-def _ring_zuordnen(tbm: pd.DataFrame, ringe: pd.DataFrame, iv: pd.DataFrame | None = None) -> pd.Series:
-    """Ring je Datensatz: die Spalte Ring, sonst ueber die Station (Schneidrad im Bereich des Rings), sonst ueber die
-    Zeit in den Intervallen der Ringliste (iv aus ring_intervalle)."""
+def _ring_zuordnen(tbm: pd.DataFrame, ringe: pd.DataFrame, iv: pd.DataFrame | None = None, versatz: float = 0.0
+                   ) -> pd.Series:
+    """Ring je Datensatz: die Spalte Ring, sonst ueber die Station (Schneidrad im Bereich des Rings, ausserhalb ohne
+    Ring), sonst ueber die Zeit in den Intervallen der Ringliste (iv aus ring_intervalle). versatz: vom Bezugspunkt der
+    Station des Loggers zum Schneidrad, mit dem Vorzeichen der Richtung (GT49)."""
     if "ring" in tbm.columns and tbm["ring"].notna().any():
         return pd.to_numeric(tbm["ring"], errors="coerce")
     if "station" not in tbm.columns and iv is not None and "zeit" in tbm.columns:
         return _ring_nach_zeit(tbm["zeit"], iv)[0]
     s = pd.to_numeric(tbm.get("station"), errors="coerce").to_numpy()
+    s = s + versatz                                                 # Bezugspunkt des Loggers → Schneidrad
     r = ringe.sort_values("station_schneidrad")
-    grenzen = r["station_schneidrad"].to_numpy()
-    idx = np.clip(np.searchsorted(grenzen, s) , 0, len(r) - 1)
-    return pd.Series(r["ring"].to_numpy()[idx], index=tbm.index).where(np.isfinite(s))
+    mitte = r["station_schneidrad"].to_numpy()
+    idx = np.searchsorted((mitte[1:] + mitte[:-1]) / 2, s)          # die naechste Ringmitte
+    halb = (r["station_bis"] - r["station_von"]).to_numpy()[idx] / 2
+    if not np.all(halb > 0):
+        halb = np.full(len(s), np.median(np.diff(mitte)) / 2 if len(mitte) > 1 else np.inf)
+    drin = np.isfinite(s) & (np.abs(s - mitte[idx]) <= 1.2 * halb)  # etwas Spiel zwischen vermessenen Ringmitten
+    return pd.Series(r["ring"].to_numpy()[idx], index=tbm.index).where(drin)
 
 
 def _wechsel(ls: Laengsschnitt, achse: Achse, radius: float, unterkante: float, schwelle: float,
@@ -279,6 +286,23 @@ def _interpolation_bericht(fenster: pd.DataFrame, haupt: float, korridor: float 
             "fenster": int(len(f)), "gleich_beobachtung": gleich}
 
 
+def _fuer_lage(tbm: pd.DataFrame | None) -> pd.DataFrame | None:
+    """Datensaetze, aus denen die Lage der Ringe folgt: die im Vortrieb, ihr Median ist die Mitte des gefahrenen Rings.
+    Im Stillstand danach steht die Maschine am Ende des Rings. Ringe ohne Vortrieb behalten alle ihre Datensaetze."""
+    if tbm is None or not len(tbm) or "ring" not in tbm.columns:
+        return tbm
+    vt = _vortrieb(tbm)[0]
+    return pd.concat([vt, tbm[~tbm["ring"].isin(vt["ring"].dropna().unique())]]) if len(vt) else tbm
+
+
+def _geo_quelle(ringe: pd.DataFrame, fenster: pd.DataFrame) -> pd.Series:
+    """Die Einheit eines Rings kommt aus dem Laengsschnitt. Beobachtet ist sie nur im Referenzfenster einer Bohrung, die
+    dieselbe Einheit zeigt; sonst bliebe eine Prognose als Beobachtung stehen (GT17, GT49)."""
+    je = fenster.drop_duplicates("fenster_id").set_index("fenster_id")["ortsbrust_einheit"] if len(fenster) else pd.Series(dtype=object)
+    gleich = (ringe["fenster_id"] != "") & (ringe["fenster_id"].map(je) == ringe["ortsbrust_einheit"])
+    return ringe["geo_quelle"].mask(gleich, "beobachtung")
+
+
 def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
     hinweise: list[str] = []
     radius = projekt.radius
@@ -293,7 +317,7 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
     d = replace(d, tbm=tbm)
     # --- Lage der Ringe und Achse ---------------------------------------------------------------------------------
     from .achse import grundriss_aus_ringen, grundriss_aus_trasse
-    ringe, ringquelle, h = ringlage(projekt, d.ringbau, d.tbm, grundriss_aus_trasse(d.trasse))
+    ringe, ringquelle, h = ringlage(projekt, d.ringbau, _fuer_lage(d.tbm), grundriss_aus_trasse(d.trasse))
     hinweise += h
     achse = achse_bauen(projekt, d.laengsschnitt, d.trasse, ringe, ringquelle)
     hinweise += achse.hinweise
@@ -342,7 +366,13 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
             if doppelt:
                 hinweise.append(f"{doppelt} Datensätze im Vortrieb in überlappenden Ringintervallen: ohne Ring")
         else:
-            vt = vt.assign(_ring=_ring_zuordnen(vt, ringe))
+            vt = vt.assign(_ring=_ring_zuordnen(vt, ringe, versatz=projekt.richtung * float(
+                projekt.wert("abstand_schneidrad_station", 0.0) or 0.0)))
+            ohne_ring = int(vt["_ring"].isna().sum())
+            if ohne_ring:
+                hinweise.append(f"{ohne_ring} Datensätze im Vortrieb ohne Ring: " + (
+                    "der Logger hat dort keine Ringnummer" if ring_regel == "ring" else
+                    "Station fehlt oder liegt außerhalb der Ringe") + ", nicht ausgewertet")
         vt = vt.dropna(subset=["_ring"])
         if d.stuetzdruck:                                  # Stuetzdruck an der Firste je Datensatz (GT41)
             from . import stuetzdruck as stz
@@ -515,9 +545,13 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
             fenster_zeilen.append(zeile)
             if w == haupt and not gruende:
                 ringe.loc[gueltig.index, "fenster_id"] = fid
-    if "geo_quelle" in ringe:
-        ringe.loc[ringe["fenster_id"] != "", "geo_quelle"] = "beobachtung"
     fenster = pd.DataFrame(fenster_zeilen)
+    if "geo_quelle" in ringe:
+        ringe["geo_quelle"] = _geo_quelle(ringe, fenster)
+        anders = ringe.loc[(ringe["fenster_id"] != "") & (ringe["geo_quelle"] != "beobachtung"), "fenster_id"].unique()
+        if len(anders):
+            hinweise.append(f"{len(anders)} Referenzfenster, in denen Längsschnitt und Bohrung nicht dieselbe Einheit zeigen: "
+                            f"dort bleibt die Einheit der Ringe die des Längsschnitts ({', '.join(anders[:5])})")
     if not mit_station:
         hinweise.append("keine Bohrung mit Station: keine Bohrungsfenster")
     ringe = ringe.sort_values("ring").reset_index(drop=True)

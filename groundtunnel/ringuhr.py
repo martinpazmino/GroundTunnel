@@ -7,9 +7,11 @@ Vortriebsgeschwindigkeit). Regel (GT47d):
 
 1. Anker = Datensaetze im Vortrieb, deren Tunnelmeter dem Weg folgt und mit der Zeit nicht zurueckspringt.
 2. Zwischen Ankern folgt der Tunnelmeter aus dem Weg.
-3. Die Ringgrenzen im Tunnelmeter kommen aus den Ringen, bei denen Ringnummer und Anker zusammenpassen.
-4. Liegt ein Datensatz mehr als einen Ring neben seinem Tunnelmeter, haelt der Logger diese Ringnummer fest: alle
-   Datensaetze der Nummer bekommen den Ring ihres Tunnelmeters. Alle anderen Ringnummern bleiben.
+3. Die Ringgrenzen im Tunnelmeter kommen aus den Ringen, bei denen Ringnummer und Anker zusammenpassen; die Ringbreite
+   ist dabei die gefahrene, nicht die des Projekts (GT49).
+4. Festgehalten ist eine Ringnummer, unter der mehr als zwei Ringbreiten gefahren wurden und von der Datensaetze mehr als
+   einen Ring neben ihrem Tunnelmeter liegen: alle Datensaetze der Nummer bekommen den Ring ihres Tunnelmeters. Alle
+   anderen Ringnummern bleiben.
 
 Ohne genug Anker (Tunnelmeter und Vortriebsgeschwindigkeit passen nicht zusammen) wird nichts geaendert.
 """
@@ -20,10 +22,13 @@ from bisect import bisect_right
 import numpy as np
 import pandas as pd
 
+from .achse import folge
+
 SPALTEN = ("zeit", "ring", "station", "vortriebsgeschwindigkeit")
 HALB = 0.1                      # m Weg vor und nach dem Datensatz fuer die Steigung Tunnelmeter gegen Weg
 STEIGUNG = 0.4                  # zulaessige Abweichung der Steigung von 1
 MIN_ANKER = 0.5                 # Anteil der Datensaetze im Vortrieb, ab dem die Pruefung gilt
+ZU_LANG = 2.0                   # so viele Ringbreiten unter einer Nummer: sie steht still
 MIN_RINGE = 20                  # Ringe, bei denen Ringnummer und Tunnelmeter zusammenpassen
 
 
@@ -78,18 +83,25 @@ def rekonstruieren(tbm: pd.DataFrame, ringbreite: float, richtung: int = 1) -> p
     d["_c"] = np.interp(w, w[i], c[i])
     # Ringgrenzen: Beginn der Ringe, deren Anker ueber etwa eine Ringbreite laufen
     q = d[d["anker"]].groupby("ring")["_c"].agg(["min", "max"])
-    q = q[(q["max"] - q["min"]).between(0.6 * ringbreite, 1.3 * ringbreite)]
-    if len(q) < MIN_RINGE:
+    laenge = q["max"] - q["min"]
+    ueblich = laenge.rolling(41, center=True, min_periods=1).median()               # gefahrene Laenge je Ring
+    gut = q[laenge.between(0.6 * ueblich, 1.3 * ueblich) & (laenge > 0.3 * ringbreite)]
+    if len(gut) < MIN_RINGE:
         return None
     k = np.arange(int(d["ring"].min()), int(d["ring"].max()) + 1)
-    beginn = pd.Series(np.nan, index=k)
-    beginn[q.index.astype(int)] = (q["min"] - ringbreite * q.index).to_numpy()
-    rest = beginn.rolling(41, center=True, min_periods=6).median().interpolate(limit_direction="both")
-    grenzen = ringbreite * k + rest.to_numpy()
+    kg = gut.index.to_numpy(dtype=float)
+    beginn = folge(kg, gut["min"].to_numpy())
+    grenzen = np.interp(k, kg, beginn)
+    for maske, i0, i1 in ((k < kg[0], 0, 1), (k > kg[-1], -1, -2)):                 # vor und nach den passenden Ringen
+        grenzen[maske] = beginn[i0] + (k[maske] - kg[i0]) * (beginn[i1] - beginn[i0]) / (kg[i1] - kg[i0])
+    grenzen -= float(np.median(np.diff(wu))) / 2                    # die Grenze liegt zwischen zwei Datensaetzen
     ring_c = k[np.clip(np.searchsorted(grenzen, d["_c"].to_numpy(), side="right") - 1, 0, len(k) - 1)]
     passt = np.abs(d["ring"].to_numpy() - ring_c) <= 1
-    haelt = d["ring"].isin(d.loc[~passt, "ring"].unique()).to_numpy()                # auch der Nachbar des gehaltenen Rings
-    d["ring_neu"] = np.where(passt & ~haelt, d["ring"], ring_c).astype(int)
+    je = d.groupby("ring")["_c"].agg(lambda x: x.max() - x.min())
+    grenze = ZU_LANG * np.interp(je.index.to_numpy(dtype=float), q.index.to_numpy(dtype=float), ueblich.to_numpy())
+    lang = set(je.index[je.to_numpy() > grenze])
+    haelt = d["ring"].isin(set(d.loc[~passt, "ring"]) & lang).to_numpy()            # auch der Nachbar des gehaltenen Rings
+    d["ring_neu"] = np.where(haelt, ring_c, d["ring"]).astype(int)
     d["station_neu"] = richtung * d["_c"]
     return d[["zeit", "ring", "station", "ring_neu", "station_neu", "anker"]]
 
@@ -104,7 +116,9 @@ def pruefen(tbm: pd.DataFrame, ringbreite: float | None, richtung: int = 1) -> t
     steht = (d["station_neu"] - d["station"]).abs() > 2 * float(ringbreite)
     bericht = {"datensaetze_vortrieb": int(len(d)), "anker_anteil": round(float(d["anker"].mean()), 3),
                "ring_berichtigt": int(um.sum()), "station_berichtigt": int((steht | um).sum()),
-               "ringe_festgehalten": int(d.loc[um, "ring"].nunique()), "ringe_neu_belegt": int(d.loc[um, "ring_neu"].nunique())}
+               "ringe_festgehalten": int(d.loc[um, "ring"].nunique()), "ringe_neu_belegt": int(d.loc[um, "ring_neu"].nunique()),
+               "ringe": [{"ring_logger": int(a), "ring": int(b), "datensaetze": int(n)}     # jede Berichtigung (GT49)
+                         for (a, b), n in d[um].groupby(["ring", "ring_neu"]).size().items()]}
     if not (um | steht).any():
         return tbm, bericht, []
     neu = tbm.copy()

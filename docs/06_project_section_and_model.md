@@ -238,9 +238,11 @@ Without any of them the analysis stops with a message: the position of a ring is
 
 A station from the TBM data is checked against the **sequence of the rings** (GT47c). A logger can hold an old
 Tunnelmeter while the machine stands still, and the median of such a ring lies many metres from its neighbours. Rings
-follow each other at one ring width, so the running median (41 rings) of station − ring number × ring width gives the
-place a ring belongs to; a ring more than two ring widths off takes that place, and the report names how many and how
-far. Smaller differences stay as logged.
+follow each other at a steady distance, so the running median of their steps and of their stations (41 rings, fewer
+towards the ends) gives the place a ring belongs to; a ring more than two ring widths off takes that place, and the
+report names how many and how far. Smaller differences stay as logged. The distance comes from the data, not from the
+ring width of the project, so a change of the ring width is no outlier (GT49). The station of a ring is the median of its
+**boring** records, the middle of the stroke; the standstill afterwards, at the end of the ring, no longer pulls it.
 
 The ground is taken
 at the **cutterhead** while the ring is bored: `station_schneidrad = station_ring + direction × abstand_schneidrad_ringbau`
@@ -285,13 +287,14 @@ advances, the Tunnelmeter moves with the distance bored, the sum of the Vortrieb
    does not jump back in time (longest non-decreasing sequence).
 2. Between anchors the Tunnelmeter follows from the distance bored.
 3. The **limits of the rings** in Tunnelmeter come from the rings whose number and anchors agree over about one ring
-   width.
-4. A ring number with records more than one ring beside their Tunnelmeter is held: its records go to the ring of
-   their Tunnelmeter. All other ring numbers stay as logged.
+   width. The width is the one bored, read from the data (GT49): a second ring width, skipped numbers or a jump of the
+   station datum are not held values.
+4. A ring number is held when more than two ring widths were bored under it and records of it lie more than one ring
+   beside their Tunnelmeter: its records go to the ring of their Tunnelmeter. All other ring numbers stay as logged.
 
 It needs `zeit`, `ring`, `station` and `vortriebsgeschwindigkeit`, and does nothing when fewer than half of the records
 are anchors (another unit, too coarse a raster). The report has `ringuhr` (share of anchors, corrected records, held and
-newly filled rings) and a hint; `ringnummer_pruefen` = `nein` keeps the logger as it is. The input files are never
+newly filled rings, and under `ringe` every correction with logged ring, new ring and number of records) and a hint; `ringnummer_pruefen` = `nein` keeps the logger as it is. The input files are never
 changed. A second count of the rings, such as the navigation system, is the independent check: compare the ring in
 progress when a ring is first surveyed.
 

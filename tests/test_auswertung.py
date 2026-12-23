@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from groundtunnel import auswertung as aw
+from groundtunnel import projekt as pj
 from groundtunnel.woerterbuch import standard
 
 
@@ -154,3 +155,57 @@ def test_bohrungen_mit_nur_einer_schicht():
     trasse = pd.DataFrame({"station": [0.0, 40.0], "hoehe": [-20.0, -20.0]})
     a = aw.auswerten(p, aw.Daten(trasse=trasse, bohrungen=kopf, bohrprofile=profil))
     assert (a.ringe["ortsbrust_einheit"] == "Sand").all() and (a.ringe["ortsbrust_anteil[Sand]"] == 100).all()
+
+
+def _logger_ohne_ring(richtung=1, bezug=0.0, breite=1.5, n=20, start=1000.0):
+    """Datensaetze im Vortrieb mit Station und wahrem Ring; bezug: Station des Loggers liegt so weit hinter dem Schneidrad."""
+    s = start + richtung * (np.arange(0, n * breite, 0.1) + 0.05)                   # Station des Schneidrads
+    wahr = np.minimum((np.abs(s - start) / breite).astype(int) + 1, n)
+    zeit = pd.Timestamp("2026-01-01") + pd.to_timedelta(np.arange(len(s)), unit="min")
+    return pd.DataFrame({"zeit": zeit, "station": s - richtung * bezug, "vortriebsgeschwindigkeit": 40.0,
+                         "vorschubkraft": wahr * 100.0}), wahr
+
+
+@pytest.mark.parametrize("richtung", [1, -1])
+@pytest.mark.parametrize("bezug", [0.0, 4.0])
+def test_datensatz_ohne_ring_kommt_zum_ring_seiner_station(richtung, bezug):
+    """GT49: der Datensatz gehoert zum Ring, in dessen Bereich das Schneidrad steht. Vorher galt die Ringmitte als
+    Grenze (die halbe Laenge jedes Rings ging an den naechsten) und der Bezugspunkt der Station fehlte."""
+    tbm, _wahr = _logger_ohne_ring(richtung, bezug)
+    projekt = pj.pruefen({"ausbruchdurchmesser": 5.0, "ringbreite": 1.5, "ring_anzahl": 20, "vortrieb_station_start": 1000.0,
+                          "vortriebsrichtung": "steigend" if richtung == 1 else "fallend",
+                          "abstand_schneidrad_station": bezug}, {}, standard())
+    daneben = tbm.head(30).assign(station=tbm["station"] - richtung * 200)
+    a = aw.auswerten(projekt, aw.Daten(tbm=pd.concat([daneben, tbm], ignore_index=True)))
+    r = a.ringe.set_index("ring")
+    assert (r["vorschubkraft_median"] == r.index * 100.0).all() and (r["vorschubkraft_iqr"] == 0).all()
+    assert any("30 Datensätze im Vortrieb ohne Ring" in h for h in a.bericht["hinweise"])
+
+
+def test_datensaetze_ohne_ringnummer_werden_gezaehlt():
+    tbm, wahr = _logger_ohne_ring()
+    tbm["ring"] = np.where(np.isin(wahr, [7, 8]), np.nan, wahr)
+    projekt = pj.pruefen({"ausbruchdurchmesser": 5.0, "ringbreite": 1.5}, {}, standard())
+    a = aw.auswerten(projekt, aw.Daten(tbm=tbm))
+    assert any("30 Datensätze im Vortrieb ohne Ring" in h for h in a.bericht["hinweise"])
+
+
+def test_lage_des_rings_aus_dem_vortrieb_nicht_aus_dem_stillstand():
+    """GT49: nach dem Hub steht die Maschine am Ende des Rings; diese Datensaetze ziehen den Median nicht mehr mit."""
+    tbm, wahr = _logger_ohne_ring()
+    tbm["ring"] = wahr
+    ende = tbm.groupby("ring").tail(1)
+    steht = pd.concat([ende.assign(zeit=ende["zeit"] + pd.Timedelta(seconds=i), vortriebsgeschwindigkeit=0.0)
+                       for i in range(1, 40)])
+    projekt = pj.pruefen({"ausbruchdurchmesser": 5.0, "ringbreite": 1.5}, {}, standard())
+    a = aw.auswerten(projekt, aw.Daten(tbm=pd.concat([tbm, steht], ignore_index=True)))
+    mitte = 1000 + (a.ringe["ring"] - 0.5) * 1.5
+    assert (a.ringe["station_ring"] - mitte).abs().max() < 0.06
+
+
+def test_prognose_wird_nicht_zur_beobachtung():
+    """GT49: im Referenzfenster ist die Einheit eines Rings nur dann beobachtet, wenn die Bohrung dieselbe zeigt."""
+    r = pd.DataFrame({"fenster_id": ["A", "A", "", "B"], "ortsbrust_einheit": ["Sand", "Ton", "Sand", "Sand"],
+                      "geo_quelle": "prognose"})
+    f = pd.DataFrame({"fenster_id": ["A", "B"], "ortsbrust_einheit": ["Sand", "Ton"]})
+    assert aw._geo_quelle(r, f).tolist() == ["beobachtung", "prognose", "prognose", "prognose"]

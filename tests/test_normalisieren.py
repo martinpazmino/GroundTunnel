@@ -135,3 +135,28 @@ def test_pflicht_mit_instanzen_je_zeile():
                    zo.Zuordnung(2, "schichtbasis", "m", "Ton")]
     e = nz.anwenden(t, "laengsschnitt", zuordnungen, w)
     assert e.bericht["zeilen"]["markiert"] == 0 and list(e.daten.columns)[2:4] == ["schichtbasis[Sand]", "schichtbasis[Ton]"]
+
+
+def test_station_mit_plus_ist_schon_in_metern():
+    """GT50: in einer Spalte "Station [km]" steht 0+800,00 fuer 800 m, nicht fuer 800 km; 0,8 bleibt eine Zahl in km."""
+    t = el.lesen("Ring;Station [km]\n1;0+800,00\n2;0,8015\n3;km 1+002,5\n".encode(), "ringe.csv", W)
+    e = nz.anwenden(t, "ringbau", [zo.Zuordnung(0, "ring"), zo.Zuordnung(1, "station", "km")], W)
+    assert e.daten["station"].tolist() == pytest.approx([800.0, 801.5, 1002.5])
+
+
+def test_punkt_als_tausender_wird_genannt():
+    """GT50: 1.234 neben 987,5 meint 1234; gelesen wird 1,234. Der Bericht nennt die Spalte."""
+    zeilen = "Ring;Vorschubkraft [kN]\n1;987,5\n2;1.234\n3;1.310\n"
+    zs = [zo.Zuordnung(0, "ring"), zo.Zuordnung(1, "vorschubkraft", "kN")]
+    e = nz.anwenden(el.lesen(zeilen.encode(), "a.csv", W), "tbm_sensoren", zs, W)
+    assert any(h.startswith("punkt_als_tausender") for h in e.bericht["hinweise"])
+    gut = nz.anwenden(el.lesen(zeilen.replace("987,5", "987.5").encode(), "a.csv", W), "tbm_sensoren", zs, W)
+    assert not any(h.startswith("punkt_als_tausender") for h in gut.bericht["hinweise"])
+
+
+def test_csv_text_wird_keine_formel(tmp_path):
+    """GT50: ein Text, den eine Tabellenkalkulation als Formel ausfuehren wuerde, steht in der CSV mit Hochkomma."""
+    d = pd.DataFrame({"schicht": ["=HYPERLINK(\"http://x\")", "@x", "Sand", "-3,5", "+cmd"], "z": [-1.0, 2, 3, 4, 5]})
+    c = nz.csv_sicher(d)
+    assert c["schicht"].tolist() == ["'=HYPERLINK(\"http://x\")", "'@x", "Sand", "-3,5", "'+cmd"]
+    assert c["z"].equals(d["z"]) and d["schicht"].iloc[1] == "@x"

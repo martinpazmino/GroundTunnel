@@ -25,10 +25,11 @@ from .laengsschnitt_flaechen import Flaechenschnitt, farbe_von
 from . import modell as md
 from . import normalisieren as nz
 from . import projekt as pj
+from . import stuetzdruck as stz
 from . import zuordnung as zo
 from .arbeitsplatz import Arbeitsplatz
 from . import einlesen as el
-from .einlesen import Rohtabelle, Spalte
+from .einlesen import Rohtabelle, Spalte, sha256_bytes
 
 DATEIEN = {
     "ringtabelle.parquet": "application/vnd.apache.parquet", "ringtabelle.csv": "text/csv; charset=utf-8",
@@ -316,6 +317,15 @@ def paket_themen_uebernehmen(ap: Arbeitsplatz, pruefung: dict) -> dict:
     if ohne_koordinaten:
         out["hinweise"].append(f"Koordinaten des Pakets in {paket_crs}, das Projekt in {projekt_crs}: Rechts- und "
                                "Hochwert nicht übernommen (Lage aus Lageplan oder Längsschnitt)")
+    ohne_crs = ""
+    if not paket_crs or not projekt_crs:                       # nicht vergleichbar: uebernommen, aber nicht still (GT50)
+        fehlt = " und ".join(["das Paket"] * (not paket_crs) + ["das Projekt"] * (not projekt_crs))
+        ohne_crs = (f"Koordinatensystem nicht verglichen ({fehlt} nennt keines): Rechts- und Hochwert ungeprüft "
+                    "übernommen")
+    grenzwerte = {k: h["zensiert"] for k, h in (herkunft.get("sondierungen") or {}).items() if h.get("zensiert")}
+    if grenzwerte:
+        out["hinweise"].append(f"{sum(grenzwerte.values())} Schlagzahlen sind Untergrenzen (im Gutachten z. B. „>50“), keine "
+                               f"Messwerte: {', '.join(f'{k} ({n})' for k, n in sorted(grenzwerte.items()))}")
     for f in manifest.get("files", []):
         thema = f.get("thema")
         if thema not in PAKET_THEMEN:
@@ -333,6 +343,9 @@ def paket_themen_uebernehmen(ap: Arbeitsplatz, pruefung: dict) -> dict:
             if kennung in ungeprueft:
                 _markieren(e, i, "ungeprueft", "bohrung_id", "in Ground Model nicht geprüft")
         e.bericht["quelle_paket"] = quelle
+        if ohne_crs and "rechtswert" in e.daten.columns and e.daten["rechtswert"].notna().any():
+            out["hinweise"].append(ohne_crs)
+            ohne_crs = ""
         ap.ergebnis_speichern(thema, id, e)
         out["themen"][thema] = {"id": id, "zeilen": e.bericht["zeilen"], "markierungen": e.bericht.get("markierungen", {})}
     # erst jetzt die frueheren Pakete weg (scheitert die Uebernahme, bleibt das alte); eine Eingabe gleichen Inhalts
@@ -383,10 +396,11 @@ def auswerten(ap: Arbeitsplatz) -> dict:
     o.mkdir(parents=True, exist_ok=True)
     for name, df in (("ringtabelle", a.ringe), ("fenster", a.fenster)):
         df.to_parquet(o / f"{name}.parquet", index=False)
-        df.to_csv(o / f"{name}.csv", index=False, encoding="utf-8")
-    a.bohrungen.to_csv(o / "bohrungen.csv", index=False, encoding="utf-8")
-    a.sondierungen.to_csv(o / "sondierungen.csv", index=False, encoding="utf-8")
-    bericht = a.bericht | {"woerterbuch": ap.w.kennung, "erstellt": _jetzt(), "projekt_fehlt": fehlend}
+        nz.csv_sicher(df).to_csv(o / f"{name}.csv", index=False, encoding="utf-8")
+    nz.csv_sicher(a.bohrungen).to_csv(o / "bohrungen.csv", index=False, encoding="utf-8")
+    nz.csv_sicher(a.sondierungen).to_csv(o / "sondierungen.csv", index=False, encoding="utf-8")
+    bericht = a.bericht | {"woerterbuch": ap.w.kennung, "erstellt": _jetzt(), "projekt_fehlt": fehlend,
+                           "eingaben": eingaben_stand(ap)}
     koerper, info = md.koerper(a, p, a.bohr, a.sond)
     m = ap.wurzel / "modell"
     m.mkdir(parents=True, exist_ok=True)
@@ -428,6 +442,27 @@ def datei(ap: Arbeitsplatz, name: str) -> Path:
     if not p.is_file():
         raise FileNotFoundError(name)
     return p
+
+
+def eingaben_stand(ap: Arbeitsplatz) -> str:
+    """Kennung dessen, woraus die Auswertung rechnet: uebernommene Eingaben, Flaechen, Stuetzdruck, Projekt,
+    Woerterbuch. Aendert sie sich nach dem Lauf, ist die Auswertung veraltet (GT50)."""
+    teile = [ap.w.kennung, __version__]
+    for t in ap.w.themen:
+        if t.ist_tabelle and not t.ist_ergebnis:
+            teile += [f"{t.id}/{id}/{sha256_bytes(p.read_bytes())}" for id, _, p in ap.ergebnisse(t.id)]
+    for p in [*sorted((ap.wurzel / "eingaben" / "laengsschnitt").glob("*.boden.npz")), stz.pfad(ap.wurzel)]:
+        if p.is_file():
+            teile.append(f"{p.name}/{sha256_bytes(p.read_bytes())}")
+    p = pj.laden(ap.wurzel, ap.w)
+    teile.append(json.dumps([p.werte, p.auswertung], sort_keys=True, default=str))
+    return sha256_bytes("\n".join(teile).encode())
+
+
+def veraltet(ap: Arbeitsplatz) -> bool | None:
+    """Passt die gespeicherte Auswertung noch zu den Eingaben? None ohne Auswertung oder aus einer Zeit ohne Kennung."""
+    b = bericht(ap)
+    return None if not b or not b.get("eingaben") else b["eingaben"] != eingaben_stand(ap)
 
 
 def bericht(ap: Arbeitsplatz) -> dict | None:

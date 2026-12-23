@@ -480,6 +480,7 @@ function auswertungBlock() {
       el("li", { text: `Fenster: ${Object.entries(b.fenster).map(([w, f]) => `${w} m ${f.referenz}/${f.gesamt}`).join(" · ")}` }),
       b.sondierungen ? el("li", { text: `Sondierungen: ${b.sondierungen}, davon ${b.sondierungen_an_der_ortsbrust} mit Werten an der Ortsbrust (Kontext in Ring und Fenster, nie Referenz)` }) : null,
       el("li", { text: `Gerechnet ${b.erstellt.replace("T", " ").replace("Z", " UTC")} · ${b.woerterbuch}` })));
+    if (r.veraltet) inhalt.append(el("p", { klasse: "hinweis", text: "⚑ Eingaben oder Projekt sind seit diesem Lauf geändert: die Zahlen hier sind veraltet, bitte neu rechnen" }));
     for (const h of b.hinweise) inhalt.append(el("p", { klasse: "hinweis", text: "⚑ " + h }));
     if (b.projekt_fehlt && b.projekt_fehlt.length) inhalt.append(el("p", { klasse: "hinweis", text: "⚑ Im Projekt fehlen: " + b.projekt_fehlt.join(", ") }));
     const d = r.dateien;

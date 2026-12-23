@@ -337,3 +337,55 @@ def test_skripte_mit_version(client):
         v = hashlib.sha256((WEB / name).read_bytes()).hexdigest()[:10]
         assert f'/static/{name}?v={v}"' in r.text
         assert client.get(f"/static/{name}?v={v}").headers["cache-control"] == "no-cache"
+
+
+def test_schreiben_nur_von_der_eigenen_seite(client):
+    """GT50: eine fremde Seite im selben Browser darf nichts veraendern; die eigene, curl und Lesen gehen."""
+    fremd = {"Sec-Fetch-Site": "cross-site"}
+    assert client.put("/api/projekt", json={"werte": {}, "auswertung": {}}, headers=fremd).status_code == 403
+    assert client.put("/api/projekt", json={"werte": {}, "auswertung": {}}, headers={"Sec-Fetch-Site": "same-site"}).status_code == 403
+    assert client.put("/api/projekt", json={"werte": {}, "auswertung": {}}, headers={"Sec-Fetch-Site": "same-origin"}).status_code == 200
+    assert client.put("/api/projekt", json={"werte": {}, "auswertung": {}}).status_code == 200
+    assert client.get("/api/stand", headers=fremd).status_code == 200
+
+
+def test_zu_grosse_datei_wird_vor_dem_lesen_abgelehnt(client, monkeypatch):
+    monkeypatch.setenv("GROUNDTUNNEL_MAX_MB", "1")
+    assert _hoch(client, "ringbau", "a.csv", b"x" * (6 * 1024 * 1024)).status_code == 413
+
+
+def test_defekte_projektdatei_ist_kein_serverfehler(client, tmp_path):
+    """GT50: eine unlesbare projekt.json wird genannt, und Speichern hebt sie auf statt sie zu ueberschreiben."""
+    p = tmp_path / "arbeit" / "projekt.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("{kaputt", encoding="utf-8")
+    r = client.get("/api/stand")
+    assert r.status_code == 422 and "projekt.json" in r.text
+    assert client.put("/api/projekt", json={"werte": {}, "auswertung": {}}).status_code == 200
+    assert (p.parent / "projekt.json.defekt").read_text(encoding="utf-8") == "{kaputt"
+
+
+def test_beschaedigtes_zip_und_manifest_sind_kein_serverfehler(client):
+    import io
+    import zipfile
+    puffer = io.BytesIO()
+    with zipfile.ZipFile(puffer, "w") as z:
+        z.writestr("ground-package.json", "ä".encode("latin-1") * 200)
+    roh = puffer.getvalue()
+    r = client.post("/api/baugrundmodell", files={"datei": ("a.zip", roh)})
+    assert r.status_code == 200 and r.json()["gueltig"] is False
+    kaputt = roh[:60] + b"Z" * 20 + roh[80:]
+    assert client.post("/api/baugrundmodell", files={"datei": ("b.zip", kaputt)}).status_code == 400
+
+
+def test_auswertung_nach_geaendertem_projekt_ist_veraltet(client, p00_werte=None):
+    """GT50: aendern sich Eingaben oder Projekt nach dem Lauf, nennt der Stand die Auswertung veraltet."""
+    werte = {"ausbruchdurchmesser": 5.0, "ringbreite": 1.5, "ring_anzahl": 20, "vortrieb_station_start": 1000.0}
+    client.put("/api/projekt", json={"werte": werte, "auswertung": {}})
+    assert client.post("/api/auswertung").status_code == 200, client.post("/api/auswertung").text
+    assert client.get("/api/stand").json()["auswertung"]["veraltet"] is False
+    client.put("/api/projekt", json={"werte": werte, "auswertung": {}})
+    assert client.get("/api/stand").json()["auswertung"]["veraltet"] is False          # gleich gespeichert
+    client.put("/api/projekt", json={"werte": werte | {"ringbreite": 1.6}, "auswertung": {}})
+    assert client.get("/api/stand").json()["auswertung"]["veraltet"] is True
+    assert client.get("/api/auswertung").json()["veraltet"] is True

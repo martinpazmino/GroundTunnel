@@ -36,6 +36,8 @@ class Bohrung:
     station_unsicher: float | None = None          # ± m, wenn die Station nur ungefaehr bekannt ist (Beschriftung)
     versatz_sollachse: float | None = None         # Versatz vor der Korrektur auf die gefahrene Achse (GT47)
     koordinaten: tuple[float, float] | None = None # Rechts-, Hochwert
+    ueberlappung: bool = False                     # Schichten ueberlappen sich in der Tiefe (GT50)
+    luecke: bool = False                           # eine Tiefe ohne Schicht
     versatz_gefahren: bool = False                 # Versatz schon zur gefahrenen Achse (vermessene Ringmitten, GT47c)
 
     def zeile(self) -> dict:
@@ -175,6 +177,12 @@ def lesen(kopf: pd.DataFrame | None, profile: pd.DataFrame | None, achse: Achse)
                 if bis <= von:
                     b.hinweise.append(f"Schicht {von:g}–{bis:g} m: bis nicht unter von")
                     continue
+                if b.schichten and von < oben_t - 0.005:
+                    b.ueberlappung = True
+                    b.hinweise.append(f"Schichten überlappen sich zwischen {von:g} und {min(oben_t, bis):g} m")
+                elif b.schichten and von > oben_t + 0.005:
+                    b.luecke = True
+                    b.hinweise.append(f"Lücke in den Schichten zwischen {oben_t:g} und {von:g} m")
                 name = next((str(z[c]).strip() for c in ("homogenbereich", "schicht_bezeichnung", "bodenklasse")
                              if c in g.columns and pd.notna(z.get(c)) and str(z[c]).strip()), "unbenannt")
                 klasse = str(z["bodenklasse"]) if "bodenklasse" in g.columns and pd.notna(z.get("bodenklasse")) else ""
@@ -183,7 +191,7 @@ def lesen(kopf: pd.DataFrame | None, profile: pd.DataFrame | None, achse: Achse)
                     b.schichten[-1] = (name, alt[1], b.gok - bis, alt[3] or klasse)
                 else:
                     b.schichten.append((name, b.gok - von, b.gok - bis, klasse))
-                oben_t = bis
+                oben_t = max(oben_t, bis)
     return sorted(bohrungen.values(), key=lambda b: (b.station is None, b.station or 0.0, b.id))
 
 

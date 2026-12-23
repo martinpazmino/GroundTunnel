@@ -35,6 +35,7 @@ function themaZustand(t) {
   const liste = zustand.stand[t.id] || [];
   if (t.id === "modell" || t.ist_ergebnis) {
     const a = zustand.stand.auswertung;
+    if (a && a.veraltet) return ["warn", "veraltet", "Eingaben oder Projekt sind seit dem Lauf geändert: neu rechnen"];
     return [a ? "ok" : "", a ? "✓" : "offen", a ? "gerechnet" : "noch nicht gerechnet"];
   }
   if (t.ist_formular) {
@@ -427,6 +428,9 @@ function ergebnisBlock(b, downloads) {
   }
   const mn = b.hinweise && b.hinweise.ueber_mitternacht;
   if (mn) block.append(el("p", { klasse: "leise", text: `${mn} ${mn === 1 ? "Tätigkeit" : "Tätigkeiten"} über Mitternacht (Ende am Folgetag).` }));
+  for (const [k, n] of Object.entries(b.hinweise || {})) {
+    if (k.startsWith("punkt_als_tausender:")) block.append(el("p", { klasse: "hinweis", text: `⚑ ${k.split(":")[1]}: ${n} Werte wie 1.234 neben Werten mit Dezimalkomma. Gelesen als 1,234; ist 1234 gemeint, in der Datei berichtigen.` }));
+  }
   if (b.nicht_uebernommen.length) block.append(el("p", { klasse: "leise", text: "Nicht übernommen: " + b.nicht_uebernommen.map((s) => s.kopf).join(", ") }));
   if (downloads) block.append(el("div", { klasse: "leiste" },
     el("a", { klasse: "knopf", href: downloads.parquet, text: "Parquet" }), el("a", { klasse: "knopf zweit", href: downloads.csv, text: "CSV" }),
@@ -582,6 +586,13 @@ async function uebergabeAbholen(pkg) {
   try {
     const url = new URL(pkg, location.href);
     if (!/^https?:$/.test(url.protocol)) throw new Error("Adresse des Pakets ist kein http(s)");
+    // Eine fremde Adresse in einem Link soll nicht unbemerkt ein Paket ins Projekt legen (GT50)
+    const bekannt = [location.hostname, "localhost", "127.0.0.1", new URL(zustand.info.groundmodel, location.href).hostname];
+    if (!bekannt.includes(url.hostname) && !confirm(`Baugrundmodell von ${url.host} übernehmen? Das ist nicht die eingestellte Adresse von GroundModel.`)) {
+      history.replaceState(null, "", location.pathname + "#baugrundmodell");
+      $("uebergabe").hidden = true;
+      return;
+    }
     const holen = async (u) => {
       const r = await fetch(u, { credentials: "omit" });
       if (!r.ok) throw new Error(`${u.pathname.split("/").pop()}: HTTP ${r.status}${r.status === 404 ? " (Adresse abgelaufen? Sie gilt eine Stunde)" : ""}`);

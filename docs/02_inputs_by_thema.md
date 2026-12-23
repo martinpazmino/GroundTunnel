@@ -161,6 +161,9 @@ Otherwise every row is taken over:
   `ausserhalb:` where the range excludes it) and would pull every median.
 - **Across midnight**: a shift `22:00 – 06:00` with times of day only gets the next day for its end; counted as the
   hint `ueber_mitternacht` in the report, not marked.
+- **Station** (GT50): a value written `0+800,00` is in metres whatever unit the header names; `-0+050` is −50 m. A point
+  followed by three digits (`1.234`) in a column that otherwise has decimal commas is read as 1.234 and named in the
+  report (`punkt_als_tausender:<Größe>`), because it may mean 1234.
 - **Output**: `<id>.parquet` (typed: float, Int64, datetime, string), `<id>.csv` (UTF-8, `.` as decimal point) and
   `<id>.bericht.json` (profile `groundtunnel-eingabe/0.1`): file and sha256, dictionary, Thema, sheet and rows,
   mapping with unit and factor, columns not taken over, rows read / taken over / empty / marked, marks per kind and

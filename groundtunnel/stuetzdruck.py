@@ -95,6 +95,9 @@ def speichern(wurzel: Path, angaben: dict) -> Path:
     return p
 
 
+AUSREISSER_BAR = 0.3                               # so weit liegen zwei Sensoren an der Firste nie auseinander
+
+
 def _spalte(pos: str) -> str:
     return f"stuetzdruck[{pos}]" if pos else "stuetzdruck"
 
@@ -130,6 +133,16 @@ def firste(tbm: pd.DataFrame, angaben: dict, radius: float) -> tuple[pd.DataFram
         streuung = (werte.max(axis=1) - werte.min(axis=1)).dropna()
         median = float(streuung.median()) if len(streuung) else float("nan")
         bericht |= {"streuung_median": round(median, 4), "toleranz_dichte": round(toleranz, 4)}
+        # Faellt ein Sensor zeitweise aus, zieht er den Mittelwert; der Median der Streuung merkt es nicht (GT50)
+        weit = streuung[streuung > max(AUSREISSER_BAR, 3 * toleranz)]
+        bericht["ausreisser"] = int(len(weit))
+        if len(weit) and not (np.isfinite(median) and median > toleranz):
+            w = werte.loc[weit.index]
+            schuld = w.sub(w.median(axis=1), axis=0).abs().idxmax(axis=1).mode() if len(neu) > 2 else []
+            hinweise.append(f"Stützdruck an der Firste: in {len(weit)} Datensätzen weichen die Sensoren über "
+                            f"{max(AUSREISSER_BAR, 3 * toleranz):.2f} bar voneinander ab" + (
+                                f", meist {_spalte(schuld.iloc[0].split('[')[1][:-1])}" if len(schuld) else "")
+                            + ": ein ausgefallener Sensor verschiebt den Mittelwert")
         if np.isfinite(median) and median > toleranz:
             hinweise.append(f"Stützdruck an der Firste: Sensoren weichen im Median um {median:.3f} bar voneinander ab, "
                             f"mehr als der Fehler der Dichte erklärt ({toleranz:.3f} bar): Dichte oder Sensorhöhen "

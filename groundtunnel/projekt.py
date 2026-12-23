@@ -194,8 +194,13 @@ def laden(wurzel: Path | str, w: Woerterbuch) -> Projekt:
     pfad = Path(wurzel) / DATEI
     if not pfad.is_file():
         return Projekt()
-    d = json.loads(pfad.read_text(encoding="utf-8"))
-    p = pruefen(d.get("werte", {}), d.get("auswertung", {}), w)
+    try:
+        d = json.loads(pfad.read_text(encoding="utf-8"))
+        werte, auswertung = d.get("werte", {}), d.get("auswertung", {})
+    except (ValueError, AttributeError) as e:
+        raise ProjektFehler([f"{DATEI} ist nicht lesbar ({pfad}): {e}. Neu speichern hebt die Datei als "
+                             f"{DATEI}.defekt auf"]) from e
+    p = pruefen(werte, auswertung, w)
     p.geaendert = d.get("geaendert")
     return p
 
@@ -203,6 +208,10 @@ def laden(wurzel: Path | str, w: Woerterbuch) -> Projekt:
 def speichern(wurzel: Path | str, p: Projekt, w: Woerterbuch) -> Path:
     pfad = Path(wurzel) / DATEI
     pfad.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        laden(wurzel, w)
+    except ProjektFehler:                                       # nicht lesbar: aufheben, nicht ueberschreiben (GT50)
+        os.replace(pfad, pfad.with_name(DATEI + ".defekt"))
     p.geaendert = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     tmp = pfad.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(p.als_dict(w), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

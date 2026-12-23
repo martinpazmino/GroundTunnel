@@ -8,6 +8,7 @@ oder ruecklaeufig. Nichts wird geloescht; nur ganz leere Zeilen werden gezaehlt 
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -17,7 +18,7 @@ import pandas as pd
 
 from . import zeit, zuordnung as zo
 from .einlesen import Rohtabelle
-from .werte import (datum_lesen, ganzzahl_lesen, ist_leer, kategorie_lesen, station_lesen, text_lesen, uhrzeit_lesen,
+from .werte import (datum_lesen, ganzzahl_lesen, ist_kilometrierung, ist_leer, punkt_als_tausender, kategorie_lesen, station_lesen, text_lesen, uhrzeit_lesen,
                     zahl_lesen, zeit_lesen)
 from .woerterbuch import Groesse, Woerterbuch
 
@@ -67,7 +68,8 @@ def _wert(g: Groesse, z: zo.Zuordnung, v: object, tag, w: Woerterbuch) -> tuple[
         zahl, b = (station_lesen if g.id in zo.STATIONEN else zahl_lesen)(v)
         if zahl is None:
             return None, b and f"{b}:{z.ziel}={_roh(v)}"
-        zahl *= w.faktor(g, z.einheit or g.einheit)
+        if not (g.id in zo.STATIONEN and ist_kilometrierung(v)):
+            zahl *= w.faktor(g, z.einheit or g.einheit)
         if g.bereich and not g.bereich[0] <= zahl <= g.bereich[1]:
             return zahl, f"ausserhalb:{z.ziel}"
         return zahl, None
@@ -133,6 +135,10 @@ def anwenden(tabelle: Rohtabelle, thema: str, zuordnungen: list[zo.Zuordnung], w
         zeilen.append(satz)
     _reihenfolge(thema, zeilen)
     daten = _rahmen(zeilen, zuordnungen, w)
+    for z in zuordnungen:
+        if w.groesse(z.groesse).typ == "zahl" and (k := punkt_als_tausender(
+                [r[z.spalte] for r in tabelle.zeilen if z.spalte < len(r)])):
+            hinweise[f"punkt_als_tausender:{z.ziel}"] = k
     bericht = _bericht(tabelle, thema, zuordnungen, w, zeilen, leer, hinweise, daten, erstellt)
     return Ergebnis(thema, daten, bericht)
 
@@ -238,6 +244,19 @@ def _bericht(tabelle: Rohtabelle, thema: str, zuordnungen: list[zo.Zuordnung], w
     } | ({"zeit": zeit.qualitaet(df["zeit"])} if w.thema(thema).zeitbasis == "datensatz" and "zeit" in df else {})
 
 
+_FORMEL = re.compile(r"^\s*(?:[=@]|[+-](?!\s*[\d.,]+\s*$))")
+
+
+def csv_sicher(d: pd.DataFrame) -> pd.DataFrame:
+    """Kopie fuer die CSV zum Ansehen: ein Text, den eine Tabellenkalkulation als Formel ausfuehren wuerde (= @ + -),
+    bekommt ein Hochkomma davor (GT50). Zahlen, auch als Text, und die Parquet-Dateien bleiben unveraendert."""
+    out = d.copy()
+    for c in out.columns:
+        if not pd.api.types.is_numeric_dtype(out[c]) and not pd.api.types.is_datetime64_any_dtype(out[c]):
+            out[c] = out[c].map(lambda v: "'" + v if isinstance(v, str) and _FORMEL.match(v) and len(v) > 1 else v)
+    return out
+
+
 def schreiben(e: Ergebnis, ordner: Path | str, stamm: str) -> dict[str, Path]:
     """Parquet (fuer Ground ML), CSV (zum Ansehen) und Bericht (JSON) in den Ordner."""
     o = Path(ordner)
@@ -248,7 +267,7 @@ def schreiben(e: Ergebnis, ordner: Path | str, stamm: str) -> dict[str, Path]:
     for c in csv.columns:
         if csv[c].dtype == object:
             csv[c] = csv[c].map(lambda v: v.isoformat() if hasattr(v, "isoformat") else v)
-    csv.to_csv(pfade["csv"], index=False, encoding="utf-8")
+    csv_sicher(csv).to_csv(pfade["csv"], index=False, encoding="utf-8")
     pfade["bericht"].write_text(json.dumps(e.bericht, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return pfade
 

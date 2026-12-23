@@ -203,3 +203,14 @@ def test_zuordnung_nimmt_die_naechste_gleiche_schicht():
     rechts = [("Ton", 9.0, 5.0, ""), ("Sand", 5.0, 0.0, "")]
     assert bh.schichten_zuordnen(links, rechts) == [(0, None), (1, 0), (2, 1)]
     assert bh.schichten_zuordnen(rechts, links) == [(None, 0), (0, 1), (1, 2)]
+
+
+def test_luecke_und_ueberlappung_der_schichten(achse):
+    """GT50: Schichten, die sich ueberlappen, zaehlen die Ortsbrust doppelt; eine Luecke laesst einen Teil unbekannt."""
+    kopf = pd.DataFrame({"bohrung_id": ["A", "B", "C"], "station": [10.0, 20.0, 30.0], "gok_hoehe": [100.0] * 3})
+    profile = pd.DataFrame({"bohrung_id": ["A", "A", "B", "B", "C", "C"], "tiefe_von": [0, 10, 0, 8, 0, 10],
+                            "tiefe_bis": [10, 40, 10, 40, 8, 40], "schicht_bezeichnung": ["Sand", "Ton"] * 3})
+    a, b, c = bh.lesen(kopf, profile, achse)
+    assert not a.luecke and not a.ueberlappung
+    assert b.ueberlappung and any("überlappen" in h for h in b.hinweise)
+    assert c.luecke and any("Lücke" in h for h in c.hinweise)

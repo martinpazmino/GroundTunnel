@@ -13,6 +13,7 @@ import io
 import json
 import os
 import re
+import tempfile
 import urllib.parse
 import zipfile
 from pathlib import Path
@@ -21,6 +22,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
 from . import __version__
 from . import ablauf
@@ -29,6 +31,7 @@ from . import beispiel as bsp
 from . import einlesen as el
 from . import laengsschnitt_pdf as lp
 from . import projekt as pj
+from . import projektdatei as pd_
 from . import normalisieren as nz
 from . import paket_ml
 from . import zuordnung as zo
@@ -127,8 +130,9 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
                 return JSONResponse({"detail": "Schreiben ist nur von der Seite von GroundTunnel erlaubt"}, status_code=403)
             laenge = request.headers.get("content-length", "")
             if laenge.isdigit() and int(laenge) > 4 * max_bytes() + 1024 * 1024:
+                weg = "; ohne diese Grenze: python -m groundtunnel projekt-oeffnen" if request.url.path == "/api/projektdatei" else ""
                 return JSONResponse({"detail": f"Anfrage zu groß (Datei bis {max_bytes() // (1024 * 1024)} MB, "
-                                               "GROUNDTUNNEL_MAX_MB)"}, status_code=413)
+                                               f"GROUNDTUNNEL_MAX_MB){weg}"}, status_code=413)
         antwort = await call_next(request)
         # Seite und Skripte jedes Mal pruefen (ETag): nach einem Update zeigt der Browser sonst die alte Seite
         if request.url.path == "/" or request.url.path.startswith("/static/"):
@@ -268,6 +272,39 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
             return JSONResponse({"befunde": e.befunde}, status_code=422)
         pj.speichern(ap.wurzel, p, w)
         return JSONResponse(projekt_antwort())
+
+    # --- Projektdatei (GT53) ----------------------------------------------------------------------------------
+    @app.get("/api/projektdatei")
+    def projektdatei_uebersicht() -> dict:
+        return pd_.uebersicht(ap)
+
+    @app.get("/api/projektdatei/zip")
+    def projektdatei_sichern() -> FileResponse:
+        """Das ganze Projekt als eine Datei; sie entsteht neben den Daten, nicht im Speicher, und wird danach entfernt."""
+        griff, name = tempfile.mkstemp(prefix="groundtunnel-", suffix=".zip")
+        os.close(griff)
+        weg = BackgroundTask(Path(name).unlink, missing_ok=True)
+        try:
+            pd_.sichern(ap, Path(name))
+        except pd_.ProjektdateiFehler as e:
+            Path(name).unlink(missing_ok=True)
+            raise _fehler(e, 409) from e
+        except BaseException:
+            Path(name).unlink(missing_ok=True)
+            raise
+        return FileResponse(name, media_type="application/zip", filename=pd_.dateiname(ap), background=weg)
+
+    @app.post("/api/projektdatei")
+    def projektdatei_oeffnen(datei: UploadFile = File(...)) -> JSONResponse:
+        """Eine Projektdatei in diesen Arbeitsordner oeffnen, wenn er kein Projekt haelt (409); 422 mit den Befunden."""
+        if not pd_.uebersicht(ap)["frei"]:
+            raise _fehler("Dieser Arbeitsordner hält schon ein Projekt; es wird nicht überschrieben. In einen neuen Ordner öffnen: "
+                          "python -m groundtunnel projekt-oeffnen <datei> --arbeit <neuer ordner>, dann "
+                          "python -m groundtunnel server --arbeit <neuer ordner>", 409)
+        try:
+            return JSONResponse(pd_.oeffnen(datei.file, ap.wurzel, w))
+        except pd_.ProjektdateiFehler as e:
+            return JSONResponse({"befunde": e.befunde}, status_code=422)
 
     # --- Laengsschnitt aus PDF --------------------------------------------------------------------------------
     def pdf_pruefen(id: str, thema: str = "laengsschnitt") -> None:

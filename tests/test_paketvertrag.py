@@ -33,6 +33,7 @@ FAELLE = [
     ("Erbe im Netz", {"inherits": [{"manifest": "HTTP://x/m.json", "sha256": SHA}]}, None),
     ("Erbe ausserhalb", {"inherits": [{"manifest": "../draussen.json", "sha256": SHA}]}, "unsicherer Pfad"),
     ("Erbe mit Backslash", {"inherits": [{"manifest": "..\\draussen.json", "sha256": SHA}]}, "unsicherer Pfad"),
+    ("Erbe mit fremdem Schema", {"inherits": [{"manifest": "x://../../draussen.json", "sha256": SHA}]}, "unsicherer Pfad"),
     ("Erbe verfaelscht", {"inherits": [{"manifest": "erbe/m.json", "sha256": "0" * 64}]}, "sha256"),
 ]
 

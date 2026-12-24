@@ -19,7 +19,7 @@ The Bachelorarbeit covers Ground Tunnel + Ground ML (GroundTwin as outlook).
 - `docs/06_project_section_and_model.md`: Projekt und TBM, Längsschnitt (table and vectorised PDF), axis and ring
   positions, straightened IFC 4.3 model, P00.
 - `docs/07_ring_table_and_windows.md`: Ringtabelle, boreholes, face-area weighting, borehole windows (thesis D3–D4).
-- `docs/05_decisions.md`: decisions GT1–GT52.
+- `docs/05_decisions.md`: decisions GT1–GT53.
 - `docs/08_example_drive.md`: the Beispielvortrieb, the main example of the whole family (`groundtunnel/beispiel.py`, `beispiel/groundmodel/`, `werkzeuge/beispiel_kette.py`).
 
 ## Working rules

@@ -27,6 +27,10 @@
     set value with its reference height, else the planned operating pressure `soll` of the band) and
     `stuetzdruck_haltung[soll|median]` (share of boring records more than the tolerance, default 0.1 bar, off the set
     value or off the ring median).
+- **Project file** (GT53, [docs/02 §8a](docs/02_inputs_by_thema.md)): *Projekt sichern* writes the whole project as one
+  file, *Projekt öffnen* checks every file (sha256) and opens it in a folder without a project, never over another one;
+  also `projekt-sichern` and `projekt-oeffnen` on the command line. The file holds all project data. An inherited path
+  with an unknown address scheme is now checked like any other path.
 - **3D-Modell: the values of a clicked body stand in the viewer** (GT52, [docs/06 §4](docs/06_project_section_and_model.md)), in a
   panel on the right with names and units, no longer below the window; the selection is outlined, the Bohrungen have clickable
   names, and turning the model no longer selects.

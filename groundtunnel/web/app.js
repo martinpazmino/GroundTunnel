@@ -192,7 +192,53 @@ function beispielAngebot() {
     el("span", { text: `Den ${b.name} der Ground Family ansehen: dieselben Bohrungen in GroundModel, der Vortrieb hier, gelernt in GroundML (synthetisch).` }),
     el("span", { klasse: "fueller" }),
     el("button", { klasse: "knopf klein", type: "button", text: "Beispielvortrieb laden", onclick: beispielLaden }),
+    projektOeffnenKnopf("knopf zweit klein"),
     el("button", { klasse: "knopf zweit klein", type: "button", text: "✕", "aria-label": "Schließen", onclick: () => { $("uebergabe").hidden = true; } })]);
+}
+
+// ---- Projektdatei (GT53, docs/02 §8a): das ganze Projekt als eine Datei sichern und oeffnen ---------------------
+function projektOeffnenKnopf(klasse) {
+  const eingabe = el("input", { type: "file", accept: ".zip", hidden: true, onchange: () => eingabe.files[0] && projektOeffnen(eingabe.files[0]) });
+  return el("span", {}, el("button", { klasse, type: "button", text: "Projekt öffnen …", onclick: () => eingabe.click() }), eingabe);
+}
+
+function projektdateiBlock() {
+  const block = el("div", { klasse: "block", id: "projektdatei" }, el("h3", { text: "Projektdatei" }));
+  api("/api/projektdatei").then((u) => {
+    const mb = (n) => (n < 1e5 ? "unter 0,1" : (n / 1e6).toLocaleString("de-DE", { maximumFractionDigits: 1 }));
+    block.append(el("p", { text: "Das ganze Projekt in einer Datei: zum Sichern oder um es auf einem anderen Rechner genau so zu öffnen. Beim Öffnen wird jede Datei mit ihrer Prüfsumme verglichen." }));
+    if (u.frei) block.append(el("div", { klasse: "leiste" }, projektOeffnenKnopf("knopf")), el("p", { klasse: "leise", text: "Dieser Arbeitsordner hat noch kein Projekt." }));
+    else {
+      block.append(el("div", { klasse: "leiste" }, el("a", { klasse: "knopf", href: "/api/projektdatei/zip", download: "", text: "Projekt sichern" }),
+        el("span", { klasse: "leise", text: `${zahlFmt(u.dateien)} Dateien, ${mb(u.bytes)} MB vor dem Packen` })),
+        el("p", { klasse: "hinweis", text: "⚑ Die Datei enthält alle Projektdaten, auch die hochgeladenen Originale. Nur dorthin geben, wo diese Daten sein dürfen." }));
+      if (u.nicht_dabei.length) block.append(el("p", { klasse: "leise", text: `Nicht dabei, weil es nicht zum Projekt gehört: ${u.nicht_dabei.join(", ")}` }));
+      block.append(el("details", {}, el("summary", { text: "Ein anderes Projekt öffnen" }),
+        el("p", { klasse: "leise", text: "Hier liegt schon ein Projekt, und es wird nie überschrieben. Eine Projektdatei kommt deshalb in einen neuen Ordner:" }),
+        el("pre", { klasse: "befehl", text: "python -m groundtunnel projekt-oeffnen <datei> --arbeit <neuer ordner>\npython -m groundtunnel server --arbeit <neuer ordner>" })));
+    }
+  }).catch((e) => block.append(el("p", { klasse: "fehler-text", text: e.message })));
+  return block;
+}
+
+async function projektOeffnen(datei) {
+  band([el("span", { klasse: "kreisel" }), el("span", { text: `${datei.name} wird geprüft …` })]);
+  const zu = el("button", { klasse: "knopf zweit klein", type: "button", text: "✕", "aria-label": "Schließen", onclick: () => { $("uebergabe").hidden = true; } });
+  try {
+    const fd = new FormData();
+    fd.append("datei", datei);
+    const r = await api("/api/projektdatei", { method: "POST", body: fd });
+    zustand.info = await api("/api/info");
+    await standLaden();
+    route();
+    band([el("strong", { klasse: "ok-text", text: `✓ ${r.projekt || "Projekt"} geöffnet` }),
+      el("span", { text: `${zahlFmt(r.dateien)} Dateien unverändert, gesichert am ${new Date(r.gesichert).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}` }),
+      ...r.hinweise.map((h) => el("span", { klasse: "hinweis", text: "⚑ " + h })), el("span", { klasse: "fueller" }), zu]);
+  } catch (e) {
+    const b = e.befunde || [e.message];
+    band([el("strong", { text: "✗ Nicht geöffnet, der Arbeitsordner ist unverändert: " }),
+      el("span", { text: b.slice(0, 3).join("; ") + (b.length > 3 ? ` und ${b.length - 3} weitere Befunde` : "") }), el("span", { klasse: "fueller" }), zu], true);
+  }
 }
 
 // ---- Thema -------------------------------------------------------------------------------------------------
@@ -213,7 +259,7 @@ function themaZeigen() {
       t.ist_tabelle ? el("span", { klasse: "chip" }, el("b", { text: "Größen: " }), String(groessenDes(t.id).length)) : null));
   main.append(kopf);
   if (t.ist_formular) {
-    kopf.append(projektBlock(), groessenBlock(t));
+    kopf.append(projektBlock(), projektdateiBlock(), groessenBlock(t));
   } else if (t.ist_ergebnis) {
     kopf.append(t.id === "ringtabelle" ? auswertungBlock() : fensterBlock(), groessenBlock(t));
   } else if (t.ist_tabelle) {
@@ -650,6 +696,7 @@ async function start() {
     $("quellcode").href = info.quellcode;
     await standLaden();
     window.addEventListener("hashchange", route);
+    $("menue-projektdatei").addEventListener("click", (ev) => { ev.currentTarget.closest("details").removeAttribute("open"); setTimeout(() => { const b = $("projektdatei"); if (b) b.scrollIntoView({ block: "center" }); }, 400); });
     route();
     const suche = new URLSearchParams(location.search);
     const pkg = suche.get("pkg");

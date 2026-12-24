@@ -316,8 +316,14 @@ Every body is a closed triangle mesh (`IfcTriangulatedFaceSet`, each edge once i
 volume; the layer volumes add up exactly to width × ∫ (Gelände − model base) dS; the file is valid
 (`ifcopenshell.validate`) and in **METRE** (`tests/test_modell.py`). The page shows the same geometry
 (`modell/vorschau.json`) with three.js (MIT, vendored in `groundtunnel/web/vendor/`, no CDN, GT10): layers cut open
-(front half away) so that the rings show, rings coloured by the layer at the face, vertical exaggeration 1–20×, a
-click shows the properties.
+(front half away) so that the rings show, rings coloured by the layer at the face, vertical exaggeration 1–20×.
+
+**Selecting** (GT52): a click outlines the body and opens its values in a panel **inside the viewer**, on the right as in
+GroundModel. The viewer is as high as the window allows, so nothing has to be scrolled. The values stand in groups
+(Boden, Referenz, Lage, Maschine, Messung, Daten) with the name and unit of the Data Dictionary; a value without a label
+stands under *Weitere*, never missing. A Bohrung shows its whole column; its name stands over the model and can be
+clicked, because the columns are thinner than a pixel when the whole drive is in view. *Heranholen* moves the camera,
+*‹ Ring ›* goes along the drive, *Ganze Trasse* goes back. Dragging turns the model and selects nothing; Esc closes.
 
 ### 4.1 Export set and Fragments (.frag)
 

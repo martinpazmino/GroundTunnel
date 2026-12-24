@@ -1,5 +1,7 @@
 """Gestrecktes Modell (docs/06 §4): geschlossene Koerper, Volumen, gueltiges IFC 4.3 in Metern."""
 import json
+import re
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -42,3 +44,24 @@ def test_p00_ifc(p00):
     log = ifcopenshell.validate.json_logger()
     ifcopenshell.validate.validate(f, log)
     assert log.statements == []
+
+
+def test_jede_eigenschaft_hat_auf_der_seite_eine_bezeichnung(p00):
+    """GT52: das Feld im Viewer nennt jede Eigenschaft mit Namen und Einheit. Ein neuer Schluessel ohne Bezeichnung steht
+    dort unter „Weitere“ mit seinem Rohnamen und faellt hier auf."""
+    js = (Path(md.__file__).parent / "web" / "ansichten.js").read_text(encoding="utf-8")
+    tabelle = js[js.index("const EIGENSCHAFT = {"):js.index("const GRUPPEN")]
+    bekannt = set(re.findall(r"(\w+): \[\"", tabelle))
+    groessen = {g["id"] for g in json.loads((Path(md.__file__).parents[1] / "dictionary" / "ground-dict.json").read_text(encoding="utf-8"))["groessen"]}
+    v = json.loads((p00.wurzel / "modell" / "vorschau.json").read_text(encoding="utf-8"))
+    offen = {(k["art"], e) for k in v["koerper"] for e in k["eigenschaften"]
+             if e not in bekannt and e not in {"Ring", "Sondierung"} and not e.startswith("Anteil_")
+             and not (e.endswith("_median") and e[:-7] in groessen)}
+    # Kennwerte der Sondierungen (q_c, f_s, R_f, N10) tragen ihren Namen schon im Schluessel
+    assert {(a, e) for a, e in offen if not re.search(r"_Ortsbrust_(Median|IQR)$", e)} == set()
+
+
+def test_eigenschaften_stehen_im_viewer(p00):
+    """GT52: das Feld haengt im Viewer; ein Block darunter lag ausserhalb des Fensters."""
+    js = (Path(md.__file__).parent / "web" / "ansichten.js").read_text(encoding="utf-8")
+    assert re.search(r"leinwand\.append\([^;]*\bfeld\)", js) and "viewer-info" not in js

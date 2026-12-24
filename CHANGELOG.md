@@ -31,6 +31,8 @@
   file, *Projekt öffnen* checks every file (sha256) and opens it in a folder without a project, never over another one;
   also `projekt-sichern` and `projekt-oeffnen` on the command line. The file holds all project data. An inherited path
   with an unknown address scheme is now checked like any other path.
+- **Chain check** ([docs/08](docs/08_example_drive.md)): `werkzeuge/kette_pruefen.py` passes the example drive through
+  the present code of the three apps and names what gets lost or no longer matches the stored examples.
 - **3D-Modell: the values of a clicked body stand in the viewer** (GT52, [docs/06 §4](docs/06_project_section_and_model.md)), in a
   panel on the right with names and units, no longer below the window; the selection is outlined, the Bohrungen have clickable
   names, and turning the model no longer selects.

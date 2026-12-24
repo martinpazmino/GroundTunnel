@@ -687,7 +687,7 @@ document.addEventListener("click", (ev) => {
 
 async function start() {
   try {
-    const [info, wb] = await Promise.all([api("/api/info"), api("/api/woerterbuch")]);
+    const [info, wb] = await Promise.all([api("/api/info"), api("/api/woerterbuch"), kartenLaden()]);
     zustand.wb = wb;
     zustand.info = info;
     $("wb").textContent = `${wb.version}`;

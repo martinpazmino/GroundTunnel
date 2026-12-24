@@ -220,6 +220,7 @@ Every route (the test `test_jede_route_steht_in_docs_02` keeps this table comple
 | `GET /api/projektdatei/zip` | the whole project as one file; 409 when there is no project |
 | `POST /api/projektdatei` | open a project file (form field `datei`) in a workspace without a project; 409 when it holds one, 422 with `befunde` |
 | `GET /api/woerterbuch` | Themen and Größen with units, ranges, values |
+| `GET /api/karten` | explanation cards and glossary with their sources ([03 §6](03_data_dictionary.md)) |
 | `GET /api/stand` | per Thema the files with state, rows, range, marks; the packages of the Baugrundmodell |
 | `POST /api/thema/{thema}/datei` | upload (form field `datei`); answers with the preview and proposal |
 | `GET /api/thema/{thema}/datei/{id}/vorschau` | preview again, optionally `?blatt=&kopfzeile=` |

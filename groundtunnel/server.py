@@ -29,6 +29,7 @@ from . import ablauf
 from . import auswertung as aw
 from . import beispiel as bsp
 from . import einlesen as el
+from . import karten
 from . import laengsschnitt_pdf as lp
 from . import projekt as pj
 from . import projektdatei as pd_
@@ -227,6 +228,11 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
                           "werte": list(g.werte), "beschreibung": g.beschreibung, "klasse": g.klasse,
                           "klasse_thema": g.klasse_thema, "rolle": g.rolle, "soll_ist": g.soll_ist} for g in w.groessen()],
         }
+
+    @app.get("/api/karten")
+    def erklaerungen() -> dict:
+        """Erklaerungen zu Werten und Schritten mit Quelle und Stand, dazu das Glossar (docs/03 §6)."""
+        return karten.standard()
 
     @app.get("/api/stand")
     def stand() -> dict:

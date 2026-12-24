@@ -305,3 +305,35 @@ aliases that are unambiguous (rule 4), the Themen, its class and its role.
 | 0.11.0 | 2026-12-21 | After the thesis midterm (GT47): `ausschluss_ohne_versatz` (bohrungsfenster: the exclusions without the offset limit, so an offset study needs no new evaluation); `interpolation_einheit`, `interpolation_bohrungen`, `interpolation_abstand` (bohrungsfenster: the layer at the face linearly interpolated between the two neighbouring boreholes without this one, the planner's interpolation as an independent baseline); `stuetzdruck_abweichung` (ringtabelle, bohrungsfenster: crown pressure minus the set value at the crown) and `stuetzdruck_haltung[soll|median]` (ringtabelle: share of records more than the tolerance off the set value or off the ring median); `stuetzdruck_band` gets the instance `soll` (planned operating pressure) ([07 §4, §6d](07_ring_table_and_windows.md)) |
 
 Propose a change in a pull request; the check and the tests must pass.
+
+## 6. Explanation cards and glossary
+
+`dictionary/ground-cards.json` (format `ground-cards/0.1`, check [`karten.py`](../groundtunnel/karten.py)) explains the
+values, settings and steps of GroundTunnel and GroundML (GT54). It stands beside the dictionary, not in it: a new text
+changes no dictionary version, no package and no result.
+
+| Part of a card | Content |
+|---|---|
+| `titel`, `groessen` | name; the Größen of the dictionary it explains (empty for a step such as the Bohrungsfenster) |
+| `bedeutung` | what the value says, in plain words |
+| `rechnung` | how the app computes it, with its limits |
+| `vorsicht` | what it does not say, and what else moves it |
+| `quellen` | each with `werk` (key in the list of works), `stelle` (printed page, equation or section), `wofuer` (the one statement it supports) and `stand` |
+| `implementierung` | the code it describes, `module:name`; a test looks it up |
+
+**State of a source** (`stand`), always shown on the page:
+
+| `stand` | Meaning |
+|---|---|
+| `seite_bestaetigt` | a person compared the statement with the page of the original; needs `bestaetigt_am` (date) |
+| `seite_offen` | the page is given, no person has confirmed it yet |
+| `nur_kurzfassung` | only the abstract was read |
+| `eigene_festlegung` | a choice of this project, no literature (`werk` is `null`, `stelle` names the document that records it) |
+
+No program sets `seite_bestaetigt`: a person opens the original, enters the state and the date in this file and copies
+the file to GroundML. `glossar` holds the terms, some with the card that says more. Texts carry no internal
+identifiers (decisions, hypotheses). A value offered under *Ringwerte* without a card, or a source without place and
+state, fails the test.
+
+On the page the **?** beside a value or step opens its card; the menu entry *Erklärungen und Begriffe* lists all of
+them with a search. `web/karten.js` and `web/karten.css` are the same files in GroundML.

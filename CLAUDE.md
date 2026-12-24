@@ -19,7 +19,7 @@ The Bachelorarbeit covers Ground Tunnel + Ground ML (GroundTwin as outlook).
 - `docs/06_project_section_and_model.md`: Projekt und TBM, Längsschnitt (table and vectorised PDF), axis and ring
   positions, straightened IFC 4.3 model, P00.
 - `docs/07_ring_table_and_windows.md`: Ringtabelle, boreholes, face-area weighting, borehole windows (thesis D3–D4).
-- `docs/05_decisions.md`: decisions GT1–GT53.
+- `docs/05_decisions.md`: decisions GT1–GT54.
 - `docs/08_example_drive.md`: the Beispielvortrieb, the main example of the whole family (`groundtunnel/beispiel.py`, `beispiel/groundmodel/`, `werkzeuge/beispiel_kette.py`).
 
 ## Working rules
@@ -61,6 +61,7 @@ The Bachelorarbeit covers Ground Tunnel + Ground ML (GroundTwin as outlook).
   `ablauf.py` (workspace: PDF takeover, `auswerten`), `p00.py` + `demo.py` (synthetic drive; `python -m groundtunnel
   demo --arbeit <dir> --rechnen`). Main example: `python -m groundtunnel server --beispiel` (GT27, docs/08). Web: `web/app.js` (five steps in the header like GroundModel, Themen of the step
   in the side panel, family switch, `?pkg=` handoff), `web/ansichten.js` (Projekt, PDF, Auswertung, 3D-Modell),
+  `web/karten.js` and `web/karten.css` (explanations from `dictionary/ground-cards.json`, `karten.py`, GT54; same files in GroundML),
   `web/stil.css` (the dark colours of the Ground Family), three.js vendored in `web/vendor/` (no CDN, GT10).
 - Ground Model package (GT23, docs/04 §4, 02 §9): `?pkg=<manifest>` → the page fetches the files →
   `POST /api/baugrundmodell/dateien` → `ablauf.paket_themen_uebernehmen` (tables as inputs without mapping,

@@ -1,0 +1,771 @@
+{
+  "format": "ground-cards/0.1",
+  "version": "0.1",
+  "beschreibung": "Erklärungen zu Werten, Einstellungen und Schritten von GroundTunnel und GroundML, mit Quelle und Stand der Quelle. Gehört GroundTunnel; GroundML liest eine byte-gleiche Kopie. Ändert keine Berechnung.",
+  "staende": {
+    "seite_bestaetigt": "Seite am Original von einer Person bestätigt",
+    "seite_offen": "Seite noch nicht von einer Person bestätigt",
+    "nur_kurzfassung": "nur die Kurzfassung gelesen",
+    "eigene_festlegung": "eigene Festlegung, keine Literatur"
+  },
+  "quellen": {
+    "angelopoulos-2022": {
+      "titel": "Angelopoulos, A. N.; Bates, S. (2022): A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification. arXiv 2107.07511, Fassung 6",
+      "doi": "10.48550/arXiv.2107.07511"
+    },
+    "apoji-2026": {
+      "titel": "Apoji, D.; Yamauchi, S.; Fujita, Y.; Soga, K. (2026): Understanding TBM tunneling processes through data: Knowledge-based feature taxonomy and control-monitoring framework. In: Eberhardt u. a. (Hrsg.), Connecting Communities Through Underground Infrastructure, 1609–1618",
+      "doi": "10.1201/9781042001064-201"
+    },
+    "daub-2025": {
+      "titel": "DAUB – Deutscher Ausschuss für unterirdisches Bauen: Recommendations for the Selection of Tunnel Boring Machines, Januar 2022, überarbeitet August 2025"
+    },
+    "donges-2016": {
+      "titel": "Donges, J. F. u. a. (2016): Event coincidence analysis for quantifying statistical interrelationships between event time series. European Physical Journal Special Topics 225, 471–487; Seiten nach arXiv 1508.03534",
+      "doi": "10.1140/epjst/e2015-50233-y"
+    },
+    "elkelesh-2025": {
+      "titel": "El-Kelesh, A.; Shehata, A.; Elkasaby, E. (2025): Impact of Ground Conditions on Penetration Rate of Slurry TBM in Soft Ground Tunneling. Vorabdruck, Research Square",
+      "doi": "10.21203/rs.3.rs-7892290/v1"
+    },
+    "gunduz-2026": {
+      "titel": "Gunduz, M.; Naji, K. K.; Mohamed, A.; Khan, O. (2026): Exploratory data analysis and interpretable machine learning for anomaly detection in EPB tunnel boring machine operations. Frontiers in Built Environment 12",
+      "doi": "10.3389/fbuil.2026.1844340"
+    },
+    "hastie-2009": {
+      "titel": "Hastie, T.; Tibshirani, R.; Friedman, J. (2009): The Elements of Statistical Learning, 2. Auflage. Springer",
+      "doi": "10.1007/978-0-387-84858-7"
+    },
+    "li-2022": {
+      "titel": "Li, X.; Yang, Y.; Li, X.; Liu, H. (2022): Criteria for Cutting Head Clogging Occurrence during Slurry Shield Tunneling. Applied Sciences 12, 1001",
+      "doi": "10.3390/app12031001"
+    },
+    "meyer-2021": {
+      "titel": "Meyer, H.; Pebesma, E. (2021): Predicting into unknown space? Estimating the area of applicability of spatial prediction models. Methods in Ecology and Evolution 12, 1620–1633; Seiten nach arXiv 2005.07939, Fassung 1",
+      "doi": "10.1111/2041-210X.13650"
+    },
+    "roberts-2017": {
+      "titel": "Roberts, D. R. u. a. (2017): Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. Ecography 40, 913–929",
+      "doi": "10.1111/ecog.02881"
+    },
+    "romano-2019": {
+      "titel": "Romano, Y.; Patterson, E.; Candès, E. J. (2019): Conformalized Quantile Regression. arXiv 1905.03222, Fassung 1",
+      "doi": "10.48550/arXiv.1905.03222"
+    },
+    "sarna-2025": {
+      "titel": "Sarna, S.; Gutierrez, M. (2025): Detecting soil mixing, grain size distribution, and clogging potential of tunnel excavation face by classification-regression algorithms using EPBM operational data. Underground Space 20, 311–354",
+      "doi": "10.1016/j.undsp.2024.06.007"
+    },
+    "yan-2023": {
+      "titel": "Yan, T.; Shen, S.-L.; Zhou, A. (2023): Identification of geological characteristics from construction parameters during shield tunnelling. Acta Geotechnica 18, 535–551",
+      "doi": "10.1007/s11440-022-01590-w"
+    }
+  },
+  "karten": [
+    {
+      "id": "vortriebsgeschwindigkeit",
+      "titel": "Vortriebsgeschwindigkeit",
+      "groessen": [
+        "vortriebsgeschwindigkeit"
+      ],
+      "bedeutung": "Wie schnell die Maschine beim Bohren vorankommt, in mm/min.",
+      "rechnung": "Wert aus dem Logger, nur Datensätze im Vortrieb. Je Ring steht der Median der Datensätze im Vortrieb, daneben ihre Streuung (IQR).",
+      "vorsicht": "Sie wird am Steuerstand geregelt: Pressendruck und Drehzahl werden so gestellt, dass eine Zielgeschwindigkeit erreicht wird. Ein niedriger Wert kann also Boden, Vorgabe, Störung oder ein verklebtes Schneidrad sein. GroundML nimmt sie deshalb nicht als Standardmerkmal.",
+      "quellen": [
+        {
+          "werk": "apoji-2026",
+          "stelle": "S. 1613–1614, Tabelle 2",
+          "wofuer": "Bediener stellen Pressendruck und Drehzahl, um eine Zielgeschwindigkeit zu erreichen",
+          "stand": "seite_offen"
+        },
+        {
+          "werk": "li-2022",
+          "stelle": "S. 6",
+          "wofuer": "Vortrieb fällt bei verklebtem Schneidrad von 25 auf 5 mm/min (Suspensionsschild)",
+          "stand": "seite_offen"
+        }
+      ],
+      "implementierung": [
+        "groundtunnel.auswertung:auswerten"
+      ]
+    },
+    {
+      "id": "schneidraddrehzahl",
+      "titel": "Schneidraddrehzahl",
+      "groessen": [
+        "schneidraddrehzahl",
+        "drehzahl_abgeleitet"
+      ],
+      "bedeutung": "Umdrehungen des Schneidrads je Minute.",
+      "rechnung": "Wert aus dem Logger; fehlt er, aus Vortriebsgeschwindigkeit und Penetration: n = v / p. Je Ring steht der Median der Datensätze im Vortrieb, daneben ihre Streuung (IQR).",
+      "vorsicht": "Eine Stellgröße der Bedienung, keine Antwort des Bodens. Ändert sie sich, ändern sich andere Werte mit: GroundML prüft beim Erwartungsband, ob eine Stufe der Drehzahl eine Abweichung erklärt.",
+      "quellen": [
+        {
+          "werk": "apoji-2026",
+          "stelle": "S. 1614, Tabelle 2",
+          "wofuer": "Drehzahl als Eingabe der Bedienung",
+          "stand": "seite_offen"
+        }
+      ],
+      "implementierung": [
+        "groundtunnel.auswertung:kennzahlen"
+      ]
+    },
+    {
+      "id": "penetration",
+      "titel": "Penetration",
+      "groessen": [
+        "penetration",
+        "penetration_abgeleitet"
+      ],
+      "bedeutung": "Weg der Maschine je Umdrehung des Schneidrads, in mm/U: wie tief das Werkzeug bei einer Umdrehung schneidet.",
+      "rechnung": "Wert aus dem Logger; fehlt er, je Datensatz p = v / n. Je Ring steht der Median der Datensätze im Vortrieb, daneben ihre Streuung (IQR).",
+      "vorsicht": "Penetration, Vortriebsgeschwindigkeit und Drehzahl hängen über v = p · n fest zusammen: wer zwei kennt, kennt die dritte. Alle drei zusammen sind keine drei unabhängigen Hinweise auf den Boden.",
+      "quellen": [
+        {
+          "werk": "yan-2023",
+          "stelle": "S. 539, Gl. 13",
+          "wofuer": "Penetration = Vortriebsgeschwindigkeit / Drehzahl",
+          "stand": "seite_offen"
+        },
+        {
+          "werk": "gunduz-2026",
+          "stelle": "S. 11",
+          "wofuer": "v = p · n an Messdaten nachgerechnet, Korrelation 1,000",
+          "stand": "seite_offen"
+        }
+      ],
+      "implementierung": [
+        "groundtunnel.auswertung:kennzahlen"
+      ]
+    },
+    {
+      "id": "tpi",
+      "titel": "Drehmoment je Penetration (TPI)",
+      "groessen": [
+        "tpi"
+      ],
+      "bedeutung": "Wie viel Drehmoment das Schneidrad für jeden Millimeter Penetration braucht, in kNm/(mm/U). Höher heißt: der Boden setzt dem Drehen mehr entgegen.",
+      "rechnung": "TPI = T / p je Datensatz, nur bei p ≥ 1 mm/U; danach der Median je Ring.",
+      "vorsicht": "Das gemessene Drehmoment enthält auch Reibung und Verklebung, nicht nur das Lösen des Bodens. Bei fester Fläche der Ortsbrust sind TPI und die spezifische Energie der Rotation proportional: die beiden tragen dieselbe Information und bestätigen einander nicht.",
+      "quellen": [
+        {
+          "werk": "yan-2023",
+          "stelle": "S. 539, Gl. 13",
+          "wofuer": "TPI = T / PR",
+          "stand": "seite_offen"
+        },
+        {
+          "werk": "li-2022",
+          "stelle": "S. 6",
+          "wofuer": "Drehmoment steigt bei verklebtem Schneidrad über 3500 kNm (Suspensionsschild)",
+          "stand": "seite_offen"
+        },
+        {
+          "werk": null,
+          "stelle": "GroundTunnel, docs/07 §1",
+          "wofuer": "Grenze p ≥ 1 mm/U: keine Division durch fast null",
+          "stand": "eigene_festlegung"
+        }
+      ],
+      "implementierung": [
+        "groundtunnel.auswertung:kennzahlen"
+      ]
+    },
+    {
+      "id": "fpi",
+      "titel": "Vorschubkraft je Penetration (FPI)",
+      "groessen": [
+        "fpi"
+      ],
+      "bedeutung": "Wie viel Vorschubkraft die Maschine für jeden Millimeter Penetration braucht, in kN/(mm/U).",
+      "rechnung": "FPI = F / p je Datensatz, nur bei p ≥ 1 mm/U; danach der Median je Ring.",
+      "vorsicht": "F ist die gesamte Vorschubkraft. Darin stecken die Reibung am Schildmantel und die Kraft gegen den Stützdruck; beide wachsen mit Tiefe und Stützdruck, auch wenn der Boden gleich bleibt. Vergleiche nur innerhalb eines Vortriebs.",
+      "quellen": [
+        {
+          "werk": "yan-2023",
+          "stelle": "S. 539, Gl. 13",
+          "wofuer": "FPI = F / PR",
+          "stand": "seite_offen"
+        },
+        {
+          "werk": null,
+          "stelle": "GroundTunnel, docs/07 §1",
+          "wofuer": "keine Korrektur um Mantelreibung und Stützdruck",
+          "stand": "eigene_festlegung"
+        }
+      ],
+      "implementierung": [
+        "groundtunnel.auswertung:kennzahlen"
+      ]
+    },
+    {
+      "id": "se_rot",
+      "titel": "Spezifische Energie (Rotation)",
+      "groessen": [
+        "se_rot"
+      ],
+      "bedeutung": "Energie, die das Drehen des Schneidrads je Kubikmeter gelösten Bodens verbraucht, in MJ/m³.",
+      "rechnung": "SE_rot = 2π · T / (A · p) je Datensatz, mit A = Fläche der Ortsbrust aus dem Bohrdurchmesser, nur bei p ≥ 1 mm/U; danach der Median je Ring.",
+      "vorsicht": "Der Anteil der Vorschubkraft (F / A) aus der vollständigen Formel ist weggelassen. Werte aus Arbeiten mit der vollständigen Formel sind deshalb nicht direkt vergleichbar. Bei fester Fläche ist SE_rot proportional zum TPI.",
+      "quellen": [
+        {
+          "werk": "yan-2023",
+          "stelle": "S. 539, Gl. 14",
+          "wofuer": "SE = F/A + 2π · T · n / (A · v), nach Teale (1965)",
+          "stand": "seite_offen"
+        },
+        {
+          "werk": "gunduz-2026",
+          "stelle": "S. 11",
+          "wofuer": "dieselbe Formel; Warnung vor Kennzahlen, die die Zielgröße schon enthalten",
+          "stand": "seite_offen"
+        },
+        {
+          "werk": null,
+          "stelle": "GroundTunnel, docs/07 §1",
+          "wofuer": "nur der Anteil der Rotation",
+          "stand": "eigene_festlegung"
+        }
+      ],
+      "implementierung": [
+        "groundtunnel.auswertung:kennzahlen"
+      ]
+    },
+    {
+      "id": "stuetzdruck",
+      "titel": "Stützdruck",
+      "groessen": [
+        "stuetzdruck",
+        "stuetzdruck_firste"
+      ],
+      "bedeutung": "Druck in der Abbaukammer, der die Ortsbrust stützt, in bar.",
+      "rechnung": "Wert der Sensoren aus dem Logger. Auf die Firste umgerechnet: p_Firste = p_Sensor − ρ · g · (R − h_Sensor), mit der Dichte und den Sensorhöhen aus den Projektangaben. Je Ring steht der Median der Datensätze im Vortrieb, daneben ihre Streuung (IQR).",
+      "vorsicht": "Der Stützdruck wird vor dem Vortrieb berechnet und eingestellt. Er enthält also, was die Planung über den Boden schon wusste. Ein Modell, das ihn nutzt, erkennt vielleicht die Planung und nicht den Boden: GroundML zeigt darum das Ergebnis auch ohne Stützdruck.",
+      "quellen": [
+        {
+          "werk": "daub-2025",
+          "stelle": "S. 17",
+          "wofuer": "erforderlicher und größter Stützdruck werden vor dem Vortrieb für die ganze Strecke berechnet (Suspensionsschild)",
+          "stand": "seite_offen"
+        },
+        {
+          "werk": null,
+          "stelle": "GroundTunnel, docs/07 §6d",
+          "wofuer": "hydrostatische Umrechnung auf die Firste",
+          "stand": "eigene_festlegung"
+        }
+      ],
+      "implementierung": [
+        "groundtunnel.stuetzdruck:firste"
+      ]
+    },
+    {
+      "id": "ortsbrust",
+      "titel": "Boden an der Ortsbrust",
+      "groessen": [
+        "ortsbrust_anteil",
+        "ortsbrust_einheit"
+      ],
+      "bedeutung": "Welche Schichten die Maschine an der kreisförmigen Ortsbrust anschneidet und mit welchem Flächenanteil.",
+      "rechnung": "Flächenanteil jeder Schicht am Kreis. Eine Schicht mit mindestens 75 % der Fläche gibt dem Ring ihren Namen, sonst heißt er »gemischt«.",
+      "vorsicht": "Nur an einer Bohrung ist der Boden beobachtet. Dazwischen ist er aus dem Längsschnitt abgelesen, also eine Prognose. Die Grenze 75 % ist gewählt, nicht gemessen; der Übergang selbst ist fließend.",
+      "quellen": [
+        {
+          "werk": "elkelesh-2025",
+          "stelle": "S. 10–11 des Vorabdrucks, Gl. 1–2",
+          "wofuer": "Mittel über die Schichten, gewichtet mit ihrer Fläche am Schneidrad",
+          "stand": "seite_offen"
+        },
+        {
+          "werk": "sarna-2025",
+          "stelle": "S. 319",
+          "wofuer": "gemischte Ortsbrust: jede Bodenart mit mindestens 25 %",
+          "stand": "seite_offen"
+        },
+        {
+          "werk": null,
+          "stelle": "GroundTunnel, docs/07 §3",
+          "wofuer": "Schwelle 75 %",
+          "stand": "eigene_festlegung"
+        }
+      ],
+      "implementierung": [
+        "groundtunnel.auswertung:auswerten"
+      ]
+    },
+    {
+      "id": "bohrungsfenster",
+      "titel": "Bohrungsfenster",
+      "groessen": [],
+      "bedeutung": "Die Ringe kurz vor und hinter einer Bohrung. Dort ist der Boden am besten bekannt, deshalb lernt GroundML nur an ihnen.",
+      "rechnung": "Hauptfenster ±5 m um die Station der Bohrung, zur Kontrolle ±2 m und ±10 m. Gültig ab 3 gültigen Ringen, bei höchstens 25 m seitlichem Versatz, ohne Anlaufphase, ohne prognostizierte Schichtgrenze im Fenster und nur, wenn die Bohrung die Ortsbrust erreicht. Kennwerte sind Median und IQR der Ring-Mediane.",
+      "vorsicht": "Eine Bohrung ist ein Punkt neben der Achse, kein Blick auf die Ortsbrust: mit dem Versatz wächst die Unsicherheit. Ein Vortrieb hat wenige Fenster, darum sind alle Ergebnisse von GroundML unsicher.",
+      "quellen": [
+        {
+          "werk": null,
+          "stelle": "GroundTunnel, docs/07 §4",
+          "wofuer": "Breite, Mindestzahl der Ringe, Versatz und Ausschlussgründe; im Projekt einstellbar",
+          "stand": "eigene_festlegung"
+        }
+      ],
+      "implementierung": [
+        "groundtunnel.auswertung:auswerten",
+        "groundml.tabellen:HALBBREITE"
+      ]
+    },
+    {
+      "id": "lobo",
+      "titel": "Eine Bohrung zurückhalten",
+      "groessen": [],
+      "bedeutung": "Prüft, ob das Modell den Boden an einer Stelle erkennt, die es nie gesehen hat.",
+      "rechnung": "Alle Fenster einer Bohrung werden zurückgehalten, das Modell lernt an den übrigen und sagt die zurückgehaltene Bohrung voraus. Das wiederholt sich für jede Bohrung.",
+      "vorsicht": "Nachbarringe ähneln sich. Teilt man Ringe zufällig in Lernen und Test, sieht das Ergebnis zu gut aus. Mit wenigen Bohrungen schwankt auch dieses Ergebnis stark: immer das Intervall mitlesen.",
+      "quellen": [
+        {
+          "werk": "roberts-2017",
+          "stelle": "Kurzfassung, S. 913",
+          "wofuer": "Daten mit räumlicher Struktur in Blöcken prüfen, nicht zufällig",
+          "stand": "nur_kurzfassung"
+        },
+        {
+          "werk": "gunduz-2026",
+          "stelle": "S. 11",
+          "wofuer": "derselbe Datensatz: R² 0,872 mit zufälliger Teilung, im Mittel 0,312 über fünf Teile",
+          "stand": "seite_offen"
+        }
+      ],
+      "implementierung": [
+        "groundml.bewertung:lobo"
+      ]
+    },
+    {
+      "id": "huerden",
+      "titel": "Hürden",
+      "groessen": [],
+      "bedeutung": "Einfache Vorhersagen ohne Maschinendaten. Nur ein Modell, das sie übertrifft, hat aus den Maschinendaten etwas gelernt.",
+      "rechnung": "Drei Hürden, jede ohne die geprüfte Bohrung: die häufigste Klasse, der Längsschnitt und die lineare Interpolation zwischen den Nachbarbohrungen.",
+      "vorsicht": "Der gezeichnete Längsschnitt kennt die geprüfte Bohrung meist schon. Er steht nur zum Vergleich da und ist keine faire Hürde.",
+      "quellen": [
+        {
+          "werk": null,
+          "stelle": "GroundML, docs/02 §3",
+          "wofuer": "Auswahl der drei Hürden",
+          "stand": "eigene_festlegung"
+        }
+      ],
+      "implementierung": [
+        "groundml.bewertung:bewerten"
+      ]
+    },
+    {
+      "id": "balanced_accuracy",
+      "titel": "Balanced accuracy und Wahl des Modells",
+      "groessen": [],
+      "bedeutung": "Wie oft das Modell richtig liegt, wobei jede Klasse gleich viel zählt. 1 ist fehlerfrei; bei zwei Klassen ist 0,5 so gut wie Raten.",
+      "rechnung": "Mittel der Trefferquoten je Klasse. Das 95-%-Intervall entsteht durch wiederholtes Ziehen ganzer Bohrungen. Gewählt wird das einfachste Modell, das höchstens einen Standardfehler unter dem besten liegt.",
+      "vorsicht": "Eine Klasse an einer einzigen Bohrung lässt sich so nicht prüfen. Überlappen die Intervalle zweier Modelle stark, ist keines belegt besser.",
+      "quellen": [
+        {
+          "werk": "hastie-2009",
+          "stelle": "Abschnitt 7.10.1, S. 244",
+          "wofuer": "Ein-Standardfehler-Regel",
+          "stand": "seite_offen"
+        },
+        {
+          "werk": null,
+          "stelle": "GroundML, docs/02 §3",
+          "wofuer": "Intervall über Bohrungen statt über Ringe",
+          "stand": "eigene_festlegung"
+        }
+      ],
+      "implementierung": [
+        "groundml.bewertung:waehlen"
+      ]
+    },
+    {
+      "id": "konforme_menge",
+      "titel": "Konforme Menge",
+      "groessen": [],
+      "bedeutung": "Alle Klassen, die für einen Ring noch in Frage kommen. Eine Klasse heißt: eindeutig. Mehrere heißen: das Modell kann sie nicht trennen.",
+      "rechnung": "Eine Klasse bleibt in der Menge, wenn ihre Wahrscheinlichkeit nicht unter der Schwelle liegt, die sich an den zurückgehaltenen Bohrungen ergibt. Eingestellt ist eine Abdeckung von 80 %.",
+      "vorsicht": "Die 80 % gelten im Mittel und nur, wenn neue Ringe den Fenstern gleichen. Entlang eines Vortriebs ist das nicht gesichert. Die gemessene Abdeckung steht daneben; bei einem Fenster je Bohrung prüft sie aber fast nur die Rechnung, nicht das Modell.",
+      "quellen": [
+        {
+          "werk": "angelopoulos-2022",
+          "stelle": "S. 6, Theorem 1",
+          "wofuer": "Abdeckung 1 − α bei gleich verteilten Daten",
+          "stand": "seite_offen"
+        },
+        {
+          "werk": "angelopoulos-2022",
+          "stelle": "S. 20, Abschnitt 4.5",
+          "wofuer": "die Aussage verliert ihre Gültigkeit, wenn sich die Daten verschieben",
+          "stand": "seite_offen"
+        },
+        {
+          "werk": null,
+          "stelle": "GroundML, docs/02 §4",
+          "wofuer": "Abdeckung 80 %",
+          "stand": "eigene_festlegung"
+        }
+      ],
+      "implementierung": [
+        "groundml.vertrauen:mengen",
+        "groundml.vertrauen:schwelle"
+      ]
+    },
+    {
+      "id": "anwendbarkeit",
+      "titel": "Bereich der Anwendbarkeit",
+      "groessen": [],
+      "bedeutung": "Sagt, ob ein Ring den Fenstern ähnelt, an denen das Modell gelernt hat. Außerhalb ist die Vorhersage nicht geprüft.",
+      "rechnung": "Abstand der Merkmale des Rings zum nächsten Lernfenster, gewichtet nach der Wichtigkeit der Merkmale und geteilt durch den mittleren Abstand der Fenster. Grenze ist das 95-%-Quantil dieses Werts, wenn man jedes Fenster mit den anderen Bohrungen vergleicht.",
+      "vorsicht": "Innerhalb heißt nicht richtig, nur vergleichbar. Ein Boden, den keine Bohrung angetroffen hat, kann der Maschine trotzdem ähnlich vorkommen.",
+      "quellen": [
+        {
+          "werk": "meyer-2021",
+          "stelle": "arXiv S. 4 und 6",
+          "wofuer": "Unähnlichkeitsmaß und Grenze am 95-%-Quantil; hier vereinfacht",
+          "stand": "seite_offen"
+        }
+      ],
+      "implementierung": [
+        "groundml.vertrauen:anwendbarkeit"
+      ]
+    },
+    {
+      "id": "erwartungsband",
+      "titel": "Erwartungsband",
+      "groessen": [],
+      "bedeutung": "Der Bereich, in dem ein Maschinenwert in einem bestimmten Boden üblicherweise liegt.",
+      "rechnung": "Je Klasse der Bereich zwischen dem 10. und dem 90. Perzentil der Ringe in den Bohrungsfenstern. Danach wird er so weit verbreitert oder verengt, dass er an zurückgehaltenen Bohrungen 80 % der Ringe trifft.",
+      "vorsicht": "Rund 20 % der Ringe liegen auch ohne Besonderheit außerhalb. Ein einzelner Ring außerhalb ist deshalb kein Hinweis; erst mehrere hintereinander werden geprüft.",
+      "quellen": [
+        {
+          "werk": "romano-2019",
+          "stelle": "arXiv S. 4–5, Theorem 1",
+          "wofuer": "ein Quantilband an zurückgehaltenen Daten auf die gewünschte Abdeckung bringen",
+          "stand": "seite_offen"
+        },
+        {
+          "werk": null,
+          "stelle": "GroundML, docs/02 §6",
+          "wofuer": "Perzentile 10 und 90, Verbreiterung je Bohrung",
+          "stand": "eigene_festlegung"
+        }
+      ],
+      "implementierung": [
+        "groundml.band:baender"
+      ]
+    },
+    {
+      "id": "abweichungspruefung",
+      "titel": "Abweichungsprüfung",
+      "groessen": [],
+      "bedeutung": "Fragt, ob Ringe außerhalb des Erwartungsbands etwas über den Boden sagen oder nur über Maschine und Betrieb.",
+      "rechnung": "Drei Fragen nacheinander: Liegen mehr Ringe außerhalb als die 20 %, die das Band ohnehin lässt? Treffen Stillstände, Meldungen und Stufen der Stellgrößen öfter mit Abweichungen zusammen als bei zufällig verschobenen Belegen? Erst dann wird jede Folge ab 3 Ringen einer Ursache zugeordnet, mit ±2 Ringen Spielraum.",
+      "vorsicht": "»Mögliche Geologie« heißt: kein Beleg für eine andere Ursache gefunden. Das ist ein Anlass nachzusehen, kein Nachweis. Fehlen Berichte, bleibt die Ursache offen.",
+      "quellen": [
+        {
+          "werk": "donges-2016",
+          "stelle": "arXiv S. 4–6",
+          "wofuer": "Zusammentreffen von Ereignissen zählen und gegen den Zufall prüfen",
+          "stand": "seite_offen"
+        },
+        {
+          "werk": null,
+          "stelle": "GroundML, docs/02 §6",
+          "wofuer": "Folgen ab 3 Ringen, ±2 Ringe Spielraum, Verschieben entlang des Vortriebs",
+          "stand": "eigene_festlegung"
+        }
+      ],
+      "implementierung": [
+        "groundml.gegenprobe:urteil",
+        "groundml.band:pruefen"
+      ]
+    }
+  ],
+  "glossar": [
+    {
+      "begriff": "Ableitung",
+      "erklaerung": "Ein Wert, den das Programm aus anderen Werten rechnet, statt ihn zu messen."
+    },
+    {
+      "begriff": "Achse",
+      "erklaerung": "Linie, der der Tunnel folgt. Stationen werden entlang der Achse gezählt."
+    },
+    {
+      "begriff": "Anlaufphase",
+      "erklaerung": "Die ersten Ringe eines Vortriebs. Maschine und Mannschaft stellen sich erst ein; diese Ringe zählen nicht als Referenz."
+    },
+    {
+      "begriff": "Anwendbarkeit",
+      "erklaerung": "Ob ein Ring den Daten ähnelt, an denen das Modell gelernt hat.",
+      "karte": "anwendbarkeit"
+    },
+    {
+      "begriff": "Balanced accuracy",
+      "erklaerung": "Mittel der Trefferquoten je Klasse; jede Klasse zählt gleich viel.",
+      "karte": "balanced_accuracy"
+    },
+    {
+      "begriff": "Baseline",
+      "erklaerung": "Einfache Vorhersage ohne Maschinendaten, auch Hürde genannt.",
+      "karte": "huerden"
+    },
+    {
+      "begriff": "Baugrundmodell",
+      "erklaerung": "Räumliches Modell des Bodens aus Bohrungen und Gutachten; in der Ground Family aus GroundModel."
+    },
+    {
+      "begriff": "Beharrung",
+      "erklaerung": "Neigung aufeinanderfolgender Ringe, im selben Zustand zu bleiben."
+    },
+    {
+      "begriff": "Beobachtung",
+      "erklaerung": "Was in einer Bohrung gesehen oder an der Maschine gemessen wurde."
+    },
+    {
+      "begriff": "Bohrung",
+      "erklaerung": "Aufschluss von der Oberfläche; die einzige direkte Beobachtung des Bodens vor dem Vortrieb."
+    },
+    {
+      "begriff": "Bohrungsfenster",
+      "erklaerung": "Die Ringe kurz vor und hinter einer Bohrung.",
+      "karte": "bohrungsfenster"
+    },
+    {
+      "begriff": "Bootstrap",
+      "erklaerung": "Wiederholtes Ziehen aus den eigenen Daten, um die Unsicherheit eines Ergebnisses zu schätzen."
+    },
+    {
+      "begriff": "Cliff's delta",
+      "erklaerung": "Wie klar sich zwei Gruppen trennen: 0 heißt gleich, 1 oder −1 vollständig getrennt."
+    },
+    {
+      "begriff": "Data Dictionary",
+      "erklaerung": "Gemeinsame Liste aller Größen der Ground Family mit Name, Einheit und Rolle."
+    },
+    {
+      "begriff": "Einheit",
+      "erklaerung": "Geotechnische Schicht oder Homogenbereich, die GroundML als Klasse nimmt."
+    },
+    {
+      "begriff": "Endteufe",
+      "erklaerung": "Tiefe, in der eine Bohrung endet. Darunter hat sie nichts gesehen."
+    },
+    {
+      "begriff": "EPB-Schild",
+      "erklaerung": "Erddruckschild: der gelöste Boden selbst stützt die Ortsbrust."
+    },
+    {
+      "begriff": "Erwartungsband",
+      "erklaerung": "Bereich, in dem ein Maschinenwert in einem Boden üblicherweise liegt.",
+      "karte": "erwartungsband"
+    },
+    {
+      "begriff": "Firste",
+      "erklaerung": "Höchster Punkt des Tunnelquerschnitts."
+    },
+    {
+      "begriff": "Fold",
+      "erklaerung": "Ein Teil der Daten, der bei der Prüfung zurückgehalten wird."
+    },
+    {
+      "begriff": "FPI",
+      "erklaerung": "Vorschubkraft je Penetration (field penetration index).",
+      "karte": "fpi"
+    },
+    {
+      "begriff": "Geländeoberkante (GOK)",
+      "erklaerung": "Höhe des Geländes am Ansatzpunkt einer Bohrung."
+    },
+    {
+      "begriff": "Gemischte Ortsbrust",
+      "erklaerung": "Keine Schicht erreicht 75 % der Fläche.",
+      "karte": "ortsbrust"
+    },
+    {
+      "begriff": "Geprüft",
+      "erklaerung": "Eine Person hat die Bohrung in GroundModel mit dem Bericht verglichen und bestätigt."
+    },
+    {
+      "begriff": "Gutachten",
+      "erklaerung": "Geotechnischer Bericht mit Bohrungen, Schnitten und Kennwerten."
+    },
+    {
+      "begriff": "Homogenbereich",
+      "erklaerung": "Abschnitt aus einer oder mehreren Bodenarten mit vergleichbaren Eigenschaften für die Bauarbeiten."
+    },
+    {
+      "begriff": "Hürde",
+      "erklaerung": "Einfache Vorhersage, die ein Modell übertreffen muss.",
+      "karte": "huerden"
+    },
+    {
+      "begriff": "IFC",
+      "erklaerung": "Offenes Austauschformat für Bauwerksmodelle; Version 4.3 kennt auch Baugrund."
+    },
+    {
+      "begriff": "Interpolation",
+      "erklaerung": "Schätzen zwischen zwei bekannten Stellen."
+    },
+    {
+      "begriff": "IQR",
+      "erklaerung": "Interquartilsabstand: Breite der mittleren Hälfte der Werte, ein Maß der Streuung."
+    },
+    {
+      "begriff": "Klasse",
+      "erklaerung": "Die Einheit, die das Modell einem Ring zuordnet."
+    },
+    {
+      "begriff": "Konform",
+      "erklaerung": "So an zurückgehaltenen Daten ausgeglichen, dass eine gewünschte Abdeckung erreicht wird.",
+      "karte": "konforme_menge"
+    },
+    {
+      "begriff": "Längsschnitt",
+      "erklaerung": "Zeichnung der Schichten entlang der Achse. An Bohrungen beobachtet, dazwischen Prognose.",
+      "karte": "ortsbrust"
+    },
+    {
+      "begriff": "LDA",
+      "erklaerung": "Lineare Diskriminanzanalyse: trennt Klassen durch Geraden oder Ebenen, das einfachste Modell in GroundML."
+    },
+    {
+      "begriff": "Leave-one-borehole-out",
+      "erklaerung": "Prüfung, bei der jeweils eine Bohrung zurückgehalten wird; kurz LOBO.",
+      "karte": "lobo"
+    },
+    {
+      "begriff": "Leckage",
+      "erklaerung": "Das Modell bekommt eine Information, die es an einer neuen Stelle nicht hätte. Das Ergebnis sieht dann zu gut aus.",
+      "karte": "lobo"
+    },
+    {
+      "begriff": "Logger",
+      "erklaerung": "Aufzeichnung der Maschinenwerte, meist alle paar Sekunden."
+    },
+    {
+      "begriff": "Median",
+      "erklaerung": "Mittlerer Wert: die Hälfte liegt darunter, die Hälfte darüber. Einzelne Ausreißer ändern ihn kaum."
+    },
+    {
+      "begriff": "Merkmal",
+      "erklaerung": "Spalte, aus der das Modell lernt."
+    },
+    {
+      "begriff": "Ortsbrust",
+      "erklaerung": "Die Fläche, an der die Maschine den Boden löst.",
+      "karte": "ortsbrust"
+    },
+    {
+      "begriff": "PELT",
+      "erklaerung": "Rechenverfahren, das Stellen findet, an denen sich ein Verlauf ändert."
+    },
+    {
+      "begriff": "Penetration",
+      "erklaerung": "Weg der Maschine je Umdrehung des Schneidrads.",
+      "karte": "penetration"
+    },
+    {
+      "begriff": "Permutationswichtigkeit",
+      "erklaerung": "Wie viel schlechter das Modell wird, wenn man die Werte eines Merkmals vertauscht."
+    },
+    {
+      "begriff": "Perzentil",
+      "erklaerung": "Wert, unter dem ein bestimmter Anteil der Daten liegt; P10 heißt 10 %."
+    },
+    {
+      "begriff": "Prognose",
+      "erklaerung": "Aussage über eine Stelle, an der niemand den Boden gesehen hat."
+    },
+    {
+      "begriff": "Random Forest",
+      "erklaerung": "Modell aus vielen Entscheidungsbäumen, deren Stimmen gezählt werden."
+    },
+    {
+      "begriff": "Referenz",
+      "erklaerung": "Fenster, dessen Boden so gut bekannt ist, dass das Modell daran lernen darf.",
+      "karte": "bohrungsfenster"
+    },
+    {
+      "begriff": "Ring",
+      "erklaerung": "Ein Ring Tübbinge; kleinste Einheit der Auswertung."
+    },
+    {
+      "begriff": "Ringtabelle",
+      "erklaerung": "Eine Zeile je Ring mit Maschinenwerten und Boden."
+    },
+    {
+      "begriff": "Schneidrad",
+      "erklaerung": "Drehendes Rad mit Werkzeugen an der Spitze der Maschine, das den Boden löst."
+    },
+    {
+      "begriff": "Sollwert",
+      "erklaerung": "Vorgegebener Wert, im Unterschied zum gemessenen Istwert."
+    },
+    {
+      "begriff": "Sondierung",
+      "erklaerung": "Prüfung mit einer Sonde ohne Bodenprobe, zum Beispiel Drucksondierung. In GroundTunnel Kontext, nie Referenz."
+    },
+    {
+      "begriff": "Spezifische Energie",
+      "erklaerung": "Energie je Kubikmeter gelösten Bodens.",
+      "karte": "se_rot"
+    },
+    {
+      "begriff": "Station",
+      "erklaerung": "Ort entlang der Achse in Metern."
+    },
+    {
+      "begriff": "Stellgröße",
+      "erklaerung": "Wert, den die Bedienung der Maschine einstellt oder regelt.",
+      "karte": "schneidraddrehzahl"
+    },
+    {
+      "begriff": "Stillstand",
+      "erklaerung": "Zeit ohne Vortrieb."
+    },
+    {
+      "begriff": "Stützdruck",
+      "erklaerung": "Druck, der die Ortsbrust stützt.",
+      "karte": "stuetzdruck"
+    },
+    {
+      "begriff": "Suspensionsschild",
+      "erklaerung": "Schild, bei dem eine Flüssigkeit aus Wasser und Bentonit die Ortsbrust stützt."
+    },
+    {
+      "begriff": "TBM",
+      "erklaerung": "Tunnelbohrmaschine."
+    },
+    {
+      "begriff": "TPI",
+      "erklaerung": "Drehmoment je Penetration (torque penetration index).",
+      "karte": "tpi"
+    },
+    {
+      "begriff": "Tübbing",
+      "erklaerung": "Fertigteil aus Beton; mehrere bilden einen Ring der Tunnelschale."
+    },
+    {
+      "begriff": "Übergang",
+      "erklaerung": "Stelle, an der die Einheit des Längsschnitts wechselt."
+    },
+    {
+      "begriff": "Versatz",
+      "erklaerung": "Seitlicher Abstand einer Bohrung zur Achse.",
+      "karte": "bohrungsfenster"
+    },
+    {
+      "begriff": "Vortrieb",
+      "erklaerung": "Das Bohren selbst, ohne Ringbau und Stillstand; auch die ganze Fahrt der Maschine."
+    },
+    {
+      "begriff": "Wechselpunkt",
+      "erklaerung": "Ring, ab dem sich ein Wert anhaltend ändert."
+    }
+  ]
+}

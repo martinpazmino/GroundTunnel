@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GroundTunnel – Vortrieb</title>
 <link rel="stylesheet" href="/static/stil.css">
+<link rel="stylesheet" href="/static/karten.css">
 </head>
 <body>
 <!-- Kopf wie in GroundModel (Ground Family): Marke, fuenf Schritte, Wechsel zwischen den Apps, Menue -->
@@ -17,6 +18,7 @@
     <summary title="Mehr">⋯</summary>
     <div class="menue-inhalt">
       <span class="leise klein" id="info"></span>
+      <button class="menue-eintrag" type="button" id="menue-erklaerungen">Erklärungen und Begriffe</button>
       <a href="#projekt" id="menue-projektdatei">Projekt sichern oder öffnen</a>
       <a id="katalog" href="#">Datenkatalog (CSV)</a>
       <a id="quellcode" href="#" target="_blank" rel="noopener">Quellcode (AGPL-3.0)</a>
@@ -36,6 +38,7 @@
   <span class="leise">Daten bleiben im Arbeitsordner dieses Rechners</span>
 </footer>
 <script type="importmap">{"imports": {"three": "/static/vendor/three.module.min.js"}}</script>
+<script src="/static/karten.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/ansichten.js"></script>
 </body>

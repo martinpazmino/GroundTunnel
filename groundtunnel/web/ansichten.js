@@ -377,6 +377,12 @@ function lageplanBlock() {
 }
 
 // ---- Längsschnitt mit Tunnel, Bohrungen und Fenstern (SVG) -------------------------------------------------
+/** Muster fuer Extrapoliertes, dasselbe Zeichen wie in GroundModel. */
+function schraffur(id) {
+  return svg("pattern", { id, width: 7, height: 7, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" },
+    svg("line", { x1: 0, y1: 0, x2: 0, y2: 7, stroke: "#1b1917", "stroke-width": 1.8, "stroke-opacity": 0.75 }));
+}
+
 function laengsschnittSvg(an) {
   const B = 1000, H = 320, rand = { l: 48, r: 10, o: 10, u: 26 };
   const [s0, s1] = an.station;
@@ -395,6 +401,17 @@ function laengsschnittSvg(an) {
     const unten = st.map((s, i) => [X(s), Y(sch.unten[i])]).filter((_, i) => ok[i]).reverse();
     g.append(svg("polygon", { points: [...oben, ...unten].map((p) => p.join(",")).join(" "), fill: sch.farbe, stroke: "none" },
       svg("title", {}, document.createTextNode(sch.name))));
+  }
+  // unter den Endteufen: schraffiert, nur ueber den gezeichneten Schichten (GT51)
+  if (an.endteufe) {
+    const boden = Y(z0);
+    const punkte = an.s.map((s, i) => `${X(s).toFixed(1)},${Math.min(boden, Y(an.endteufe[i])).toFixed(1)}`);
+    const maske = svg("clipPath", { id: "ls-schichten" }, [...g.querySelectorAll("polygon")].map((p) => svg("polygon", { points: p.getAttribute("points") })));
+    g.append(svg("defs", {}, schraffur("ls-schraffur"), maske),
+      svg("g", { "clip-path": "url(#ls-schichten)", id: "unter-endteufe" },
+        svg("polygon", { points: [...punkte, `${X(s1)},${boden}`, `${X(s0)},${boden}`].join(" "), fill: "url(#ls-schraffur)" },
+          svg("title", {}, document.createTextNode("unter den Endteufen: keine Bohrung reicht so tief"))),
+        svg("polyline", { points: punkte.join(" "), fill: "none", stroke: "#1b1917", "stroke-width": 1.4, "stroke-dasharray": "5 3" })));
   }
   const linie = (werte, attr) => {
     let d = "", an_ = false;
@@ -422,6 +439,8 @@ function laengsschnittSvg(an) {
   return g;
 }
 
+const BODENQUELLE = { prognose: "Prognose aus dem Längsschnitt", interpretation: "zwischen den Bohrungen interpoliert", beobachtung: "in der Bohrung beobachtet" };
+
 function ringDiagramm(an, groesse_) {
   const r = an.ringe;
   const werte = r[groesse_] || [];
@@ -435,10 +454,10 @@ function ringDiagramm(an, groesse_) {
   const Y = (h) => rand.o + ((z1 - h) / (z1 - z0 || 1)) * (H - rand.o - rand.u);
   for (let i = 0; i < werte.length; i++) {
     if (werte[i] === null) continue;
-    const imFenster = r.fenster[i];
-    g.append(svg("circle", { cx: X(r.station[i]), cy: Y(werte[i]), r: imFenster ? 3.6 : 1.8, fill: an.farben[r.einheit[i]] || "#888",
-      stroke: imFenster ? "#1b1917" : "none", "stroke-width": 0.8 },
-      svg("title", {}, document.createTextNode(`Ring ${r.ring[i]} · ${fmt(werte[i], 1)} · ${r.einheit[i] || "–"}${imFenster ? " · " + imFenster : ""}`))));
+    const imFenster = r.fenster[i], beobachtet = r.quelle[i] === "beobachtung", farbe = an.farben[r.einheit[i]] || "#888";
+    g.append(svg("circle", { cx: X(r.station[i]), cy: Y(werte[i]), r: imFenster ? 3.6 : 2, fill: beobachtet ? farbe : "none",
+      stroke: beobachtet ? "currentColor" : farbe, "stroke-width": beobachtet ? 0.8 : 1.3 },
+      svg("title", {}, document.createTextNode(`Ring ${r.ring[i]} · ${fmt(werte[i], 1)} · ${r.einheit[i] || "–"} (${BODENQUELLE[r.quelle[i]] || "–"})${imFenster ? " · " + imFenster : ""}`))));
   }
   for (const v of [z0, (z0 + z1) / 2, z1]) g.append(svg("text", { x: rand.l - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "currentColor" }, document.createTextNode(fmt(v, 0))));
   for (let s = Math.ceil(s0 / 100) * 100; s <= s1; s += 100)
@@ -446,8 +465,9 @@ function ringDiagramm(an, groesse_) {
   return g;
 }
 
-function legende(farben) {
-  return el("div", { klasse: "legende" }, Object.entries(farben).map(([n, f]) => el("span", {}, el("span", { klasse: "farbfeld", style: `background:${f}` }), " ", n)));
+function legende(farben, zusatz = []) {
+  return el("div", { klasse: "legende" }, Object.entries(farben).map(([n, f]) => el("span", {}, el("span", { klasse: "farbfeld", style: `background:${f}` }), " ", n)),
+    zusatz.map(([klasse, text]) => el("span", {}, el("span", { klasse: `farbfeld ${klasse}` }), " ", text)));
 }
 
 // ---- Auswertung --------------------------------------------------------------------------------------------
@@ -479,6 +499,7 @@ function auswertungBlock() {
       el("li", { text: `Boden: ${b.boden || "–"} (${b.boden_klasse || "–"})` }), el("li", { text: `Vortrieb: ${b.vortrieb_regel}` }),
       el("li", { text: `Fenster: ${Object.entries(b.fenster).map(([w, f]) => `${w} m ${f.referenz}/${f.gesamt}`).join(" · ")}` }),
       b.sondierungen ? el("li", { text: `Sondierungen: ${b.sondierungen}, davon ${b.sondierungen_an_der_ortsbrust} mit Werten an der Ortsbrust (Kontext in Ring und Fenster, nie Referenz)` }) : null,
+      b.ringe_unter_endteufe ? el("li", { text: `Unter den Endteufen: ${b.ringe_unter_endteufe} von ${b.ringe} Ringen. Dort hat keine Bohrung die ganze Ortsbrust gesehen.` }) : null,
       el("li", { text: `Gerechnet ${b.erstellt.replace("T", " ").replace("Z", " UTC")} · ${b.woerterbuch}` })));
     if (r.veraltet) inhalt.append(el("p", { klasse: "hinweis", text: "⚑ Eingaben oder Projekt sind seit diesem Lauf geändert: die Zahlen hier sind veraltet, bitte neu rechnen" }));
     for (const h of b.hinweise) inhalt.append(el("p", { klasse: "hinweis", text: "⚑ " + h }));
@@ -498,14 +519,16 @@ function auswertungBlock() {
         el("a", { klasse: "knopf zweit", href: "/api/paket/ground-ml", download: "", text: "Paket (ZIP)" }))));
     if (r.ansicht) {
       const an = r.ansicht;
-      inhalt.append(el("h3", { text: "Längsschnitt (überhöht): Schichten, Tunnel, Bohrungen, Fenster" }), laengsschnittSvg(an), legende(an.farben));
+      inhalt.append(el("h3", { text: "Längsschnitt (überhöht): Schichten, Tunnel, Bohrungen, Fenster" }), laengsschnittSvg(an),
+        legende(an.farben, an.endteufe ? [["schraffiert", "unter den Endteufen: keine Bohrung reicht so tief"]] : []));
       const wahl = el("select", {}, [["tpi_median", "TPI (Drehmoment je Penetration)"], ["fpi_median", "FPI (Vorschubkraft je Penetration)"],
         ["se_rot_median", "spezifische Energie"], ["penetration_median", "Penetration"], ["vortriebsgeschwindigkeit_median", "Vortriebsgeschwindigkeit"]]
         .filter(([k]) => an.ringe[k]).map(([k, t]) => el("option", { value: k, text: t })));
       const platz = el("div", {}, ringDiagramm(an, wahl.value));
       wahl.addEventListener("change", () => { platz.textContent = ""; platz.append(ringDiagramm(an, wahl.value)); });
-      inhalt.append(el("h3", { text: "Ringwerte (Median im Vortrieb) über der Station, Farbe = Schicht an der Ortsbrust" }),
-        el("div", { klasse: "leiste" }, el("label", {}, "Größe", wahl), el("span", { klasse: "leise", text: "große Punkte = Ringe in einem Referenzfenster" })), platz);
+      inhalt.append(el("h3", { text: "Ringwerte (Median im Vortrieb) über der Station" }),
+        el("p", { klasse: "leise", id: "ringfarbe", text: `Farbe = Schicht an der Ortsbrust, ${BODENQUELLE[b.boden_klasse] || "ohne Längsschnitt"}. Gefüllt: in der Bohrung beobachtet. Leer: nicht beobachtet.` }),
+        el("div", { klasse: "leiste" }, el("label", {}, "Größe", wahl), el("span", { klasse: "leise", text: "groß = Ring in einem Referenzfenster" })), platz);
     }
   }
   laden().catch((e) => inhalt.append(el("p", { klasse: "fehler-text", text: e.message })));
@@ -582,7 +605,7 @@ async function modellZeigen() {
   const main = $("inhalt");
   main.textContent = "";
   const kopf = el("section", { klasse: "thema" }, el("h2", {}, "3D-Modell", el("span", { klasse: "en", text: "straightened model" })),
-    el("p", { text: "Die Trasse gerade gelegt (x = Station), die Gradiente bleibt: Schichten des Längsschnitts, die Tübbingringe gefärbt nach der Schicht an der Ortsbrust, die Bohrungen und die Bohrungsfenster. Dieselbe Geometrie wie im IFC 4.3." }));
+    el("p", { text: "Die Trasse gerade gelegt (x = Station), die Gradiente bleibt: Schichten des Längsschnitts, die Tübbingringe in der Farbe der Schicht, die der Längsschnitt an der Ortsbrust angibt (keine Beobachtung), die Bohrungen und die Bohrungsfenster. Dieselbe Geometrie wie im IFC 4.3." }));
   main.append(kopf);
   const r = await api("/api/auswertung");
   if (!r.bericht) { kopf.append(el("p", { klasse: "leise", text: "Noch nicht gerechnet: im Thema Ringtabelle „rechnen“." })); return; }

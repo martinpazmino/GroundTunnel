@@ -93,6 +93,20 @@ def test_bericht_nennt_quellen_und_regeln(p00):
     assert b["parameter"]["max_versatz"] == 25.0 and b["woerterbuch"] == "ground-dict@0.11"
 
 
+def test_unter_den_endteufen_wird_gezaehlt_und_gezeigt(p00):
+    """GT51: der Schnitt der Seite kennt die Endteufen, jeder Ring die Herkunft seines Bodens; der Bericht zaehlt die
+    Ringe, deren Ortsbrust tiefer reicht als die Bohrungen."""
+    import json
+    b = json.loads((p00.wurzel / "auswertung" / "bericht.json").read_text(encoding="utf-8"))
+    an = json.loads((p00.wurzel / "auswertung" / "ansicht.json").read_text(encoding="utf-8"))
+    enden = {x["station"]: min(u for _, _, u in x["schichten"]) for x in an["bohrungen"]}
+    assert len(an["endteufe"]) == len(an["s"])
+    for station, ende in enden.items():
+        i = int(np.argmin(np.abs(np.array(an["s"]) - station)))
+        assert an["endteufe"][i] == pytest.approx(ende, abs=0.5)
+    assert set(an["ringe"]["quelle"]) == {"prognose", "beobachtung"} and 0 <= b["ringe_unter_endteufe"] < b["ringe"]
+
+
 def test_tbm_ohne_ring_und_station_wird_genannt():
     from groundtunnel import projekt as pj
     p = pj.pruefen({"ausbruchdurchmesser": 8.0, "ringbreite": 2.0, "ring_anzahl": 5, "vortrieb_station_start": 0.0},

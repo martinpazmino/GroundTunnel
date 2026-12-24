@@ -73,6 +73,11 @@ From the Themen `bohrungen` (one row per borehole) and `bohrprofile` (one row pe
 - Without a Längsschnitt, the layers are interpolated linearly between the boreholes (an interpretation, labelled so)
   so that the rings still get a predicted ground.
 
+**Drilled and not drilled** (GT51). `bohrungen.endteufenlinie` joins the ends of the boreholes (straight between them,
+horizontal beyond the outermost; at one station the deeper one counts). Below that line nobody has seen the ground: the
+page hatches it, whatever the Längsschnitt says there, and the report counts the rings whose invert lies below it
+(`ringe_unter_endteufe`). It is a rule for showing: the ring table, the windows and the labels do not change.
+
 ## 3. Face-area weighting
 
 The face is a circle of radius r = D/2 around the axis height z. The share of a layer between the heights a and b is

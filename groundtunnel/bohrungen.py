@@ -266,6 +266,13 @@ def laengsschnitt_aus_bohrungen(bohrungen: list[Bohrung], bereich: tuple[float, 
     return ls
 
 
+def endteufenlinie(bohrungen: list[Bohrung]) -> Linie | None:
+    """Bis wohin gebohrt ist: die Endteufen, linear zwischen den Bohrungen, davor und danach waagrecht (GT51). Darunter
+    hat keine Bohrung den Boden gesehen. An derselben Station gilt die tiefere."""
+    enden = sorted((b.station, min(u for _, _, u, _ in b.schichten)) for b in bohrungen if b.station is not None and b.schichten)
+    return Linie.aus([s for s, _ in enden], [z for _, z in enden]) if enden else None
+
+
 def beschreibt_ortsbrust(b: Bohrung, schwelle: float) -> bool:
     """Ob die Bohrung genug von der Ortsbrust an ihrer Station beobachtet: endet sie darueber, bleibt weniger als der
     Anteil der Vorherrschaft, und ihre unterste Schicht sagt nichts ueber den Boden am Tunnel."""

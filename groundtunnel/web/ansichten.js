@@ -600,21 +600,86 @@ function parseCsv(zeile) {
 }
 
 // ---- 3D-Modell ---------------------------------------------------------------------------------------------
-let three = null;
+/* Klick auf einen Koerper zeigt seine Werte im Feld rechts im Viewer (GT52), nicht darunter: dort lagen sie ausserhalb des
+   Fensters. Bezeichnung und Einheit der Kennzahlen kommen aus dem Data Dictionary; was hier keinen Platz hat, steht unter
+   „Weitere“, damit nichts verschwindet. */
+const ART_NAME = { schicht: "Schicht", ring: "Tübbingring", roehre: "Tunnelröhre", bohrung: "Bohrung", sondierung: "Sondierung", fenster: "Bohrungsfenster" };
+const EIGENSCHAFT = {                                    // Schluessel des Modells → [Gruppe, Bezeichnung, Einheit, Nachkommastellen]
+  Ortsbrust_Einheit: ["Boden", "Schicht an der Ortsbrust"], Geo_Quelle: ["Boden", "Herkunft"], Schicht: ["Boden", "Schicht"],
+  Klasse: ["Boden", "Herkunft"], Klasse_Boden: ["Boden", "Bodenklasse"], Farbe_Zeichnung: ["Boden", "Farbe in der Zeichnung"],
+  Station: ["Lage", "Station", "m", 2], Station_Ring: ["Lage", "Station Ring", "m", 2], Station_Schneidrad: ["Lage", "Station Schneidrad", "m", 2],
+  Station_von: ["Lage", "Station von", "m", 2], Station_bis: ["Lage", "Station bis", "m", 2], Station_unsicher: ["Lage", "Unsicherheit der Station", "m", 1],
+  Versatz: ["Lage", "Versatz zur Achse (rechts positiv)", "m", 2], Oberkante: ["Lage", "Oberkante", "m NHN", 2], Unterkante: ["Lage", "Unterkante", "m NHN", 2],
+  GOK: ["Lage", "GOK", "m NHN", 2], Endteufe: ["Lage", "Endteufe", "m unter GOK", 2], Lage: ["Lage", "Lage aus"],
+  abstand_bohrung: ["Lage", "Abstand zur nächsten Bohrung", "m", 1], abstand_grenze: ["Lage", "Abstand zur Schichtgrenze", "m", 1],
+  Halbbreite: ["Referenz", "Halbe Breite", "m", 1], Bohrung: ["Referenz", "Bohrung"], Fenster: ["Referenz", "Bohrungsfenster"], Referenz: ["Referenz", "Als Referenz verwendet"],
+  Ausschluss: ["Referenz", "Ausschlussgrund"], Ringe_gueltig: ["Referenz", "Gültige Ringe", "", 0], TPI_Median: ["Maschine (Median)", "TPI", "tpi", 1],
+  Datensaetze_Vortrieb: ["Daten", "Datensätze im Vortrieb", "", 0], Anlaufphase: ["Daten", "Anlaufphase"], Quelle: ["Daten", "Quelle"], Teil: ["Daten", "Teilkörper", "", 0],
+  Ringe: ["Daten", "Ringe", "", 0], Art: ["Messung", "Art"], Werte_n: ["Messung", "Messwerte", "", 0], Ortsbrust_von: ["Messung", "Ortsbrust von", "m unter GOK", 2],
+  Ortsbrust_bis: ["Messung", "Ortsbrust bis", "m unter GOK", 2], Abdeckung_Prozent: ["Messung", "Abdeckung der Ortsbrust", "%", 1],
+  Hinweise: ["Messung", "Hinweise"], Kontext: ["Messung", "Bedeutung"],
+};
+const GRUPPEN = ["Boden", "Referenz", "Lage", "Maschine (Median)", "Messung", "Daten", "Weitere"];
+const HERKUNFT = { prognose: "Prognose des Längsschnitts, keine Beobachtung", interpretation: "Interpretation zwischen Bohrungen, keine Beobachtung" };
+
+/** Eine Eigenschaft als [Gruppe, Bezeichnung, Text]; null, wenn sie leer ist. */
+function eigenschaftText(k, v) {
+  if (v === null || v === undefined || v === "") return null;
+  const wert = (n, einheit, d) => (typeof v === "number" ? `${fmt(n, d)}${einheit ? ` ${einheit}` : ""}` : String(v));
+  if (typeof v === "boolean") return [...(EIGENSCHAFT[k] || ["Weitere", k.replace(/_/g, " ")]).slice(0, 2), v ? "ja" : "nein"];
+  if (k === "Klasse" || k === "Geo_Quelle") return ["Boden", "Herkunft", HERKUNFT[v] || String(v)];
+  if (k.startsWith("Anteil_")) return ["Boden", `Anteil ${k.slice(7)}`, wert(v, "%", 1)];
+  const e = EIGENSCHAFT[k];
+  if (e) return [e[0], e[1], wert(v, e[2] === "tpi" ? (groesse("tpi") || {}).einheit : e[2], e[3] ?? 2)];
+  const g = k.endsWith("_median") ? groesse(k.slice(0, -7)) : null;
+  if (g) return ["Maschine (Median)", g.name, wert(v, g.einheit, 2)];
+  return ["Weitere", k.replace(/_/g, " "), wert(v, "", 3)];
+}
+
+/** Inhalt des Felds: Gruppen in fester Reihenfolge; eine Bohrung zeigt alle ihre Schichten. */
+function eigenschaftenInhalt(k, koerper, farben, waehlen) {
+  const out = [], gruppen = Object.fromEntries(GRUPPEN.map((g) => [g, []]));
+  const e = k.eigenschaften;
+  if (k.art === "fenster") out.push(el("p", { klasse: `urteil ${e.Referenz ? "ok" : "warn"}`, text: e.Referenz ? "✓ Referenz: hier ist der Boden beobachtet" : `✗ keine Referenz: ${e.Ausschluss}` }));
+  if (k.art === "bohrung") {
+    const teile = koerper.filter((x) => x.art === "bohrung" && x.eigenschaften.Bohrung === e.Bohrung);
+    out.push(el("h4", { text: "Schichten von oben nach unten" }), el("div", { klasse: "saeule" }, teile.map((x) => el("button", { type: "button", "aria-pressed": String(x === k), onclick: () => waehlen(x) },
+      el("i", { klasse: "farbfeld", style: `background:${farben[x.eigenschaften.Schicht] || "#999"}` }), el("span", { text: x.eigenschaften.Schicht }),
+      el("span", { klasse: "leise", text: `${fmt(x.eigenschaften.Oberkante, 2)} bis ${fmt(x.eigenschaften.Unterkante, 2)} m` })))));
+  }
+  for (const [name, v] of Object.entries(e)) {
+    if (["Ring", "Sondierung", "Bohrung"].includes(name) && k.art !== "fenster") continue;                // steht im Titel
+    if (k.art === "fenster" && ["Fenster", "Referenz", "Ausschluss"].includes(name)) continue;
+    if (name.startsWith("Anteil_") && v < 0.05) continue;                                                 // gerundet 0,0 %
+    const z = eigenschaftText(name, v);
+    if (z) gruppen[z[0]].push([z[1], z[2], name === "Ortsbrust_Einheit" || name === "Schicht" ? farben[v] : null]);
+  }
+  for (const [g, zeilen] of Object.entries(gruppen)) {
+    if (!zeilen.length) continue;
+    out.push(el("h4", { text: g }), el("dl", {}, zeilen.flatMap(([a, t, farbe]) => [el("dt", { text: a }),
+      el("dd", {}, farbe ? el("i", { klasse: "farbfeld", style: `background:${farbe}` }) : null, farbe ? ` ${t}` : t)])));
+  }
+  return out;
+}
+
+let three = null, modellEnde = null;
 async function modellZeigen() {
+  if (modellEnde) { modellEnde(); modellEnde = null; }             // sonst bleibt bei jedem Besuch ein WebGL-Kontext offen
   const main = $("inhalt");
   main.textContent = "";
-  const kopf = el("section", { klasse: "thema" }, el("h2", {}, "3D-Modell", el("span", { klasse: "en", text: "straightened model" })),
-    el("p", { text: "Die Trasse gerade gelegt (x = Station), die Gradiente bleibt: Schichten des Längsschnitts, die Tübbingringe in der Farbe der Schicht, die der Längsschnitt an der Ortsbrust angibt (keine Beobachtung), die Bohrungen und die Bohrungsfenster. Dieselbe Geometrie wie im IFC 4.3." }));
+  const kopf = el("section", { klasse: "thema modell-seite" });
+  const kopfzeile = el("div", { klasse: "modell-kopf" }, el("h2", {}, "3D-Modell", el("span", { klasse: "en", text: "straightened model" })));
+  kopf.append(kopfzeile);
   main.append(kopf);
   const r = await api("/api/auswertung");
   if (!r.bericht) { kopf.append(el("p", { klasse: "leise", text: "Noch nicht gerechnet: im Thema Ringtabelle „rechnen“." })); return; }
   const daten = await api(r.dateien["vorschau.json"]);
   const leinwand = el("div", { klasse: "viewer", id: "viewer" });
-  const info = el("div", { klasse: "viewer-info", text: "Klick auf einen Körper zeigt seine Werte." });
   const schalter = el("div", { klasse: "leiste" });
-  kopf.append(el("div", { klasse: "leiste" }, el("a", { klasse: "knopf", href: r.dateien["modell.ifc"], text: "IFC 4.3 herunterladen" }), legende(daten.info.farben)),
-    schalter, leinwand, info);
+  kopfzeile.append(el("details", { klasse: "modell-erklaerung" }, el("summary", { text: "Was zeigt das Modell?" }),
+    el("p", { text: "Die Trasse gerade gelegt (x = Station), die Gradiente bleibt: Schichten des Längsschnitts, die Tübbingringe in der Farbe der Schicht, die der Längsschnitt an der Ortsbrust angibt (keine Beobachtung), die Bohrungen und die Bohrungsfenster. Dieselbe Geometrie wie im IFC 4.3." })),
+    el("a", { klasse: "knopf klein", href: r.dateien["modell.ifc"], text: "IFC 4.3 herunterladen" }));
+  kopf.append(schalter, leinwand);
   try {
     if (!three) {
       const T = await import("/static/vendor/three.module.min.js");
@@ -623,12 +688,20 @@ async function modellZeigen() {
     }
   } catch (e) { leinwand.append(el("p", { klasse: "fehler-text", text: "three.js nicht geladen: " + e.message })); return; }
   const { T } = three;
-  const breite = leinwand.clientWidth || 800, hoehe = Math.min(620, Math.max(360, breite * 0.55));
+  // so hoch, dass der Viewer ganz im Fenster steht
+  const masse = () => { const b = leinwand.clientWidth || 800; const oben = leinwand.getBoundingClientRect().top + window.scrollY;
+    return [b, Math.round(Math.max(360, window.innerHeight - oben - 18))]; };
+  const [breite, hoehe] = masse();
   const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.setSize(breite, hoehe);
   renderer.localClippingEnabled = true;
-  leinwand.append(renderer.domElement);
+  const name = el("div", { klasse: "viewer-name", hidden: true });
+  const titel = el("h3", {}), art = el("span", { klasse: "leise klein" }), inhalt = el("div", { klasse: "eigenschaften-inhalt" }), knoepfe = el("div", { klasse: "eigenschaften-knoepfe" });
+  const feld = el("section", { klasse: "eigenschaften", id: "eigenschaften", "aria-label": "Eigenschaften des gewählten Elements", hidden: true },
+    el("header", {}, el("div", {}, art, titel), el("button", { klasse: "zu", type: "button", title: "Schließen (Esc)", "aria-label": "Eigenschaften schließen", text: "×", onclick: () => waehlen(null) })), knoepfe, inhalt);
+  leinwand.append(renderer.domElement, el("div", { klasse: "viewer-legende" }, legende(daten.info.farben)),
+    el("p", { klasse: "viewer-hilfe leise klein", text: "Klick: Werte · Ziehen: drehen · Mausrad: zoomen · rechte Taste: verschieben" }), name, feld);
   const szene = new T.Scene();
   szene.background = new T.Color(getComputedStyle(document.body).getPropertyValue("--karte").trim() || "#f7f4f1");
   const kamera = new T.PerspectiveCamera(35, breite / hoehe, 1, 20000);
@@ -657,44 +730,174 @@ async function modellZeigen() {
   const setzeUeber = () => { gruppe.scale.set(1, 1, ueber); gruppe.position.z = -mitte.z * ueber; };
   setzeUeber();
   const laenge = box.max.x - box.min.x;
-  kamera.position.set(-laenge * 0.08, -laenge * 1.05, laenge * 0.38);
   const steuerung = new three.OrbitControls(kamera, renderer.domElement);
-  steuerung.target.set(0, 0, 0); steuerung.update();
-  const zeichnen = () => renderer.render(szene, kamera);
+  // Namen der Bohrungen: ihre Saeulen sind in der ganzen Trasse duenner als ein Bildpunkt und nicht zu treffen
+  const schilder = [];
+  const schilderFeld = el("div", { klasse: "schilder", "aria-label": "Bohrungen" });
+  leinwand.append(schilderFeld);
+  const schilderSetzen = () => {
+    if (schilderFeld.hidden) return;
+    const b = leinwand.clientWidth, h = leinwand.clientHeight, belegt = [];
+    for (const s of schilder) {
+      const p = s.ort.clone().applyMatrix4(gruppe.matrixWorld).project(kamera);
+      const x = ((p.x + 1) / 2) * b;
+      let y = ((1 - p.y) / 2) * h - 12;
+      s.knopf.hidden = p.z > 1 || x < 0 || x > b || y < 0 || y > h;
+      if (s.knopf.hidden) continue;
+      let stufe = 0;
+      while (belegt.some(([bx, by, bw]) => Math.abs(bx - x) < (bw + s.breite) / 2 + 3 && Math.abs(by - y) < 20)) { y -= 21; stufe += 1; }
+      if (stufe > 2 && s.knopf.getAttribute("aria-pressed") !== "true") { s.knopf.hidden = true; continue; }   // zu dicht: beim Heranholen wieder da
+      belegt.push([x, y, s.breite]);
+      s.knopf.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    }
+  };
+  const zeichnen = () => { renderer.render(szene, kamera); schilderSetzen(); };
   steuerung.addEventListener("change", zeichnen);
+
+  // ---- Kamera: ganze Trasse, heranholen, unter dem Feld hervorholen ----
+  const ruhig = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let fahrt = 0;
+  const fahren = (ort, ziel) => {
+    cancelAnimationFrame(fahrt);
+    const p0 = kamera.position.clone(), z0 = steuerung.target.clone(), t0 = performance.now(), dauer = ruhig ? 1 : 260;
+    const schritt = (t) => {
+      const u = Math.min(1, (t - t0) / dauer), s = u * u * (3 - 2 * u);
+      kamera.position.lerpVectors(p0, ort, s); steuerung.target.lerpVectors(z0, ziel, s); steuerung.update(); zeichnen();
+      if (u < 1) fahrt = requestAnimationFrame(schritt);
+    };
+    fahrt = requestAnimationFrame(schritt);
+  };
+  const ganz = () => {                                              // Abstand so, dass die Trasse die Breite fuellt
+    const d = (laenge / 2) * 1.12 / (Math.tan((kamera.fov * Math.PI) / 360) * kamera.aspect) + (box.max.y - box.min.y) / 2;
+    return new T.Vector3(-0.07, -0.94, 0.34).normalize().multiplyScalar(Math.max(d, laenge * 0.55));
+  };
+  kamera.position.copy(ganz()); steuerung.target.set(0, 0, 0); steuerung.update();
+  const weltBox = (m) => { gruppe.updateMatrixWorld(); return saeule(m).reduce((b, x) => b.union(x.geometry.boundingBox.clone().applyMatrix4(x.matrixWorld)), new T.Box3()); };
+  const heranholen = (m) => {
+    const b = weltBox(m), c = b.getCenter(new T.Vector3()), g = b.getSize(new T.Vector3());
+    const richtung = kamera.position.clone().sub(steuerung.target).normalize();
+    const d = Math.max(60, Math.max(g.x / kamera.aspect, g.z) * 3);
+    const verdeckt = feld.offsetWidth > leinwand.clientWidth * 0.6 ? 0 : (feld.offsetWidth + 20) / 2;   // Mitte der freien Flaeche
+    c.add(new T.Vector3().setFromMatrixColumn(kamera.matrix, 0).multiplyScalar((verdeckt * 2 * Math.tan((kamera.fov * Math.PI) / 360) * d) / leinwand.clientHeight));
+    fahren(c.clone().add(richtung.multiplyScalar(d)), c);
+  };
+  const freistellen = (m, punkt) => {                               // liegt der Klick unter dem Feld, rueckt das Bild nach links
+    const p = (punkt || weltBox(m).getCenter(new T.Vector3())).clone(), b = leinwand.clientWidth, platz = b - feld.offsetWidth - 60;
+    if (platz < 200) return;                                        // schmaler Bildschirm: das Feld liegt unten im Viewer
+    const x = ((p.clone().project(kamera).x + 1) / 2) * b;
+    if (x <= platz) return;
+    const jePixel = (2 * Math.tan((kamera.fov * Math.PI) / 360) * p.distanceTo(kamera.position)) / leinwand.clientHeight;
+    const rechts = new T.Vector3().setFromMatrixColumn(kamera.matrix, 0).multiplyScalar((x - platz) * jePixel);
+    fahren(kamera.position.clone().add(rechts), steuerung.target.clone().add(rechts));
+  };
+
+  // ---- Auswahl ----
+  let gewaehlt = null, rand = [];
+  const saeule = (m) => (m.userData.art === "bohrung" ? meshes.filter((x) => x.userData.art === "bohrung" && x.userData.eigenschaften.Bohrung === m.userData.eigenschaften.Bohrung) : [m]);
+  const ringe = meshes.filter((m) => m.userData.art === "ring");
+  const waehlen = (m, punkt) => {
+    if (m && !m.isObject3D) m = meshes.find((x) => x.userData === m);
+    for (const x of rand) { x.removeFromParent(); x.geometry.dispose(); x.material.dispose(); }
+    rand = [];
+    if (gewaehlt) gewaehlt.material.emissive.setHex(0);
+    gewaehlt = m || null;
+    feld.hidden = !gewaehlt;
+    for (const s of schilder) s.knopf.setAttribute("aria-pressed", String(!!gewaehlt && gewaehlt.userData.art === "bohrung" && gewaehlt.userData.eigenschaften.Bohrung === s.id));
+    if (gewaehlt) {
+      const k = gewaehlt.userData;
+      gewaehlt.material.emissive.setHex(k.art === "schicht" ? 0x1c2204 : 0x3f4d08);
+      for (const x of saeule(gewaehlt)) {
+        const l = new T.LineSegments(new T.EdgesGeometry(x.geometry, 25), new T.LineBasicMaterial({ color: 0xd3f23a, depthTest: false, transparent: true,
+          clippingPlanes: k.art === "schicht" && aufschneiden.checked ? [schnitt] : [] }));
+        l.renderOrder = 10; gruppe.add(l); rand.push(l);
+      }
+      art.textContent = ART_NAME[k.art] || k.art;
+      titel.textContent = k.art === "bohrung" ? k.eigenschaften.Bohrung : k.art === "fenster" ? `${k.eigenschaften.Bohrung} ± ${fmt(k.eigenschaften.Halbbreite, 1)} m` : k.name;
+      knoepfe.textContent = "";
+      knoepfe.append(el("button", { klasse: "knopf zweit klein", type: "button", text: "Heranholen", onclick: () => heranholen(gewaehlt) }));
+      if (k.art === "ring") {
+        const i = ringe.indexOf(gewaehlt), geh = (n) => () => { waehlen(ringe[n]); freistellen(ringe[n]); };
+        knoepfe.append(el("button", { klasse: "knopf zweit klein", type: "button", "aria-label": "voriger Ring", text: "‹ Ring", disabled: i <= 0, onclick: geh(i - 1) }),
+          el("button", { klasse: "knopf zweit klein", type: "button", "aria-label": "nächster Ring", text: "Ring ›", disabled: i >= ringe.length - 1, onclick: geh(i + 1) }));
+      }
+      inhalt.textContent = "";
+      inhalt.append(...eigenschaftenInhalt(k, daten.koerper, daten.info.farben, waehlen));
+      inhalt.scrollTop = 0;
+      if (punkt) freistellen(gewaehlt, punkt);
+    }
+    zeichnen();
+  };
+
+  for (const m of meshes) {
+    const e = m.userData.eigenschaften;
+    if (m.userData.art !== "bohrung" || schilder.some((s) => s.id === e.Bohrung)) continue;
+    const c = m.geometry.boundingBox.getCenter(new T.Vector3());
+    const knopf = el("button", { type: "button", text: e.Bohrung, onclick: () => { waehlen(m); freistellen(m); } });
+    schilderFeld.append(knopf);
+    schilder.push({ id: e.Bohrung, knopf, breite: knopf.offsetWidth, ort: new T.Vector3(c.x, c.y, Math.max(...saeule(m).map((x) => x.geometry.boundingBox.max.z))) });
+  }
+  schilder.sort((a, b) => a.ort.x - b.ort.x);
+
   const sichtbar = { schicht: true, ring: true, bohrung: true, sondierung: true, fenster: true, roehre: true };
-  const anwenden = () => { for (const m of meshes) m.visible = sichtbar[m.userData.art]; zeichnen(); };
-  for (const [art, text] of [["schicht", "Schichten"], ["ring", "Ringe"], ["bohrung", "Bohrungen"], ["sondierung", "Sondierungen"], ["fenster", "Fenster"]]) {
+  const anwenden = () => { for (const m of meshes) m.visible = sichtbar[m.userData.art]; if (gewaehlt && !gewaehlt.visible) waehlen(null); schilderFeld.hidden = !sichtbar.bohrung; zeichnen(); };
+  for (const [a, text] of [["schicht", "Schichten"], ["ring", "Ringe"], ["bohrung", "Bohrungen"], ["sondierung", "Sondierungen"], ["fenster", "Bohrungsfenster"]]) {
+    if (!meshes.some((m) => m.userData.art === a)) continue;        // ein Schalter ohne Wirkung sieht kaputt aus
     const c = el("input", { type: "checkbox", checked: true });
-    c.addEventListener("change", () => { sichtbar[art] = c.checked; anwenden(); });
+    c.addEventListener("change", () => { sichtbar[a] = c.checked; anwenden(); });
     schalter.append(el("label", {}, c, text));
   }
   const aufschneiden = el("input", { type: "checkbox", checked: true });
-  const schneiden = () => { for (const m of meshes) if (m.userData.art === "schicht") { m.material.clippingPlanes = aufschneiden.checked ? [schnitt] : []; m.material.needsUpdate = true; } zeichnen(); };
+  const schneiden = () => { for (const m of meshes) if (m.userData.art === "schicht") { m.material.clippingPlanes = aufschneiden.checked ? [schnitt] : []; m.material.needsUpdate = true; } if (gewaehlt) waehlen(gewaehlt); zeichnen(); };
   aufschneiden.addEventListener("change", schneiden);
   const regler = el("input", { type: "range", min: "1", max: "20", step: "1", value: String(ueber), "aria-label": "Überhöhung" });
   const reglerText = el("span", { text: `${ueber}×` });
   regler.addEventListener("input", () => { ueber = Number(regler.value); reglerText.textContent = `${ueber}×`; setzeUeber(); zeichnen(); });
-  schalter.append(el("label", {}, aufschneiden, "Schichten aufschneiden (vordere Hälfte weg)"), el("label", {}, "Überhöhung", regler, reglerText));
+  schalter.append(el("label", { title: "die vordere Hälfte der Schichten weglassen, damit die Ringe zu sehen sind" }, aufschneiden, "Schichten aufschneiden"), el("label", {}, "Überhöhung", regler, reglerText),
+    el("button", { klasse: "knopf zweit klein", type: "button", text: "Ganze Trasse", onclick: () => fahren(ganz(), new T.Vector3(0, 0, 0)) }));
   schneiden();
+
+  // ---- Zeiger: Name unter dem Zeiger, Klick waehlt; Ziehen dreht und waehlt nicht ----
   const strahl = new T.Raycaster();
-  renderer.domElement.addEventListener("click", (e) => {
+  const unter = (e) => {
     const rect = renderer.domElement.getBoundingClientRect();
-    const p = new T.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
-    strahl.setFromCamera(p, kamera);
-    const treffer = strahl.intersectObjects(meshes.filter((m) => m.visible), false)
-      .filter((t) => !(t.object.userData.art === "schicht" && aufschneiden.checked && t.point.y < 0));
-    info.textContent = "";
-    if (!treffer.length) { info.append(el("span", { klasse: "leise", text: "kein Körper getroffen" })); return; }
-    const k = treffer[0].object.userData;
-    info.append(el("b", { text: k.name }), el("span", { klasse: "leise", text: ` (${k.art})` }),
-      el("dl", {}, Object.entries(k.eigenschaften).flatMap(([a, v]) => [el("dt", { text: a }), el("dd", { text: typeof v === "number" ? fmt(v, 3) : String(v) })])));
+    strahl.setFromCamera(new T.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), kamera);
+    return strahl.intersectObjects(meshes.filter((m) => m.visible), false)
+      .filter((t) => !(t.object.userData.art === "schicht" && aufschneiden.checked && t.point.y < 0))[0];
+  };
+  let gedrueckt = null, frage = 0;
+  renderer.domElement.addEventListener("pointerdown", (e) => { gedrueckt = [e.clientX, e.clientY]; name.hidden = true; });
+  renderer.domElement.addEventListener("click", (e) => {
+    if (gedrueckt && Math.hypot(e.clientX - gedrueckt[0], e.clientY - gedrueckt[1]) > 4) return;
+    const t = unter(e);
+    waehlen(t ? t.object : null, t && t.point);
   });
-  new ResizeObserver(() => {
-    const b = leinwand.clientWidth; if (!b) return;
-    const h = Math.min(620, Math.max(360, b * 0.55));
+  renderer.domElement.addEventListener("pointermove", (e) => {
+    if (e.buttons || e.pointerType === "touch") return;
+    cancelAnimationFrame(frage);
+    frage = requestAnimationFrame(() => {
+      const t = unter(e), rect = leinwand.getBoundingClientRect();
+      renderer.domElement.style.cursor = t ? "pointer" : "grab";
+      name.hidden = !t;
+      if (t) { name.textContent = t.object.userData.name; name.style.left = `${Math.min(rect.width - 160, e.clientX - rect.left + 14)}px`; name.style.top = `${e.clientY - rect.top + 16}px`; }
+    });
+  });
+  renderer.domElement.addEventListener("pointerleave", () => { cancelAnimationFrame(frage); name.hidden = true; });
+  const taste = (e) => { if (e.key === "Escape" && gewaehlt) waehlen(null); };
+  document.addEventListener("keydown", taste);
+  const anpassen = () => {
+    if (!leinwand.isConnected) return;
+    const [b, h] = masse();
     renderer.setSize(b, h); kamera.aspect = b / h; kamera.updateProjectionMatrix(); zeichnen();
-  }).observe(leinwand);
+  };
+  const beobachter = new ResizeObserver(anpassen);
+  beobachter.observe(leinwand);
+  window.addEventListener("resize", anpassen);
+  modellEnde = () => {
+    cancelAnimationFrame(fahrt); cancelAnimationFrame(frage); beobachter.disconnect(); window.removeEventListener("resize", anpassen);
+    document.removeEventListener("keydown", taste); steuerung.dispose();
+    for (const m of meshes) { m.geometry.dispose(); m.material.dispose(); }
+    renderer.dispose(); renderer.forceContextLoss();
+  };
   zeichnen();
 }
 

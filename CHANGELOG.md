@@ -27,6 +27,9 @@
     set value with its reference height, else the planned operating pressure `soll` of the band) and
     `stuetzdruck_haltung[soll|median]` (share of boring records more than the tolerance, default 0.1 bar, off the set
     value or off the ring median).
+- **3D-Modell: the values of a clicked body stand in the viewer** (GT52, [docs/06 §4](docs/06_project_section_and_model.md)), in a
+  panel on the right with names and units, no longer below the window; the selection is outlined, the Bohrungen have clickable
+  names, and turning the model no longer selects.
 - **What was drilled and what is a forecast** (GT51, [docs/07 §2](docs/07_ring_table_and_windows.md)): the Längsschnitt is
   hatched below the ends of the boreholes; ring values name the source of their colour and are filled only where a
   borehole observed the unit; the report counts the rings below the borehole ends (`ringe_unter_endteufe`).

@@ -190,11 +190,44 @@ legend { font-weight: 600; padding: 0 6px; }
 .legende { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.8rem; color: var(--leise); }
 .quellen { margin: 6px 0 12px; padding-left: 18px; font-size: 0.85rem; color: var(--leise); }
 
-/* 3D-Modell */
-.viewer { border: 1px solid var(--linie); border-radius: 6px; overflow: hidden; min-height: 360px; background: var(--flaeche); }
+/* 3D-Modell: das Feld der Eigenschaften liegt im Viewer (wie in GroundModel), nicht darunter (GT52) */
+.modell-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-bottom: 8px; }
+.modell-kopf h2 { margin-right: auto; }
+.modell-erklaerung { position: relative; font-size: 0.85rem; }
+.modell-erklaerung summary { cursor: pointer; color: var(--link); }
+.modell-erklaerung p { position: absolute; right: 0; top: 1.5rem; z-index: 60; width: min(30rem, 80vw); margin: 0; padding: 10px 12px; background: var(--flaeche-2);
+  border: 1px solid var(--linie); border-radius: 6px; box-shadow: 0 8px 24px rgb(0 0 0 / .4); }
+.modell-seite .leiste { margin-bottom: 8px; }
+.viewer { position: relative; border: 1px solid var(--linie); border-radius: 6px; overflow: hidden; min-height: 360px; background: var(--flaeche); }
 .viewer canvas { display: block; width: 100% !important; touch-action: none; }
-.viewer-info { margin-top: 10px; font-size: 0.85rem; }
-.viewer-info dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 6px 0; }
-.viewer-info dt { color: var(--leise); }
-.viewer-info dd { margin: 0; overflow-wrap: anywhere; }
+.viewer-legende { position: absolute; left: 12px; top: 10px; pointer-events: none; padding: 4px 8px; border-radius: 5px; background: rgb(15 18 22 / .72); }
+.viewer-hilfe { position: absolute; left: 12px; bottom: 10px; margin: 0; pointer-events: none; padding: 3px 8px; border-radius: 5px; background: rgb(15 18 22 / .72); }
+.schilder { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.schilder[hidden], .schilder button[hidden] { display: none; }
+.schilder button { position: absolute; left: 0; top: 0; pointer-events: auto; padding: 0 6px; height: 19px; border-radius: 4px; border: 1px solid var(--linie); background: rgb(15 18 22 / .85);
+  font-size: 0.72rem; line-height: 17px; white-space: nowrap; cursor: pointer; }
+.schilder button:hover { border-color: var(--leise); }
+.schilder button[aria-pressed="true"] { background: var(--gruen); border-color: var(--gruen); color: #10210a; font-weight: 600; }
+.viewer-name { position: absolute; z-index: 40; pointer-events: none; padding: 2px 8px; border-radius: 4px; background: #0f1216; border: 1px solid var(--linie); font-size: 0.8rem; white-space: nowrap; }
+.eigenschaften { position: absolute; right: 10px; top: 10px; max-height: calc(100% - 20px); z-index: 50; width: min(320px, calc(100% - 20px)); display: flex; flex-direction: column;
+  background: var(--flaeche-2); border: 1px solid var(--linie); border-radius: 6px; box-shadow: 0 8px 24px rgb(0 0 0 / .4); }
+.eigenschaften[hidden], .viewer-name[hidden] { display: none; }
+.eigenschaften header { display: flex; align-items: flex-start; gap: 8px; padding: 10px 8px 6px 14px; }
+.eigenschaften header > div { flex: 1; }
+.eigenschaften h3 { font-size: 1.05rem; overflow-wrap: anywhere; }
+.eigenschaften .zu { border: 0; background: none; color: var(--leise); font-size: 1.35rem; line-height: 1; width: 32px; height: 32px; cursor: pointer; border-radius: 4px; }
+.eigenschaften .zu:hover { background: var(--flaeche); color: var(--text); }
+.eigenschaften-knoepfe { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 10px; border-bottom: 1px solid var(--linie); }
+.eigenschaften-inhalt { overflow: auto; padding: 4px 14px 14px; font-size: 0.85rem; }
+.eigenschaften h4 { margin: 14px 0 5px; font-size: 0.85rem; font-weight: 600; }
+.eigenschaften dl { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 4px 12px; margin: 0; }
+.eigenschaften dt { color: var(--leise); overflow-wrap: anywhere; hyphens: auto; }
+.eigenschaften dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.eigenschaften .urteil { margin: 10px 0 0; font-weight: 600; }
+.eigenschaften .urteil.ok { color: var(--hoch); } .eigenschaften .urteil.warn { color: var(--mittel); }
+.saeule { display: flex; flex-direction: column; }
+.saeule button { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 6px; border: 0; border-radius: 4px; background: none; text-align: left; cursor: pointer; }
+.saeule button:hover { background: var(--flaeche); }
+.saeule button[aria-pressed="true"] { background: var(--blau-dunkel); }
+@media (max-width: 700px) { .eigenschaften { left: 10px; top: auto; bottom: 10px; width: auto; max-height: 55%; } .viewer-hilfe { display: none; } }
 .datei .name .chip { margin-left: 8px; font-weight: 500; }

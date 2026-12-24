@@ -97,7 +97,6 @@ def test_unter_den_endteufen_wird_gezaehlt_und_gezeigt(p00):
     """GT51: der Schnitt der Seite kennt die Endteufen, jeder Ring die Herkunft seines Bodens; der Bericht zaehlt die
     Ringe, deren Ortsbrust tiefer reicht als die Bohrungen."""
     import json
-    from groundtunnel import ablauf
     b = json.loads((p00.wurzel / "auswertung" / "bericht.json").read_text(encoding="utf-8"))
     an = json.loads((p00.wurzel / "auswertung" / "ansicht.json").read_text(encoding="utf-8"))
     enden = {x["station"]: min(u for _, _, u in x["schichten"]) for x in an["bohrungen"]}

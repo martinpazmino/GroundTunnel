@@ -333,6 +333,16 @@ def _geo_quelle(ringe: pd.DataFrame, fenster: pd.DataFrame) -> pd.Series:
     return ringe["geo_quelle"].mask(gleich, "beobachtung")
 
 
+def _unter_endteufe(ringe: pd.DataFrame, bohr: list, radius: float) -> int | None:
+    """Ringe, deren Sohle unter den Endteufen der Bohrungen liegt: dort hat keine Bohrung den ganzen Boden der
+    Ortsbrust gesehen (GT51). None ohne Bohrprofil."""
+    enden = bh.endteufenlinie(bohr)
+    if enden is None:
+        return None
+    sohle = ringe["achse_hoehe"].to_numpy(dtype=float) - radius
+    return int(np.sum(sohle < np.interp(ringe["station_schneidrad"].to_numpy(dtype=float), enden.station, enden.hoehe) - 1e-6))
+
+
 def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
     hinweise: list[str] = []
     radius = projekt.radius
@@ -613,6 +623,7 @@ def auswerten(projekt: Projekt, d: Daten) -> Auswertung:
         "interpolation": _interpolation_bericht(fenster, haupt, breite_ip if math.isfinite(breite_ip) else None),
         "navigation": nav_bericht,
         "ringuhr": uhr_bericht,
+        "ringe_unter_endteufe": _unter_endteufe(ringe, bohr, radius),
         "ringe_im_fenster": int((ringe["fenster_id"] != "").sum()),
         "parameter": {k: projekt.param(k) for k in ("fenster_halbbreite", "fenster_kontrolle", "max_versatz",
                                                     "min_ringe", "dominanz", "anlaufphase_ringe",

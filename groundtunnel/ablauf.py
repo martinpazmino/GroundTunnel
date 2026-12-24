@@ -18,6 +18,7 @@ import re
 
 from . import __version__
 from . import auswertung as aw
+from . import bohrungen as bh
 from . import laengsschnitt as lsm
 from . import laengsschnitt_pdf as lp
 from . import lageplan as lpl
@@ -507,6 +508,9 @@ def ansicht(a: aw.Auswertung, p: pj.Projekt) -> dict:
     out["linien"]["firste"] = _runde(np.where(s_t, z + r, np.nan))
     out["linien"]["sohle"] = _runde(np.where(s_t, z - r, np.nan))
     out["s"] = _runde(s)
+    enden = bh.endteufenlinie(a.bohr)
+    if enden is not None:
+        out["endteufe"] = _runde(np.interp(s, enden.station, enden.hoehe))
     for b in a.bohr:
         if b.station is not None and b.schichten:
             out["bohrungen"].append({"id": b.id, "station": b.station, "versatz": b.versatz,
@@ -518,6 +522,7 @@ def ansicht(a: aw.Auswertung, p: pj.Projekt) -> dict:
     ringe = a.ringe
     out["ringe"] = {"ring": ringe["ring"].tolist(), "station": _runde(ringe["station_schneidrad"]),
                     "einheit": ringe.get("ortsbrust_einheit", pd.Series([""] * len(ringe))).fillna("").tolist(),
+                    "quelle": ringe.get("geo_quelle", pd.Series([""] * len(ringe))).fillna("").tolist(),
                     "fenster": ringe["fenster_id"].tolist()}
     for c in ("tpi_median", "fpi_median", "se_rot_median", "penetration_median", "vortriebsgeschwindigkeit_median"):
         if c in ringe:

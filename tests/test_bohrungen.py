@@ -214,3 +214,12 @@ def test_luecke_und_ueberlappung_der_schichten(achse):
     assert not a.luecke and not a.ueberlappung
     assert b.ueberlappung and any("überlappen" in h for h in b.hinweise)
     assert c.luecke and any("Lücke" in h for h in c.hinweise)
+
+
+def test_endteufenlinie_tiefere_gilt_und_ohne_profil_keine():
+    """GT51: bis wohin gebohrt ist. Zwei Bohrungen an einer Station: die tiefere; ohne Station oder Profil zaehlt keine."""
+    def b(id, s, ende):
+        return bh.Bohrung(id=id, station=s, versatz=0.0, gok=20.0, schichten=[("Sand", 20.0, ende, "sand")] if ende is not None else [])
+    linie = bh.endteufenlinie([b("B2", 50.0, 0.0), b("B1", 10.0, 12.0), b("B1a", 10.0, 8.0), b("B3", None, -30.0), b("B4", 30.0, None)])
+    assert linie.als_liste() == [[10.0, 8.0], [50.0, 0.0]]
+    assert bh.endteufenlinie([b("B4", 30.0, None)]) is None

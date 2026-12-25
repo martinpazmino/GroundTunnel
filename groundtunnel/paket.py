@@ -95,7 +95,7 @@ def pruefen(manifest: dict, ordner: Path | str | None = None, woerterbuch: Woert
             elif "sha256" in f and sha256_datei(p) != f["sha256"]:
                 befunde.append(f"files/{f['path']}: sha256 stimmt nicht")
         for e in manifest["inherits"]:
-            if "://" in e["manifest"]:
+            if e["manifest"].lower().startswith(("http://", "https://")):
                 continue  # entfernte Pakete prueft die App, die sie holt; hier gibt es kein Netz (GT10)
             if (e["manifest"].startswith("/") or "\\" in e["manifest"] or ".." in Path(e["manifest"]).parts
                     or e["manifest"][1:2] == ":"):

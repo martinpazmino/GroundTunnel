@@ -519,16 +519,18 @@ function auswertungBlock() {
         el("a", { klasse: "knopf zweit", href: "/api/paket/ground-ml", download: "", text: "Paket (ZIP)" }))));
     if (r.ansicht) {
       const an = r.ansicht;
-      inhalt.append(el("h3", { text: "Längsschnitt (überhöht): Schichten, Tunnel, Bohrungen, Fenster" }), laengsschnittSvg(an),
+      inhalt.append(el("h3", {}, "Längsschnitt (überhöht): Schichten, Tunnel, Bohrungen, Fenster", karteKnopf(karteFinden("ortsbrust"))), laengsschnittSvg(an),
         legende(an.farben, an.endteufe ? [["schraffiert", "unter den Endteufen: keine Bohrung reicht so tief"]] : []));
       const wahl = el("select", {}, [["tpi_median", "TPI (Drehmoment je Penetration)"], ["fpi_median", "FPI (Vorschubkraft je Penetration)"],
         ["se_rot_median", "spezifische Energie"], ["penetration_median", "Penetration"], ["vortriebsgeschwindigkeit_median", "Vortriebsgeschwindigkeit"]]
         .filter(([k]) => an.ringe[k]).map(([k, t]) => el("option", { value: k, text: t })));
-      const platz = el("div", {}, ringDiagramm(an, wahl.value));
-      wahl.addEventListener("change", () => { platz.textContent = ""; platz.append(ringDiagramm(an, wahl.value)); });
+      const platz = el("div", {}), erklaert = el("span", {});
+      const zeichnen = () => { platz.replaceChildren(ringDiagramm(an, wahl.value)); erklaert.replaceChildren(karteKnopf(karteZuSpalte(wahl.value)) || ""); };
+      wahl.addEventListener("change", zeichnen);
+      zeichnen();
       inhalt.append(el("h3", { text: "Ringwerte (Median im Vortrieb) über der Station" }),
         el("p", { klasse: "leise", id: "ringfarbe", text: `Farbe = Schicht an der Ortsbrust, ${BODENQUELLE[b.boden_klasse] || "ohne Längsschnitt"}. Gefüllt: in der Bohrung beobachtet. Leer: nicht beobachtet.` }),
-        el("div", { klasse: "leiste" }, el("label", {}, "Größe", wahl), el("span", { klasse: "leise", text: "groß = Ring in einem Referenzfenster" })), platz);
+        el("div", { klasse: "leiste" }, el("label", {}, "Größe", wahl), erklaert, el("span", { klasse: "leise", text: "groß = Ring in einem Referenzfenster" })), platz);
     }
   }
   laden().catch((e) => inhalt.append(el("p", { klasse: "fehler-text", text: e.message })));
@@ -536,7 +538,7 @@ function auswertungBlock() {
 }
 
 function fensterBlock() {
-  const block = el("div", { klasse: "block", id: "fenster" }, el("h3", { text: "Bohrungsfenster" }));
+  const block = el("div", { klasse: "block", id: "fenster" }, el("h3", {}, "Bohrungsfenster", karteKnopf(karteFinden("bohrungsfenster"))));
   fensterFuellen(block).catch((e) => block.append(el("p", { klasse: "fehler-text", text: e.message })));
   return block;
 }
@@ -567,7 +569,7 @@ async function fensterFuellen(block) {
   fuellen();
   block.append(el("p", { klasse: "leise", text: "Ringe nahe einer Bohrung, wo der Boden am besten bekannt ist. Referenz sind Fenster ohne Ausschlussgrund; Kennwerte sind Median und IQR der Ring-Mediane. Sondierungen im Fenster stehen als Kontext daneben (q_c an der Ortsbrust), sie ändern die Referenz nicht." }),
     el("div", { klasse: "leiste" }, el("label", {}, "Breite", filter), el("a", { klasse: "knopf zweit klein", href: r.dateien["fenster.csv"], text: "CSV" })),
-    el("div", { klasse: "tabelle-rahmen" }, el("table", {}, el("thead", {}, el("tr", {}, idx.map((i) => el("th", { text: kopf[i] })))), tbody)));
+    el("div", { klasse: "tabelle-rahmen" }, el("table", {}, el("thead", {}, el("tr", {}, idx.map((i) => el("th", {}, kopf[i], karteKnopf(karteZuSpalte(kopf[i])))))), tbody)));
   if (r.bericht.sondierungen) block.append(await sondierungenTabelle(r));
 }
 
@@ -652,11 +654,12 @@ function eigenschaftenInhalt(k, koerper, farben, waehlen) {
     if (k.art === "fenster" && ["Fenster", "Referenz", "Ausschluss"].includes(name)) continue;
     if (name.startsWith("Anteil_") && v < 0.05) continue;                                                 // gerundet 0,0 %
     const z = eigenschaftText(name, v);
-    if (z) gruppen[z[0]].push([z[1], z[2], name === "Ortsbrust_Einheit" || name === "Schicht" ? farben[v] : null]);
+    if (z) gruppen[z[0]].push([z[1], z[2], name === "Ortsbrust_Einheit" || name === "Schicht" ? farben[v] : null,
+      karteZuSpalte({ TPI_Median: "tpi", Ortsbrust_Einheit: "ortsbrust_einheit" }[name] || name)]);
   }
   for (const [g, zeilen] of Object.entries(gruppen)) {
     if (!zeilen.length) continue;
-    out.push(el("h4", { text: g }), el("dl", {}, zeilen.flatMap(([a, t, farbe]) => [el("dt", { text: a }),
+    out.push(el("h4", { text: g }), el("dl", {}, zeilen.flatMap(([a, t, farbe, karte]) => [el("dt", {}, a, karteKnopf(karte)),
       el("dd", {}, farbe ? el("i", { klasse: "farbfeld", style: `background:${farbe}` }) : null, farbe ? ` ${t}` : t)])));
   }
   return out;

@@ -1,0 +1,33 @@
+/* Erklärungen (karten.js): dieselbe Datei in GroundTunnel und GroundML; Farben aus stil.css der App. */
+.karte-knopf { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-left: 0.3rem; padding: 0; border-radius: 50%;
+  border: 1px solid var(--linie); background: transparent; color: var(--leise); font: 600 0.75rem/1 system-ui, sans-serif; cursor: pointer; vertical-align: middle; }
+.karte-knopf:hover { color: var(--text); border-color: var(--leise); background: var(--flaeche-2); }
+.karte-verweis { padding: 0.3rem 0.65rem; min-height: 28px; border-radius: 4px; border: 1px solid var(--linie); background: transparent; color: var(--link);
+  font-size: 0.85rem; text-align: left; cursor: pointer; }
+.karte-verweis:hover { background: var(--flaeche-2); }
+.karte-liste { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.menue-inhalt button.menue-eintrag { padding: 0.35rem 0.6rem; border: 0; border-radius: 4px; background: transparent; color: var(--text); font-size: 0.85rem; text-align: left; cursor: pointer; }
+.menue-inhalt button.menue-eintrag:hover { background: var(--flaeche-2); }
+.karte-dialog { width: min(42rem, calc(100vw - 1.5rem)); max-height: min(85vh, 50rem); padding: 0; border: 1px solid var(--linie); border-radius: 8px;
+  background: var(--flaeche); color: var(--text); overflow: hidden; }
+.karte-dialog[open] { display: flex; flex-direction: column; }
+.karte-dialog::backdrop { background: rgb(0 0 0 / 0.55); }
+.karte-kopf { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--linie); }
+.karte-kopf h2 { flex: 1; font-size: 1.1rem; }
+.karte-zu { width: 32px; height: 32px; border: 1px solid var(--linie); border-radius: 4px; background: transparent; color: var(--text); cursor: pointer; }
+.karte-zu:hover { background: var(--flaeche-2); }
+.karte-rumpf { padding: 0.9rem 1rem; overflow-y: auto; }
+.karte-rumpf dl { margin: 0; }
+.karte-rumpf dt { font-weight: 600; margin-top: 0.8rem; }
+.karte-rumpf dl > dt:first-child { margin-top: 0; }
+.karte-rumpf dd { margin: 0.15rem 0 0; max-width: 65ch; }
+.karte-rumpf h3 { margin: 1.1rem 0 0.4rem; font-size: 0.95rem; }
+.karte-quellen { margin: 0; padding-left: 1.1rem; font-size: 0.85rem; }
+.karte-quellen li { margin-bottom: 0.6rem; }
+.karte-stand { display: table; margin-top: 0.2rem; padding: 0.05rem 0.5rem; border: 1px solid var(--linie); border-radius: 999px; color: var(--leise); font-size: 0.75rem; }
+.karte-stand.seite_bestaetigt { color: var(--gruen); border-color: var(--gruen); }
+.karte-stand.seite_offen, .karte-stand.nur_kurzfassung { color: var(--warn); border-color: var(--warn); }
+.karte-suche { width: 100%; min-height: 34px; padding: 0.3rem 0.6rem; border: 1px solid var(--linie); border-radius: 4px; background: var(--hg); }
+.karte-begriffe dt { font-size: 0.9rem; }
+.karte-begriffe dd { color: var(--leise); font-size: 0.85rem; }
+.karte-fuss { padding: 0.6rem 1rem; border-top: 1px solid var(--linie); }

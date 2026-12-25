@@ -45,6 +45,12 @@ def standard_wurzel() -> Path:
     return Path(os.environ.get("GROUNDTUNNEL_ARBEIT", "arbeit"))
 
 
+def pfad_unsicher(name: object) -> bool:
+    """Ein relativer Pfad aus einem fremden ZIP oder Manifest, der aus seinem Ordner herausfuehren koennte."""
+    return (not isinstance(name, str) or not name or name.startswith("/") or "\\" in name or "\0" in name
+            or ".." in name.split("/") or re.match(r"^[A-Za-z]:", name) is not None)
+
+
 def _jetzt() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
@@ -196,9 +202,7 @@ class Arbeitsplatz:
             if sum(i.file_size for i in eintraege) > 4 * max_bytes():
                 raise ArbeitsplatzFehler("ZIP entpackt zu groß")
             for i in eintraege:
-                teile = Path(i.filename).parts
-                if (i.filename.startswith(("/", "\\")) or "\\" in i.filename or ".." in teile
-                        or stat.S_ISLNK(i.external_attr >> 16) or re.match(r"^[A-Za-z]:", i.filename)):
+                if stat.S_ISLNK(i.external_attr >> 16) or pfad_unsicher(i.filename):
                     raise ArbeitsplatzFehler(f"unsicherer Pfad im ZIP: {i.filename!r}")
             if ziel.exists():
                 shutil.rmtree(ziel)

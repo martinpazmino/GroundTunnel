@@ -101,7 +101,7 @@ def _uebernommene_pakete(ap: Arbeitsplatz) -> list[tuple[Path, dict]]:
 def _erbe_kopieren(basis: Path, manifest: dict, ziel: Path) -> None:
     """Manifest, seine Dateien und lokal liegende geerbte Manifeste mit denselben relativen Pfaden."""
     pfade = [pk.MANIFEST] + [f["path"] for f in manifest.get("files", [])]
-    pfade += [e["manifest"] for e in manifest.get("inherits", []) if not e["manifest"].startswith(("http://", "https://"))]
+    pfade += [e["manifest"] for e in manifest.get("inherits", []) if not e["manifest"].lower().startswith(("http://", "https://"))]
     for rel in pfade:
         q = basis / rel
         if q.is_file():

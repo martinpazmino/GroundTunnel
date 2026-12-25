@@ -298,6 +298,42 @@ def _beispiel(args: argparse.Namespace) -> int:
     return 0
 
 
+def _projekt_sichern(args: argparse.Namespace) -> int:
+    from . import projektdatei as pd_
+    from .arbeitsplatz import Arbeitsplatz, standard_wurzel
+    ap = Arbeitsplatz(args.arbeit or standard_wurzel(), laden())
+    ziel = Path(args.ziel or pd_.dateiname(ap))
+    if ziel.exists():
+        print(f"{ziel} gibt es schon", file=sys.stderr)
+        return 1
+    try:
+        liste = pd_.sichern(ap, ziel)
+    except pd_.ProjektdateiFehler as e:
+        ziel.unlink(missing_ok=True)
+        print(f"✗ {e}", file=sys.stderr)
+        return 1
+    print(f"{ziel}: {len(liste['dateien'])} Dateien, {ziel.stat().st_size / 1e6:.1f} MB. Die Datei enthält alle Projektdaten.")
+    fremd = pd_.uebersicht(ap)["nicht_dabei"]
+    if fremd:
+        print(f"nicht dabei (gehört nicht zum Projekt): {', '.join(fremd)}")
+    return 0
+
+
+def _projekt_oeffnen(args: argparse.Namespace) -> int:
+    from . import projektdatei as pd_
+    try:
+        e = pd_.oeffnen(Path(args.datei), args.arbeit, laden())
+    except pd_.ProjektdateiFehler as f:
+        for b in f.befunde:
+            print(f"✗ {b}", file=sys.stderr)
+        return 1
+    print(f"{e['projekt'] or 'Projekt'} in {args.arbeit}: {e['dateien']} Dateien geprüft, gesichert {e['gesichert']}")
+    for h in e["hinweise"]:
+        print(f"Hinweis: {h}")
+    print(f"Ansehen: python -m groundtunnel server --arbeit {args.arbeit}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="groundtunnel", description=f"GroundTunnel {__version__}")
     sub = ap.add_subparsers(dest="befehl", required=True)
@@ -368,6 +404,14 @@ def main(argv: list[str] | None = None) -> int:
     a = sub.add_parser("beispiel", help="den Beispielvortrieb der Ground Family in einem leeren Arbeitsordner anlegen")
     a.add_argument("--arbeit", required=True, help="Arbeitsordner (neu oder leer)")
     a.set_defaults(f=_beispiel)
+    a = sub.add_parser("projekt-sichern", help="das ganze Projekt als eine Datei sichern (enthaelt alle Projektdaten)")
+    a.add_argument("--arbeit", help="Arbeitsordner (Standard: GROUNDTUNNEL_ARBEIT oder ./arbeit)")
+    a.add_argument("--ziel", help="Name der Datei (Standard: <projekt>_<datum>.groundtunnel.zip); wird nie ueberschrieben")
+    a.set_defaults(f=_projekt_sichern)
+    a = sub.add_parser("projekt-oeffnen", help="eine Projektdatei pruefen und in einen Arbeitsordner ohne Projekt legen")
+    a.add_argument("datei")
+    a.add_argument("--arbeit", required=True, help="Arbeitsordner (neu oder ohne Projekt)")
+    a.set_defaults(f=_projekt_oeffnen)
     args = ap.parse_args(argv)
     try:
         return args.f(args)

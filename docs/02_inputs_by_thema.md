@@ -216,7 +216,11 @@ Every route (the test `test_jede_route_steht_in_docs_02` keeps this table comple
 | `GET /gesund` | liveness, without password |
 | `GET /api/info` | app, version, dictionary, *Quellcode* link (AGPL), address of GroundModel and GroundML, the example drive and whether this workspace is empty, holds it or another project |
 | `POST /api/beispiel` | create and compute the Beispielvortrieb ([08](08_example_drive.md)) in an empty workspace; unchanged when it is already there; 409 when the workspace holds another project |
+| `GET /api/projektdatei` | what the project file would hold: files, bytes, what else lies in the folder, whether the workspace is free (§8a) |
+| `GET /api/projektdatei/zip` | the whole project as one file; 409 when there is no project |
+| `POST /api/projektdatei` | open a project file (form field `datei`) in a workspace without a project; 409 when it holds one, 422 with `befunde` |
 | `GET /api/woerterbuch` | Themen and Größen with units, ranges, values |
+| `GET /api/karten` | explanation cards and glossary with their sources ([03 §6](03_data_dictionary.md)) |
 | `GET /api/stand` | per Thema the files with state, rows, range, marks; the packages of the Baugrundmodell |
 | `POST /api/thema/{thema}/datei` | upload (form field `datei`); answers with the preview and proposal |
 | `GET /api/thema/{thema}/datei/{id}/vorschau` | preview again, optionally `?blatt=&kopfzeile=` |
@@ -251,6 +255,26 @@ headers and the confirmed mapping with units and instances. It is used again onl
 dictionary version (`ground-dict@<major>.<minor>`) are the same and all its Größen still belong to the Thema;
 otherwise a new proposal is made. Profile rows are shown with the level *profil* and the date; the user still
 confirms.
+
+## 8a. Projektdatei: the whole project as one file
+
+`groundtunnel/projektdatei.py` (GT53), tests `tests/test_projektdatei.py`. A ZIP named `<projekt>_<date>.groundtunnel.zip`
+with the folders of the workspace as they are (`projekt.json`, `eingaben`, `ergebnisse`, `zuordnung`, `baugrundmodell`,
+`auswertung`, `modell`) and `ground-project.json`: format `groundtunnel-projekt/0.1`, version of the app and of the
+dictionary, time, and every file with size, sha256 and time of change. Nothing is computed or converted.
+
+- **Save**: *Projekt sichern* in the step *Projekt*, or `python -m groundtunnel projekt-sichern`. The file holds **all
+  project data**, the uploaded originals too; it may only go where these data may be. Other things in the folder are
+  named, not packed.
+- **Open**: *Projekt öffnen* in an empty workspace, or `python -m groundtunnel projekt-oeffnen <file> --arbeit <new
+  folder>`. A folder that already holds a project is refused; nothing is ever overwritten.
+- **Checked before anything is stored**: format, safe paths, the list against the content of the ZIP, size and sha256 of
+  every file, free space and unpacked size (at most 40 × `GROUNDTUNNEL_MAX_MB`), paths inside the JSON files (they must
+  stay in the project), and one read of the whole project as the page does it. With any finding the folder stays as it
+  was.
+- **Another version**: the project opens, a hint names both versions, and the stored Auswertung counts as out of date
+  (GT50) until it is computed again.
+- The checksums show damage and changes, they are **no signature**: whoever changes a file on purpose can change the list.
 
 ## 9. Baugrundmodell from Ground Model
 

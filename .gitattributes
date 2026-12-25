@@ -4,3 +4,5 @@ beispiel/** -text
 # Woerterbuch und Schemas werden in GroundML byte-gleich gehalten (sha256): immer mit LF auschecken
 dictionary/*.json text eol=lf
 schemas/*.json text eol=lf
+# Die Erklaerungen der Seite sind in GroundML dieselben Dateien
+groundtunnel/web/karten.* text eol=lf

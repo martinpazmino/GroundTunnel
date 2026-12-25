@@ -231,3 +231,4 @@ legend { font-weight: 600; padding: 0 6px; }
 .saeule button[aria-pressed="true"] { background: var(--blau-dunkel); }
 @media (max-width: 700px) { .eigenschaften { left: 10px; top: auto; bottom: 10px; width: auto; max-height: 55%; } .viewer-hilfe { display: none; } }
 .datei .name .chip { margin-left: 8px; font-weight: 500; }
+.befehl { margin: 0.4rem 0 0; padding: 0.6rem 0.8rem; background: var(--flaeche-2); border-radius: 6px; overflow-x: auto; font-size: 0.85rem; }
